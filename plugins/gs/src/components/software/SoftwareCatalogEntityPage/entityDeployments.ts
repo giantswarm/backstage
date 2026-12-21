@@ -30,33 +30,55 @@ export function entityChartNames(entity: Entity): string[] {
 const RELEASE_KINDS: ReadonlySet<string> = new Set(['app', 'helmrelease']);
 
 /**
- * Whether a row of the Apps list deploys one of the charts: an App or a
- * HelmRelease by its chart's name; a workload only Mimir reports, which
+ * The chart of the names a row of the Apps list deploys, if any: an App or
+ * a HelmRelease by its chart's name; a workload only Mimir reports, which
  * has no chart, by its name or its `app.kubernetes.io/name` label, the rule
  * that gives it its Component. An App or a HelmRelease whose chart could
  * not be read (its OCIRepository was not) matches none.
  */
+export function matchedChart(
+  row: DeploymentData,
+  names: ReadonlySet<string>,
+): string | undefined {
+  if (row.chartName) {
+    return names.has(row.chartName) ? row.chartName : undefined;
+  }
+  if (RELEASE_KINDS.has(row.kind)) {
+    return undefined;
+  }
+  if (names.has(row.name)) {
+    return row.name;
+  }
+  const label = row.kubeLabels?.['app.kubernetes.io/name'];
+  return label !== undefined && names.has(label) ? label : undefined;
+}
+
+/** Whether a row of the Apps list deploys one of the charts. */
 export function deploysChart(
   row: DeploymentData,
   names: ReadonlySet<string>,
 ): boolean {
-  if (row.chartName) {
-    return names.has(row.chartName);
-  }
-  if (RELEASE_KINDS.has(row.kind)) {
-    return false;
-  }
-  const label = row.kubeLabels?.['app.kubernetes.io/name'];
-  return names.has(row.name) || (label !== undefined && names.has(label));
+  return matchedChart(row, names) !== undefined;
 }
 
-/** The rows that deploy one of the charts, in their order. */
+/**
+ * The rows that deploy one of the charts, in their order, each with the
+ * chart it deploys: a workload only Mimir reports gets the chart it was
+ * matched to, so the tab's Chart column and filter name it. The Apps list's
+ * rows are left as they are.
+ */
 export function entityDeploymentRows<T extends DeploymentData>(
   rows: readonly T[],
   names: readonly string[],
 ): T[] {
   const wanted = new Set(names);
-  return rows.filter(row => deploysChart(row, wanted));
+  return rows.flatMap(row => {
+    const chart = matchedChart(row, wanted);
+    if (chart === undefined) {
+      return [];
+    }
+    return [row.chartName === chart ? row : { ...row, chartName: chart }];
+  });
 }
 
 /** "the chart loki", "one of the charts loki, grafana-agent or redis". */

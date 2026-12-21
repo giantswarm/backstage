@@ -73,8 +73,8 @@ function copyOf(names: readonly string[]): SoftwareAppsListCopy {
       description: `None of your environments runs ${charts}.`,
     },
     partialEmpty: {
-      title: 'Not deployed in the environments that answered',
-      description: `None of the environments that answered runs ${charts}.`,
+      title: 'Not found in what could be read',
+      description: `Nothing that could be read runs ${charts}. The warning above names what could not be read, where it may run.`,
     },
     incompleteConsequence:
       'Apps installed from an OCI chart there can be missing here: their chart could not be read.',
@@ -136,12 +136,14 @@ export function SoftwareCatalogEntityDeployments() {
  * The Deployments tab's count, as the Apps tab counts: `'loading'` until the
  * list has its answer, the number of rows once it has, and left out where
  * the apps could not be read, where none was found but an environment did
- * not answer, or where the entity names no chart.
+ * not answer or its OCI charts could not be read, or where the entity names
+ * no chart.
  */
 export function useEntityDeploymentsCount(
   entity: Entity,
 ): RouteTabCount | undefined {
-  const { data, unlistedInstallations } = useDeploymentsData();
+  const { data, unlistedInstallations, incompleteInstallations } =
+    useDeploymentsData();
   const { status } = useSoftwareAppsState();
   const names = useMemo(() => entityChartNames(entity), [entity]);
   const count = useMemo(
@@ -155,8 +157,10 @@ export function useEntityDeploymentsCount(
     case 'loading':
       return 'loading';
     case 'ready':
-      // 0 would say it runs nowhere, where an environment did not answer.
-      return count === 0 && unlistedInstallations.length > 0
+      // 0 would say it runs nowhere, where an environment did not answer
+      // or its OCI charts could not be read.
+      return count === 0 &&
+        (unlistedInstallations.length > 0 || incompleteInstallations.length > 0)
         ? undefined
         : count;
     case 'empty':

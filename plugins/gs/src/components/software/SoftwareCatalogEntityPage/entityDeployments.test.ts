@@ -98,6 +98,23 @@ describe('deploysChart', () => {
 });
 
 describe('entityDeploymentRows', () => {
+  it('gives a workload only Mimir reports the chart it was matched to', () => {
+    const rows = [
+      row('payments', {
+        kind: 'deployment',
+        kubeLabels: { 'app.kubernetes.io/name': 'payments-api' },
+      }),
+      row('loki', { kind: 'statefulset' }),
+    ];
+    expect(
+      entityDeploymentRows(rows, ['loki', 'payments-api']).map(
+        r => r.chartName,
+      ),
+    ).toEqual(['payments-api', 'loki']);
+    // The rows the Apps list holds are left as they are.
+    expect(rows.map(r => r.chartName)).toEqual([undefined, undefined]);
+  });
+
   it('keeps the rows of the charts, in their order', () => {
     const rows = [
       row('a', { chartName: 'redis' }),

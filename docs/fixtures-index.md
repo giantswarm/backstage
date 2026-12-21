@@ -278,15 +278,15 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 
 `/software/catalog/:kind/:namespace/:name/deployments`
 
-| Name                 | Shows                                                                                                                                            | Path                                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| payments-api         | One chart deployed only as workloads Mimir reports, matched by their name: a row per environment.                                                | `/software/catalog/component/default/payments-api/deployments`                                     |
-| metrics-exporter     | A chart no environment runs: Not deployed, with the chart named.                                                                                 | `/software/catalog/component/platform/metrics-exporter/deployments`                                |
-| ingress-chart        | One chart an App installs on a workload cluster of each environment, its upgrade pending: a row each, which opens the app’s page.                | `/software/catalog/component/default/ingress-chart/deployments`                                    |
-| observability-charts | Three charts, deployed in every environment: the Chart column and the Chart filter, failing releases first when sorted by status.                | `/software/catalog/component/default/observability-charts/deployments`                             |
-| kubernetes-partial   | Partly read: tarragon’s apps cannot be read, so a warning names it above the rows meadow and fennel have.                                        | `/software/catalog/component/default/observability-charts/deployments?fixtures=kubernetes-partial` |
-| kubernetes-partial   | Nothing found, but tarragon did not answer: the warning naming it, then Not deployed in the environments that answered, and no count on the tab. | `/software/catalog/component/platform/metrics-exporter/deployments?fixtures=kubernetes-partial`    |
-| kubernetes-error     | No environment’s apps can be read: Could not read your apps, naming every environment, with Try again.                                           | `/software/catalog/component/default/ingress-chart/deployments?fixtures=kubernetes-error`          |
+| Name                 | Shows                                                                                                                             | Path                                                                                               |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| payments-api         | One chart deployed only as workloads Mimir reports, matched by their name: a row per environment.                                 | `/software/catalog/component/default/payments-api/deployments`                                     |
+| metrics-exporter     | A chart no environment runs: Not deployed, with the chart named.                                                                  | `/software/catalog/component/platform/metrics-exporter/deployments`                                |
+| ingress-chart        | One chart an App installs on a workload cluster of each environment, its upgrade pending: a row each, which opens the app’s page. | `/software/catalog/component/default/ingress-chart/deployments`                                    |
+| observability-charts | Three charts, deployed in every environment: the Chart column and the Chart filter, failing releases first when sorted by status. | `/software/catalog/component/default/observability-charts/deployments`                             |
+| kubernetes-partial   | Partly read: tarragon’s apps cannot be read, so a warning names it above the rows meadow and fennel have.                         | `/software/catalog/component/default/observability-charts/deployments?fixtures=kubernetes-partial` |
+| kubernetes-partial   | Nothing found, but tarragon did not answer: the warning naming it, then Not found in what could be read, and no count on the tab. | `/software/catalog/component/platform/metrics-exporter/deployments?fixtures=kubernetes-partial`    |
+| kubernetes-error     | No environment’s apps can be read: Could not read your apps, naming every environment, with Try again.                            | `/software/catalog/component/default/ingress-chart/deployments?fixtures=kubernetes-error`          |
 
 ## Organizations
 

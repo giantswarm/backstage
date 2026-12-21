@@ -604,7 +604,7 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
       {
         name: 'kubernetes-partial',
         shows:
-          'Nothing found, but tarragon did not answer: the warning naming it, then Not deployed in the environments that answered, and no count on the tab.',
+          'Nothing found, but tarragon did not answer: the warning naming it, then Not found in what could be read, and no count on the tab.',
         path: '/software/catalog/component/platform/metrics-exporter/deployments?fixtures=kubernetes-partial',
       },
       {

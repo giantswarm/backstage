@@ -517,8 +517,9 @@ export type SoftwareAppsListCopy = {
   /** Every environment answered and none has a row to show. */
   empty: { title: string; description: string };
   /**
-   * There is no row to show, but an environment did not answer: the
-   * card under the warning that names it. Without it, `empty`.
+   * There is no row to show, but an environment did not answer or its OCI
+   * charts could not be read: the card under the warning that names it.
+   * Without it, `empty`.
    */
   partialEmpty?: { title: string; description: string };
   /** What the OCIRepositories that could not be read leave out. */
@@ -553,7 +554,8 @@ export function SoftwareAppsList({
   columns: columnChoice,
   copy,
 }: SoftwareAppsListProps) {
-  const { data, unlistedInstallations } = useDeploymentsData();
+  const { data, unlistedInstallations, incompleteInstallations } =
+    useDeploymentsData();
   const { status, installationsError, retryInstallations, installations } =
     useSoftwareAppsState();
   const { visible: visibleColumns } = columnChoice;
@@ -699,7 +701,9 @@ export function SoftwareAppsList({
     ) {
       return <UnlistedEnvironments everything />;
     }
-    const partial = unlisted.size > 0;
+    // An environment that did not answer, or whose OCI charts could not be
+    // read: the rows it would have given may be missing.
+    const partial = unlisted.size > 0 || incompleteInstallations.length > 0;
     const card = (partial && copy.partialEmpty) || copy.empty;
     return (
       <Flex direction="column" gap="4">

@@ -56,6 +56,7 @@ function chartEntity(charts?: string[]): Entity {
 let mockEntity: Entity;
 let mockData: DeploymentData[];
 let mockUnlisted: UnlistedInstallation[];
+let mockIncomplete: UnlistedInstallation[];
 let mockStatus: SoftwareAppsStatus;
 
 jest.mock('./CurrentCatalogEntity', () => ({
@@ -65,7 +66,7 @@ jest.mock('../../deployments/DeploymentsDataProvider', () => ({
   useDeploymentsData: () => ({
     data: mockData,
     unlistedInstallations: mockUnlisted,
-    incompleteInstallations: [],
+    incompleteInstallations: mockIncomplete,
     isLoading: false,
     retry: jest.fn(),
   }),
@@ -124,6 +125,7 @@ describe('SoftwareCatalogEntityDeployments', () => {
     window.localStorage.clear();
     mockData = ROWS;
     mockUnlisted = [];
+    mockIncomplete = [];
     mockStatus = 'ready';
   });
 
@@ -221,14 +223,57 @@ describe('SoftwareCatalogEntityDeployments', () => {
     expect(names()).toEqual(['loki']);
   });
 
-  it('says nothing was found in the environments that answered, below the one that did not', async () => {
+  it('says nothing was found in what could be read, below the environment that did not answer', async () => {
     mockUnlisted = [{ installation: 'tarragon', reason: 'timeout' }];
     mockEntity = chartEntity(['metrics-exporter']);
     await render();
     expect(screen.getByText(/tarragon/)).toBeInTheDocument();
     expect(
-      screen.getByText('Not deployed in the environments that answered'),
+      screen.getByText('Not found in what could be read'),
     ).toBeInTheDocument();
+    expect(screen.queryByText('Not deployed')).not.toBeInTheDocument();
+  });
+
+  it('does not say Not deployed where an environment’s OCI charts could not be read', async () => {
+    mockIncomplete = [{ installation: 'tarragon', reason: 'timeout' }];
+    mockEntity = chartEntity(['metrics-exporter']);
+    await render();
+    expect(screen.getByText(/OCI chart/)).toBeInTheDocument();
+    expect(
+      screen.getByText('Not found in what could be read'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Not deployed')).not.toBeInTheDocument();
+  });
+
+  it('names the chart a workload only Mimir reports was matched to, in the Chart column and filter', async () => {
+    mockData = [
+      ...ROWS,
+      app('payments', undefined, {
+        kind: 'deployment',
+        kubeLabels: { 'app.kubernetes.io/name': 'payments-api' },
+      }),
+    ];
+    mockEntity = chartEntity(['loki', 'payments-api']);
+    await render();
+    expect(names()).toEqual(['loki', 'payments', 'payments-api']);
+    const chartColumn = headers().indexOf('Chart');
+    const chartOf = (name: string) =>
+      within(
+        screen
+          .getByRole('rowheader', { name })
+          .closest('[role=row]') as HTMLElement,
+      ).getAllByRole('gridcell')[chartColumn - 1].textContent;
+    expect(chartOf('payments')).toBe('payments-api');
+    expect(chartOf('payments-api')).toBe('payments-api');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /Filter by chart/i }),
+    );
+    await userEvent.click(
+      await screen.findByRole('option', { name: /^payments-api/ }),
+    );
+    await userEvent.keyboard('{Escape}');
+    expect(names()).toEqual(['payments', 'payments-api']);
   });
 
   it('says the apps could not be read where no environment answered', async () => {
@@ -257,6 +302,7 @@ describe('useEntityDeploymentsCount', () => {
   beforeEach(() => {
     mockData = ROWS;
     mockUnlisted = [];
+    mockIncomplete = [];
     mockStatus = 'ready';
     mockEntity = chartEntity(['loki', 'grafana-agent']);
   });
@@ -277,6 +323,12 @@ describe('useEntityDeploymentsCount', () => {
   it('is left out where none was found but an environment did not answer', () => {
     mockUnlisted = [{ installation: 'tarragon', reason: 'timeout' }];
     expect(count()).toBe(2);
+    mockEntity = chartEntity(['metrics-exporter']);
+    expect(count()).toBeUndefined();
+  });
+
+  it('is left out where none was found but an environment’s OCI charts could not be read', () => {
+    mockIncomplete = [{ installation: 'tarragon', reason: 'timeout' }];
     mockEntity = chartEntity(['metrics-exporter']);
     expect(count()).toBeUndefined();
   });
