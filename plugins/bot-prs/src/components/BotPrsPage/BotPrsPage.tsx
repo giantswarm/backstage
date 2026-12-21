@@ -469,7 +469,7 @@ function Queue({
           <NoRepositoryListAlert
             missing={withoutRepositoryList}
             ownTeams={ownTeams}
-            othersAnswered={answered.length > 0}
+            answeredTeams={answered.map(entry => entry.team)}
           />
         </Box>
       ) : null}

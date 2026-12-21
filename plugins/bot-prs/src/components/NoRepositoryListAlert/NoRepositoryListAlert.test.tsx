@@ -22,14 +22,14 @@ describe('NoRepositoryListAlert', () => {
       <NoRepositoryListAlert
         missing={[solutions]}
         ownTeams={['falcon', 'solutions']}
-        othersAnswered
+        answeredTeams={['falcon']}
       />,
     );
 
     const alert = alertTitled('No repository list for solutions');
     expect(alert).toHaveAttribute('data-status', 'info');
     expect(alert).toHaveTextContent(
-      "You're in the GitHub team team-solutions, but giantswarm/github has no repositories/team-solutions.yaml, so marge doesn't sweep it. Your other teams are not affected: Classify now, Preview sweep and Approve and merge work for them.",
+      "You're in the GitHub team team-solutions, but giantswarm/github has no repositories/team-solutions.yaml, or marge can't read it, so marge doesn't sweep the team. Your other teams are not affected: Classify now, Preview sweep and Approve and merge work for them.",
     );
     expect(
       screen.getByRole('link', {
@@ -43,14 +43,14 @@ describe('NoRepositoryListAlert', () => {
       <NoRepositoryListAlert
         missing={[solutions]}
         ownTeams={['solutions']}
-        othersAnswered={false}
+        answeredTeams={[]}
       />,
     );
 
     const alert = alertTitled('No repository list for solutions');
     expect(alert).toHaveAttribute('data-status', 'warning');
     expect(alert).toHaveTextContent(
-      "You're in the GitHub team team-solutions, but giantswarm/github has no repositories/team-solutions.yaml, so marge doesn't sweep it.",
+      "You're in the GitHub team team-solutions, but giantswarm/github has no repositories/team-solutions.yaml, or marge can't read it, so marge doesn't sweep the team.",
     );
     expect(alert).not.toHaveTextContent('not affected');
   });
@@ -60,15 +60,33 @@ describe('NoRepositoryListAlert', () => {
       <NoRepositoryListAlert
         missing={[solutions, sales]}
         ownTeams={['falcon']}
-        othersAnswered
+        answeredTeams={['bumblebee']}
       />,
     );
 
     const alert = alertTitled('No repository list for solutions and sales');
     expect(alert).toHaveAttribute('data-status', 'info');
     expect(alert).toHaveTextContent(
-      "giantswarm/github has no repositories/team-solutions.yaml or repositories/team-sales.yaml, so marge doesn't sweep the GitHub teams team-solutions and team-sales. The other teams in view are not affected",
+      "giantswarm/github has no repositories/team-solutions.yaml or repositories/team-sales.yaml, or marge can't read them, so marge doesn't sweep the GitHub teams team-solutions and team-sales. The other teams in view are not affected",
     );
     expect(alert).not.toHaveTextContent("You're in");
+  });
+
+  it("does not speak of the person's other teams when only other people's teams answered", async () => {
+    // All teams, for someone whose only team has no repository list.
+    await renderInTestApp(
+      <NoRepositoryListAlert
+        missing={[solutions]}
+        ownTeams={['solutions']}
+        answeredTeams={['bumblebee', 'falcon']}
+      />,
+    );
+
+    const alert = alertTitled('No repository list for solutions');
+    expect(alert).toHaveAttribute('data-status', 'info');
+    expect(alert).toHaveTextContent(
+      'The other teams in view are not affected: Classify now, Preview sweep and Approve and merge work for them.',
+    );
+    expect(alert).not.toHaveTextContent('Your other teams');
   });
 });

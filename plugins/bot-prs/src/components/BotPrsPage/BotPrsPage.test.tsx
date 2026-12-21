@@ -288,7 +288,7 @@ describe('BotPrsPage with a team giantswarm/github lists no repositories for', (
     ).closest('[data-status]');
     expect(alert).toHaveAttribute('data-status', 'info');
     expect(alert).toHaveTextContent(
-      "You're in the GitHub team team-solutions, but giantswarm/github has no repositories/team-solutions.yaml, so marge doesn't sweep it. Your other teams are not affected",
+      "You're in the GitHub team team-solutions, but giantswarm/github has no repositories/team-solutions.yaml, or marge can't read it, so marge doesn't sweep the team. Your other teams are not affected",
     );
 
     await userEvent.click(screen.getByRole('button', { name: 'Classify now' }));

@@ -22,21 +22,22 @@ function listed(names: string[], conjunction: 'and' | 'or'): string {
 
 /**
  * The teams in view that marge does not sweep, because giantswarm/github has
- * no repository list for them: a GitHub team the catalog carries as a team
- * and that owns no repositories there. It says which file is missing, and
- * that the other teams' PRs can still be classified and swept: an info note
- * when another team answered, a warning when none did.
+ * no repository list for them, or marge cannot read it: a GitHub team the
+ * catalog carries as a team and that owns no repositories there. It says
+ * which file is missing, and that the other teams' PRs can still be
+ * classified and swept: an info note when another team answered, a warning
+ * when none did.
  */
 export function NoRepositoryListAlert({
   missing,
   ownTeams,
-  othersAnswered,
+  answeredTeams,
 }: {
   missing: MissingRepositoryList[];
   /** The teams the person is a member of. */
   ownTeams: string[];
-  /** Whether at least one other team in view answered with its queue. */
-  othersAnswered: boolean;
+  /** The teams in view that answered with their queue. */
+  answeredTeams: string[];
 }) {
   const several = missing.length > 1;
   const githubTeams = `GitHub team${several ? 's' : ''} ${listed(
@@ -49,15 +50,25 @@ export function NoRepositoryListAlert({
   );
   const it = several ? 'them' : 'it';
   const isOwn = missing.every(entry => ownTeams.includes(entry.team));
+  // "Your other teams" only when the person has another team that answered:
+  // on All teams their only team may be the one without a list.
+  const ownAnswered = answeredTeams.some(team => ownTeams.includes(team));
+  const othersAnswered = answeredTeams.length > 0;
 
+  const unread = `giantswarm/github has no ${paths}, or marge can't read ${it}`;
   const gap = isOwn
-    ? `You're in the ${githubTeams}, but giantswarm/github has no ${paths}, so marge doesn't sweep ${it}.`
-    : `giantswarm/github has no ${paths}, so marge doesn't sweep the ${githubTeams}.`;
-  const others = othersAnswered
-    ? ` ${
-        isOwn ? 'Your other teams are' : 'The other teams in view are'
-      } not affected: Classify now, Preview sweep and Approve and merge work for them.`
-    : '';
+    ? `You're in the ${githubTeams}, but ${unread}, so marge doesn't sweep ${
+        several ? 'these teams' : 'the team'
+      }.`
+    : `${unread}, so marge doesn't sweep the ${githubTeams}.`;
+  let others = '';
+  if (ownAnswered) {
+    others =
+      ' Your other teams are not affected: Classify now, Preview sweep and Approve and merge work for them.';
+  } else if (othersAnswered) {
+    others =
+      ' The other teams in view are not affected: Classify now, Preview sweep and Approve and merge work for them.';
+  }
 
   return (
     <Alert
