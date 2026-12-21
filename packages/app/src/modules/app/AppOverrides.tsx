@@ -40,7 +40,10 @@ import {
   GSDiscoveryApiClient,
   SignedInConfigLoader,
 } from '@giantswarm/backstage-plugin-gs';
-import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
+import {
+  gsAuthProvidersApiRef,
+  useCredentialPages,
+} from '@giantswarm/backstage-plugin-gs-react';
 import { signalApiRef } from '@backstage/plugin-signals-react';
 import { errorReporterApiRef } from '@giantswarm/backstage-plugin-error-reporter-react';
 import {
@@ -69,6 +72,12 @@ import { createBackstageFetchApi } from './backstageFetch';
 // The Grafana plugin is a legacy plugin whose API factory is not
 // auto-registered in the NFS. Extract it and provide via ApiBlueprint.
 const [grafanaApiFactory] = grafanaPlugin.getApis();
+
+/** The consent dialog, told the installations' credential pages. */
+function CredentialAwareConsentDialogHost() {
+  const credentialPages = useCredentialPages();
+  return <ExternalUrlConsentDialogHost credentialPages={credentialPages} />;
+}
 
 export const appOverrides = createFrontendModule({
   pluginId: 'app',
@@ -257,7 +266,7 @@ export const appOverrides = createFrontendModule({
     AppRootElementBlueprint.make({
       name: 'external-url-consent-dialog',
       params: {
-        element: <ExternalUrlConsentDialogHost />,
+        element: <CredentialAwareConsentDialogHost />,
       },
     }),
     /**

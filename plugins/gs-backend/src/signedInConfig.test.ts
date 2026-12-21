@@ -107,7 +107,14 @@ describe('readSignedInConfig', () => {
                 agentgateway: {
                   origin: 'https://agentgateway-golem.agent-platform.svc:8443',
                 },
+                credentialApi: {
+                  origin: 'https://credentials.golem.example.com',
+                },
               },
+            },
+            gaggle: {
+              authProvider: 'oidc',
+              agentPlatform: { muster: { enabled: true } },
             },
           },
           clusterTokenBroker: {
@@ -149,7 +156,16 @@ describe('readSignedInConfig', () => {
       gs: {
         adminGroups: ['admins'],
         installations: {
-          golem: { authProvider: 'oidc', baseDomain: 'golem.example.com' },
+          golem: {
+            authProvider: 'oidc',
+            baseDomain: 'golem.example.com',
+            agentPlatform: {
+              credentialApi: {
+                origin: 'https://credentials.golem.example.com',
+              },
+            },
+          },
+          gaggle: { authProvider: 'oidc' },
         },
         clusterTokenBroker: {
           tokenUrl: 'https://muster.example.com/oauth/token',
