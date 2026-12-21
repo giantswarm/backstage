@@ -245,6 +245,11 @@ export const portalEvents = defineEvents({
       'A GPU node pool was added to a cluster through cluster-manager, applied live or committed to Git.',
     attributes: { mode: ['apply', 'commit'] },
   },
+  'Software.appDeployed': {
+    description:
+      "A catalog app's chart was deployed to a workload cluster through cluster-manager, from the Software section's Deploy flow, applied live or committed to Git.",
+    attributes: { mode: ['apply', 'commit'] },
+  },
   'Scaffolder.taskStarted': {
     description: 'A software template was submitted and its task started.',
     attributes: {},

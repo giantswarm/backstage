@@ -634,6 +634,31 @@ describe('getTelemetryPageViewPayload', () => {
       '/platform/clusters/new/*',
     ],
     [
+      '/software/apps/deploy',
+      { page: 'Software', view: 'apps/deploy' },
+      '/software/apps/deploy',
+    ],
+    [
+      '/software/apps/deploy/cluster',
+      { page: 'Software', view: 'apps/deploy/cluster' },
+      '/software/apps/deploy/cluster',
+    ],
+    [
+      '/software/apps/deploy/configuration',
+      { page: 'Software', view: 'apps/deploy/configuration' },
+      '/software/apps/deploy/configuration',
+    ],
+    [
+      '/software/apps/deploy/review',
+      { page: 'Software', view: 'apps/deploy/review' },
+      '/software/apps/deploy/review',
+    ],
+    [
+      '/software/apps/deploy/helmrelease/x/y',
+      { page: 'Software', view: 'redirect' },
+      '/software/apps/deploy/*',
+    ],
+    [
       '/platform/clusters/meadow/org-fern/alder-birch',
       { page: 'Platform cluster' },
       '/platform/clusters/:installation/:namespace/:name',
@@ -1113,6 +1138,10 @@ describe('getTelemetryPageViewPayload', () => {
       '/platform/clusters/meadow/org-fern/alder-birch/ssh-access',
       '/software',
       '/software/apps',
+      '/software/apps/deploy',
+      '/software/apps/deploy/cluster',
+      '/software/apps/deploy/configuration',
+      '/software/apps/deploy/review',
       '/software/apps/meadow/app/giantswarm/kyverno',
       '/software/apps/meadow/app/giantswarm/kyverno/routes',
       '/software/apps/meadow/deployment/thyme-juniper/payments/payments-api',

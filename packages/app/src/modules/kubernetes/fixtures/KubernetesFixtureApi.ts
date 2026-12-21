@@ -19,6 +19,7 @@ import { musterKubernetesObjectsOf } from '@giantswarm/backstage-plugin-muster/f
 import {
   agentPlatformAccessReviewOf,
   agentPlatformKubernetesObjectsOf,
+  appDeploymentKubernetesObjectsOf,
   clusterCreationKubernetesObjectsOf,
 } from '@giantswarm/backstage-plugin-agent-platform/fixtures';
 import { gsKubernetesObjectsOf } from '@giantswarm/backstage-plugin-gs/fixtures';
@@ -36,13 +37,14 @@ export type FixtureObjectsSource = (
  * The plugins' objects fixture mode serves: muster's MCP servers and
  * workflows, agent-platform's Agents, their carriers, models and Harnesses,
  * gs's Cluster API clusters with their node pools, and the clusters created
- * with cluster-manager since the page loaded.
+ * and the apps deployed with cluster-manager since the page loaded.
  */
 const FIXTURE_OBJECTS: readonly FixtureObjectsSource[] = [
   musterKubernetesObjectsOf,
   agentPlatformKubernetesObjectsOf,
   gsKubernetesObjectsOf,
   clusterCreationKubernetesObjectsOf,
+  appDeploymentKubernetesObjectsOf,
 ];
 
 /**

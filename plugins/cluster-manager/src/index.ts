@@ -21,3 +21,15 @@ export {
   type ClusterPageParams,
   type CreateClusterLinks,
 } from './components/CreateClusterPage';
+export {
+  DeployAppPage,
+  DEPLOY_ENTITY_PARAM,
+  type DeployAppLinks,
+  type SoftwareAppPageParams,
+} from './components/DeployAppPage';
+export * from './lib/appDeployments';
+export {
+  useAppDeploymentOffer,
+  useDeployableEntity,
+} from './hooks/useAppDeploymentOffer';
+export { DeployAppButton } from './components/DeployAppButton';

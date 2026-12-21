@@ -6,8 +6,10 @@ import {
   type Entity,
   getCompoundEntityRef,
   parseEntityRef,
+  stringifyEntityRef,
 } from '@backstage/catalog-model';
 import { useApi } from '@backstage/core-plugin-api';
+import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { Flex, Text } from '@backstage/ui';
 import { apiDocsConfigRef } from '@backstage/plugin-api-docs';
 import {
@@ -16,9 +18,15 @@ import {
 } from '@backstage/plugin-catalog-graph';
 import type { SoftwareCatalogEntityContent } from '@giantswarm/backstage-plugin-gs';
 import {
+  DEPLOY_ENTITY_PARAM,
+  DeployAppButton,
+} from '@giantswarm/backstage-plugin-cluster-manager';
+import {
   CodeBlock,
   SegmentedRadioGroup,
 } from '@giantswarm/backstage-plugin-ui-react';
+
+import { softwareDeployAppRouteRef } from '../routes';
 
 type DefinitionView = 'rendered' | 'raw';
 
@@ -153,13 +161,29 @@ export function RelationsGraph({
 }
 
 /**
+ * Deploy on an entity whose chart can be deployed, opening the Deploy flow
+ * of the Software section (cluster-manager's), which names the entity.
+ */
+function DeployAction({ entity }: { entity: Entity }) {
+  const deployLink = useRouteRef(softwareDeployAppRouteRef);
+  if (!deployLink) {
+    return null;
+  }
+  const href = `${deployLink()}?${DEPLOY_ENTITY_PARAM}=${encodeURIComponent(
+    stringifyEntityRef(entity),
+  )}`;
+  return <DeployAppButton entity={entity} href={href} />;
+}
+
+/**
  * What the app draws on a catalog entity's page in the Software section,
- * with the api-docs and catalog-graph plugins it installs: the gs plugin
- * does not import them.
+ * with the api-docs, catalog-graph and cluster-manager plugins it installs:
+ * the gs plugin does not import them.
  */
 export const softwareCatalogEntityContent: SoftwareCatalogEntityContent = {
   renderApiDefinition: entity => <ApiDefinition entity={entity} />,
   renderGraph: (entity, onOpen) => (
     <RelationsGraph entity={entity} onOpen={onOpen} />
   ),
+  renderActions: entity => <DeployAction entity={entity} />,
 };

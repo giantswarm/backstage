@@ -2,6 +2,7 @@ import type {
   ApprovalLookup,
   ApprovalDecisionResult,
   ConnectorName,
+  MusterElicitationAction,
 } from '@giantswarm/backstage-plugin-gs-common';
 
 /**
@@ -796,7 +797,21 @@ export type MusterCallOptions = {
   urlElicitation?: boolean;
   waitForPage?: boolean;
   pagePurpose?: (url: string) => 'credential' | undefined;
+  /**
+   * Answers muster's approval page (`/approvals/<id>`) of a tool the
+   * connector asks a person for, in place of the consent dialog: the page
+   * shows the request inline, the person decides it there
+   * ({@link MusterApi.decideApproval}), and the answer is the action the
+   * call is sent again with. `undefined` puts the page to the consent
+   * dialog as any other.
+   */
+  approvalPage?: (
+    page: MusterApprovalPage,
+  ) => Promise<MusterElicitationAction | undefined>;
 };
+
+/** muster's approval page a call asks the person to open. */
+export type MusterApprovalPage = { url: string; message?: string };
 
 export interface MusterApi {
   /** The muster installations the proxy can target. */

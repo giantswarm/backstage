@@ -83,6 +83,13 @@ const SOFTWARE_WORKLOAD_KINDS: ReadonlySet<string> = new Set([
   'daemonset',
 ]);
 
+/** The steps of deploying an app after its first, `/software/apps/deploy/<step>`. */
+const DEPLOY_APP_STEPS: ReadonlySet<string> = new Set([
+  'cluster',
+  'configuration',
+  'review',
+]);
+
 /** The steps of creating a cluster after its first, `/platform/clusters/new/<step>`. */
 const NEW_CLUSTER_STEPS: ReadonlySet<string> = new Set(['review']);
 
@@ -1034,6 +1041,25 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
         view: PLATFORM_TABS.has(tab) ? tab : 'redirect',
       };
       route = tabRoute('/platform', tab, PLATFORM_TABS);
+      break;
+    }
+
+    // Deploying a catalog app in the Software section, a wizard:
+    // `/software/apps/deploy[/<step>]`, the entity in the query string, in
+    // no attribute. Its step goes in `view`; an unknown step redirects to
+    // the first. Before an app's page, whose installation segment `deploy`
+    // is reserved for it.
+    case pathname === '/software/apps/deploy' ||
+      pathname.startsWith('/software/apps/deploy/'): {
+      const step = segments.slice(3).join('/');
+      let view = 'redirect';
+      if (step === '') {
+        view = 'apps/deploy';
+      } else if (DEPLOY_APP_STEPS.has(step)) {
+        view = `apps/deploy/${step}`;
+      }
+      payload = { page: 'Software', view };
+      route = tabRoute('/software/apps/deploy', step, DEPLOY_APP_STEPS);
       break;
     }
 

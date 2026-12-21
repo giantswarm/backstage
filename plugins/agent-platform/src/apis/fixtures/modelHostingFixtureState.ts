@@ -1839,14 +1839,16 @@ export class ModelHostingFixtureState {
   clusterManagerInfo(): ClusterManagerInfo {
     return {
       version: '0.25.0',
-      // Commit for creating and deleting a cluster only: the GPU pools'
-      // writes apply.
+      // Commit for creating and deleting a cluster and deploying an app
+      // only: the GPU pools' writes apply.
       modes: {
         apply: true,
         commit: true,
         commitTools: [
           CLUSTER_MANAGER_TOOLS.createCluster,
           CLUSTER_MANAGER_TOOLS.deleteCluster,
+          CLUSTER_MANAGER_TOOLS.deployApp,
+          CLUSTER_MANAGER_TOOLS.checkAppDeployment,
         ],
       },
       tools: Object.values(CLUSTER_MANAGER_TOOLS),

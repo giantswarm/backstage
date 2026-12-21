@@ -73,6 +73,11 @@ export type SoftwareCatalogEntityContent = {
     entity: Entity,
     onOpen: (ref: CompoundEntityRef) => void,
   ) => ReactNode;
+  /**
+   * Header actions of the app's, before the page's own: Deploy on an
+   * entity whose chart can be deployed. Nothing where it returns nothing.
+   */
+  renderActions?: (entity: Entity) => ReactNode;
 };
 
 /** The frame of every state of the page: breadcrumbs back to the list. */
@@ -213,10 +218,20 @@ function UseTemplateButton({ entity }: { entity: Entity }) {
   );
 }
 
-/** The header's actions: Use template on a Template, and Inspect with AI. */
-function Actions({ entity }: { entity: Entity }) {
+/**
+ * The header's actions: the app's (`content.renderActions`), Use template on
+ * a Template, and Inspect with AI.
+ */
+function Actions({
+  entity,
+  renderActions,
+}: {
+  entity: Entity;
+  renderActions?: (entity: Entity) => ReactNode;
+}) {
   return (
     <Flex gap="3" align="center">
+      {renderActions?.(entity)}
       {kindOf(entity) === 'template' && <UseTemplateButton entity={entity} />}
       <EntityAiButton entity={entity} />
     </Flex>
@@ -335,7 +350,9 @@ function EntityPage({ content }: { content: SoftwareCatalogEntityContent }) {
       {...frame}
       badges={<Badges entity={entity} />}
       description={entity.metadata.description?.trim() || undefined}
-      actions={<Actions entity={entity} />}
+      actions={
+        <Actions entity={entity} renderActions={content.renderActions} />
+      }
       menu={<EntityMenu entity={entity} onViewYaml={() => setYamlOpen(true)} />}
       tabs={tabs}
       tabsBasePath={basePath}

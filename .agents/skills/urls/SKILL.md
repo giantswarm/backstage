@@ -51,6 +51,7 @@ change needs something the rules do not settle, it needs a decision first.
 /platform/clusters/<inst>/<ns>/<name>[/node-pools|/gateways|/rbac|/ssh-access]  bare = Overview; gateways where Mimir is; rbac management clusters only; ssh-access staff only
 /software                                               → /software/apps
 /software/apps                                          gs.features.softwareSection only
+/software/apps/deploy[/cluster|/configuration|/review]?entity=<ref>  deploying a catalog app; where a cluster-manager deploys the entity's chart
 /software/apps/<inst>/<app|helmrelease>/<ns>/<name>[/routes]     an App's or a HelmRelease's page; bare = Overview; routes where Mimir is
 /software/apps/<inst>/<deployment|statefulset|daemonset>/<cluster>/<ns>/<name>[/routes]  a workload Mimir alone reports; bare = Overview; routes where Mimir is
 /software/catalog                                       gs.features.softwareSection only
@@ -112,7 +113,16 @@ How it is mounted:
   both sub routes of `softwareRouteRef`). The page is gs's
   `SoftwareAppRoute`, which reads the kind, routes the rest by it, sends an
   unknown kind to the list, and links through the `SoftwareLinks` the app's
-  page provides. Its tabs are Overview, the bare path, and Routes
+  page provides. Deploying a catalog app is
+  `/software/apps/deploy[/cluster|/configuration|/review]`
+  (`softwareDeployAppRouteRef` and a ref per step, sub routes of
+  `softwareRouteRef`; the page is the cluster-manager plugin's
+  `DeployAppPage`, which takes its links from the app's page), the entity
+  in the query (`?entity=<ref>`): the wizard is about that entity, and its
+  steps keep it. The static `deploy` segment is routed before
+  `apps/:installationName/:kind/*`, so it outranks an environment named
+  `deploy`. A Deploy lands on the release's app page. Item 4 of
+  giantswarm/giantswarm#40048. An app page's tabs are Overview, the bare path, and Routes
   (`routes`, `SOFTWARE_APP_PAGE_TABS`), which exists only where the
   installation has Mimir (`useMimirAvailable`), as the Platform cluster
   page's Gateways tab: without, there is no such tab and its path opens

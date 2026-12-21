@@ -16,6 +16,7 @@ import { ModelManagerToolsClient } from '../../ModelManagerToolsClient';
 import { SETTLE_MS } from '../agentManagerFixtureState';
 import { ModelHostingFixtureState } from '../modelHostingFixtureState';
 import { clusterManagerFixtureServer } from './clusterManager';
+import { AppDeploymentFixtureState } from '../appDeploymentFixtureState';
 import { modelManagerFixtureServer } from './modelManager';
 
 const NOW = Date.parse('2026-11-14T12:00:00Z');
@@ -70,6 +71,8 @@ describe('the fixture cluster-manager', () => {
       commitTools: [
         CLUSTER_MANAGER_TOOLS.createCluster,
         CLUSTER_MANAGER_TOOLS.deleteCluster,
+        CLUSTER_MANAGER_TOOLS.deployApp,
+        CLUSTER_MANAGER_TOOLS.checkAppDeployment,
       ],
     });
     for (const tool of [
@@ -369,5 +372,141 @@ describe('the fixture cluster-manager', () => {
       name: 'gpu-again',
     });
     expect(pool.backend?.name).toBe('model-backend-kserve');
+  });
+});
+
+describe('the fixture cluster-manager’s app deployments', () => {
+  const CHART = 'oci://gsoci.azurecr.io/charts/giantswarm/metrics-exporter';
+  const NO_DELAY = { releases: 0, dryRun: 0, write: 0 };
+
+  function appSetup(installation = INSTALLATION) {
+    const data = createFixtureDataSet({ now: NOW });
+    const state = new ModelHostingFixtureState(data, () => NOW);
+    const apps = new AppDeploymentFixtureState(data);
+    const server = clusterManagerFixtureServer(
+      () => state,
+      undefined,
+      NO_DELAY,
+      undefined,
+      () => apps,
+    );
+    const workload = data.clusters.filter(
+      c => c.installation === installation && c.kind === 'workload',
+    );
+    return {
+      apps,
+      client: new ClusterManagerClient(musterApiOf(server), installation),
+      gitOps: workload.find(c => c.gitOpsRepository)!,
+      plain: workload.find(c => !c.gitOpsRepository)!,
+    };
+  }
+
+  it('lists the stable versions, and the release candidates when asked', async () => {
+    const { client } = appSetup();
+    const stable = await client.listChartVersions(CHART);
+    expect(stable.latestStable).toBe('2.4.0');
+    expect(stable.versions.some(v => v.includes('-'))).toBe(false);
+    const all = await client.listChartVersions(CHART, true);
+    expect(all.versions[0]).toBe('2.5.0-rc.2');
+  });
+
+  it('refuses a chart whose registry is not on the allow list', async () => {
+    const { client } = appSetup();
+    const error = await failureOf(
+      client.listChartVersions('oci://charts.example.org/tools/unlisted-tool'),
+    );
+    expect(error.message).toMatch(/allow list/);
+  });
+
+  it('has no app tools on fennel', async () => {
+    const { client } = appSetup('fennel');
+    const info = await client.getInfo();
+    expect(offersTool(info, CLUSTER_MANAGER_TOOLS.deployApp)).toBe(false);
+    expect(offersTool(info, CLUSTER_MANAGER_TOOLS.listChartVersions)).toBe(
+      false,
+    );
+  });
+
+  it('checks a deployment in both modes, and commits it as a pull request', async () => {
+    const { client, gitOps } = appSetup();
+    const input = {
+      cluster: gitOps.name,
+      chart: CHART,
+      version: '2.4.0',
+      upgradePolicy: 'minor' as const,
+      targetNamespace: 'monitoring',
+      values: { replicaCount: 2 },
+    };
+    const check = await client.checkAppDeployment(input, 'apply', {
+      checkTool: true,
+    });
+    expect(check.dryRun).toBe(true);
+    expect(check.app?.semver).toBe('>=2.4.0 <3.0.0');
+    expect(check.objects.map(o => o.kind)).toEqual([
+      'OCIRepository',
+      'HelmRelease',
+      'Secret',
+    ]);
+    const committed = await client.deployApp(input, 'commit');
+    expect(committed.commit?.pullRequest).toMatch(/\/pull\/501$/);
+    // The name is taken now.
+    const taken = await failureOf(client.deployApp(input, 'apply'));
+    expect(taken.message).toMatch(/already exists/);
+  });
+
+  it('refuses the commit where no repository owns the cluster, and failing values in both', async () => {
+    const { client, plain } = appSetup();
+    const input = {
+      cluster: plain.name,
+      chart: CHART,
+      version: '2.4.0',
+      upgradePolicy: 'none' as const,
+      targetNamespace: 'monitoring',
+    };
+    const commit = await failureOf(
+      client.checkAppDeployment(input, 'commit', { checkTool: true }),
+    );
+    expect(commit.message).toMatch(/commit mode needs the repository/);
+    const values = await failureOf(
+      client.checkAppDeployment({ ...input, values: { fail: true } }, 'apply', {
+        checkTool: true,
+      }),
+    );
+    expect(values.message).toMatch(/schema/);
+  });
+
+  it('applies a deployment and serves its HelmRelease to the Kubernetes fixture', async () => {
+    const { client, apps, plain } = appSetup();
+    const result = await client.deployApp(
+      {
+        cluster: plain.name,
+        chart: 'oci://registry.example/charts/private-dashboard',
+        version: '2.4.0',
+        targetNamespace: 'dashboards',
+        registryUsername: 'robot',
+        registryPassword: 'secret',
+      },
+      'apply',
+    );
+    expect(result.app?.pullSecret).toBe('written');
+    const objects = apps.kubernetesObjectsOf(INSTALLATION);
+    expect(objects.map(o => o.kind)).toEqual(['OCIRepository', 'HelmRelease']);
+  });
+
+  it('refuses a private chart without registry credentials', async () => {
+    const { client, plain } = appSetup();
+    const error = await failureOf(
+      client.checkAppDeployment(
+        {
+          cluster: plain.name,
+          chart: 'oci://registry.example/charts/private-dashboard',
+          version: '2.4.0',
+          targetNamespace: 'dashboards',
+        },
+        'apply',
+        { checkTool: true },
+      ),
+    );
+    expect(error.message).toMatch(/401 unauthorized/);
   });
 });

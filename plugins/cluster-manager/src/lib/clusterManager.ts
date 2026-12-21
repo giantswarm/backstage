@@ -36,6 +36,9 @@ export const CLUSTER_MANAGER_TOOLS = {
   createNodePool: 'create_node_pool',
   deleteNodePool: 'delete_node_pool',
   removeModelCache: 'remove_model_cache',
+  listChartVersions: 'list_chart_versions',
+  checkAppDeployment: 'check_app_deployment',
+  deployApp: 'deploy_app',
 } as const;
 
 /** Whether this installation's cluster-manager lists a tool (`get_info.tools`). */

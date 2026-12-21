@@ -1,0 +1,455 @@
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
+import {
+  useToolCallApproval,
+  type MusterCallOptions,
+} from '@giantswarm/backstage-plugin-muster-react';
+import {
+  useFieldValidation,
+  useOpenGeneration,
+  useSelectFieldError,
+} from '@giantswarm/backstage-plugin-ui-react';
+
+import {
+  CLUSTER_MANAGER_TOOLS,
+  classifyNodePoolWriteFailure,
+  offersCommit,
+  offersTool,
+  type ManagedCluster,
+  type NodePoolWriteFailure,
+  type WriteMode,
+} from '../lib/clusterManager';
+import {
+  defaultReleaseName,
+  namespaceProblem,
+  parseAppValues,
+  releaseNameProblem,
+  versionArgumentsOf,
+  versionSettingsProblem,
+  type AppWriteResult,
+  type DeployableChart,
+  type DeployAppInput,
+  type UpgradePolicy,
+  type VersionSettings,
+} from '../lib/appDeployments';
+import {
+  judgeModes,
+  notConnectedOf,
+  preferredMode,
+  previewOf,
+  type ModeVerdicts,
+} from '../lib/clusterWrites';
+import { musterClustersQueryKey } from '../lib/queryKeys';
+import {
+  useClusterManagerClient,
+  useClusterManagerInfo,
+  useManagedClusters,
+} from './useClusterManager';
+import {
+  useAppDeploymentOffer,
+  useChartVersions,
+} from './useAppDeploymentOffer';
+
+/** The Deploy flow's steps, in their order. */
+export const DEPLOY_APP_STEPS = [
+  'version',
+  'cluster',
+  'configuration',
+  'review',
+] as const;
+export type DeployAppStep = (typeof DEPLOY_APP_STEPS)[number];
+
+type Write = {
+  input: DeployAppInput;
+  mode: WriteMode;
+  approvalPage?: MusterCallOptions['approvalPage'];
+};
+
+/**
+ * The Deploy flow's state, kept above its steps while the person moves
+ * between them: the chart and its version settings (Version), where it goes
+ * (Cluster), its values (Configuration), and the dry runs of both modes and
+ * the write (Review). The write waits for the person's approval where muster
+ * asks for `deploy_app`: the approval shows inline (`approval`).
+ */
+export function useDeployAppForm({
+  charts,
+}: {
+  /** The charts the entity deploys; the first is preselected. */
+  charts: DeployableChart[];
+}) {
+  const [chartUrl, setChartUrlState] = useState<string>();
+  const chart = charts.find(c => c.url === chartUrl) ?? charts[0];
+  const offer = useAppDeploymentOffer(chart);
+
+  // Version
+  const [version, setVersion] = useState<string>();
+  const [upgradePolicy, setUpgradePolicy] =
+    useState<VersionSettings['upgradePolicy']>('none');
+  const [includePrereleases, setIncludePrereleases] = useState(false);
+  const [range, setRange] = useState('');
+  const [semverFilter, setSemverFilter] = useState('');
+  const versionsInstallation = offer.installations[0];
+  const versions = useChartVersions(
+    versionsInstallation,
+    chart,
+    includePrereleases,
+  );
+  const versionList = versions.versions?.versions ?? [];
+  const chosenVersion =
+    version && versionList.includes(version)
+      ? version
+      : (versions.versions?.latestStable ?? versionList[0] ?? '');
+
+  // Cluster
+  const [installation, setInstallationState] = useState<string>();
+  const [clusterName, setClusterName] = useState<string>();
+  const [name, setNameState] = useState<string>();
+  const [targetNamespace, setTargetNamespaceState] = useState<string>();
+  const [registryUsername, setRegistryUsername] = useState('');
+  const [registryPassword, setRegistryPassword] = useState('');
+  // The one offered is preselected; of several, the person picks one.
+  let target: string | undefined;
+  if (installation && offer.installations.includes(installation)) {
+    target = installation;
+  } else if (offer.installations.length === 1) {
+    target = offer.installations[0];
+  }
+  const managed = useManagedClusters(target, 'environment');
+  const workloadClusters = useMemo(
+    () => managed.clusters.filter(c => !c.ownCluster),
+    [managed.clusters],
+  );
+  const cluster: ManagedCluster | undefined = workloadClusters.find(
+    c => c.name === clusterName,
+  );
+  const releaseName =
+    name ??
+    (cluster && chart ? defaultReleaseName(cluster.name, chart.name) : '');
+  const namespace = targetNamespace ?? chart?.name ?? '';
+
+  // Configuration
+  const [valuesText, setValuesText] = useState('');
+  const parsedValues = parseAppValues(valuesText);
+
+  // Review
+  const { info } = useClusterManagerInfo(target);
+  const client = useClusterManagerClient(target);
+  const queryClient = useQueryClient();
+  const approval = useToolCallApproval(target);
+  const [verdicts, setVerdicts] = useState<ModeVerdicts>();
+  const [reviewed, setReviewed] = useState<DeployAppInput>();
+  const [mode, setMode] = useState<WriteMode>();
+  const [judging, setJudging] = useState(false);
+  const [applied, setApplied] = useState<AppWriteResult>();
+  const [committed, setCommitted] = useState<AppWriteResult>();
+  const [failure, setFailure] = useState<NodePoolWriteFailure>();
+  const startAnswer = useOpenGeneration(true);
+
+  const settings: VersionSettings = {
+    version: chosenVersion,
+    upgradePolicy,
+    includePrereleases,
+    range,
+    semverFilter,
+  };
+  let credentialsProblem: string | undefined;
+  if (registryUsername && !registryPassword) {
+    credentialsProblem =
+      'Enter the password or token for this username, or clear the username.';
+  } else if (registryPassword && !registryUsername) {
+    credentialsProblem =
+      'Enter the username this password or token belongs to, or clear it.';
+  }
+
+  const errors = {
+    chart: chart ? undefined : 'This entity names no chart to deploy.',
+    version:
+      settings.range.trim() || settings.version
+        ? undefined
+        : 'Choose a version.',
+    semverFilter: settings.semverFilter.trim()
+      ? versionSettingsProblem(settings)
+      : undefined,
+    installation: target ? undefined : 'Choose an environment.',
+    cluster: cluster ? undefined : 'Choose a workload cluster.',
+    name: releaseName
+      ? releaseNameProblem(releaseName)
+      : 'Enter a name for the deployment.',
+    namespace: namespace
+      ? namespaceProblem(namespace)
+      : 'Enter the namespace in the cluster the app installs into.',
+    registry: credentialsProblem,
+    values: parsedValues.problem,
+  };
+
+  const scope = useRef<HTMLDivElement>(null);
+  const validation = useFieldValidation(scope, { isOpen: true });
+  const installationError = useSelectFieldError(
+    validation.errorFor('installation', errors.installation),
+  );
+  const clusterError = useSelectFieldError(
+    validation.errorFor('cluster', errors.cluster),
+  );
+  const versionError = useSelectFieldError(
+    validation.errorFor('version', errors.version),
+  );
+
+  /** Whether a step's fields are complete, so the next one may open. */
+  const stepComplete: Record<DeployAppStep, boolean> = {
+    version: Boolean(chart) && !errors.version && !errors.semverFilter,
+    cluster:
+      !errors.installation &&
+      !errors.cluster &&
+      !errors.name &&
+      !errors.namespace &&
+      !errors.registry,
+    configuration: !errors.values,
+    review: Boolean(verdicts),
+  };
+
+  /** The first step whose fields are not complete; `review` when all are. */
+  const firstIncomplete: DeployAppStep =
+    DEPLOY_APP_STEPS.find(step => step !== 'review' && !stepComplete[step]) ??
+    'review';
+
+  const input: DeployAppInput | undefined =
+    chart && cluster && firstIncomplete === 'review'
+      ? {
+          cluster: cluster.name,
+          namespace: cluster.namespace,
+          name: releaseName,
+          chart: chart.url,
+          ...versionArgumentsOf(settings),
+          targetNamespace: namespace,
+          values: parsedValues.values,
+          ...(registryUsername &&
+            registryPassword && { registryUsername, registryPassword }),
+        }
+      : undefined;
+
+  /** Anything chosen since the review: it is no longer about the form. */
+  const invalidateReview = () => {
+    setVerdicts(undefined);
+    setReviewed(undefined);
+    setMode(undefined);
+    setFailure(undefined);
+  };
+  const changed =
+    <T>(set: (value: T) => void) =>
+    (value: T) => {
+      set(value);
+      invalidateReview();
+    };
+
+  const setChartUrl = (next: string) => {
+    setChartUrlState(next);
+    setVersion(undefined);
+    setNameState(undefined);
+    setTargetNamespaceState(undefined);
+    invalidateReview();
+  };
+  const setInstallation = (next: string) => {
+    setInstallationState(next);
+    setClusterName(undefined);
+    invalidateReview();
+  };
+
+  const checkTool = offersTool(info, CLUSTER_MANAGER_TOOLS.checkAppDeployment);
+  const commitOffered = offersCommit(info, CLUSTER_MANAGER_TOOLS.deployApp);
+
+  /** The dry runs of the form as it stands, one per mode offered. */
+  const judge = async (judged: DeployAppInput): Promise<boolean> => {
+    if (!client) {
+      return false;
+    }
+    setJudging(true);
+    setApplied(undefined);
+    setCommitted(undefined);
+    setFailure(undefined);
+    const isCurrent = startAnswer();
+    try {
+      const answers = await judgeModes(
+        dryRunMode =>
+          client.checkAppDeployment(judged, dryRunMode, {
+            checkTool,
+            approvalPage: approval.approvalPage,
+          }),
+        commitOffered,
+      );
+      if (!isCurrent()) {
+        return false;
+      }
+      setVerdicts(answers);
+      setReviewed(judged);
+      setMode(preferredMode(answers));
+      return true;
+    } finally {
+      if (isCurrent()) {
+        setJudging(false);
+      }
+    }
+  };
+
+  /** Review: every field's problem shown, or the dry runs asked. */
+  const review = async (): Promise<boolean> => {
+    if (judging) {
+      return false;
+    }
+    if (!input) {
+      validation.reveal();
+      return false;
+    }
+    return judge(input);
+  };
+
+  const write = useTrackedMutation({
+    // Continue after a partial apply is the same call: the call that
+    // completes the deployment reports it.
+    event: (result: AppWriteResult, { mode: sent }: Write) =>
+      result.partial
+        ? null
+        : { name: 'Software.appDeployed', attributes: { mode: sent } },
+    mutationFn: ({ input: sent, mode: sentMode, approvalPage }: Write) => {
+      if (!client) {
+        throw new Error(
+          'cluster-manager is not reachable: muster is not installed',
+        );
+      }
+      return client.deployApp(sent, sentMode, approvalPage);
+    },
+    onMutate: () => setFailure(undefined),
+    onSuccess: async () => {
+      if (target) {
+        await queryClient.invalidateQueries({
+          queryKey: musterClustersQueryKey(target),
+        });
+      }
+    },
+    onError: (error: Error) => setFailure(classifyNodePoolWriteFailure(error)),
+  });
+  const { mutateAsync } = write;
+
+  /**
+   * Deploy or Commit, and Continue after a partial Deploy: the input the dry
+   * runs checked, in the chosen mode. The result, or `undefined` where it
+   * did not happen (`failure`).
+   */
+  const submit = useCallback(async (): Promise<AppWriteResult | undefined> => {
+    if (!reviewed || !mode) {
+      return undefined;
+    }
+    try {
+      const result = await mutateAsync({
+        input: reviewed,
+        mode,
+        approvalPage: approval.approvalPage,
+      });
+      if (mode === 'commit') {
+        setCommitted(result);
+      } else {
+        setApplied(result);
+      }
+      return result;
+    } catch {
+      return undefined;
+    }
+  }, [reviewed, mode, mutateAsync, approval.approvalPage]);
+
+  /** Signed in to cluster-manager: refused dry runs ask again. */
+  const onSignedIn = () => {
+    setFailure(undefined);
+    if (reviewed && notConnectedOf(verdicts)) {
+      void judge(reviewed);
+    }
+  };
+
+  const notConnected =
+    failure?.kind === 'not-connected' ? failure : notConnectedOf(verdicts);
+
+  return {
+    charts,
+    chart,
+    setChartUrl,
+    offer,
+    // Version
+    versions,
+    versionList,
+    chosenVersion,
+    setVersion: changed(setVersion),
+    upgradePolicy,
+    setUpgradePolicy: changed(setUpgradePolicy),
+    includePrereleases,
+    setIncludePrereleases: changed(setIncludePrereleases),
+    range,
+    setRange: changed(setRange),
+    semverFilter,
+    setSemverFilter: changed(setSemverFilter),
+    // Cluster
+    target,
+    setInstallation,
+    managed,
+    workloadClusters,
+    cluster,
+    setClusterName: changed(setClusterName),
+    releaseName,
+    setName: changed((next: string) => setNameState(next)),
+    namespace,
+    setTargetNamespace: changed((next: string) =>
+      setTargetNamespaceState(next),
+    ),
+    registryUsername,
+    setRegistryUsername: changed(setRegistryUsername),
+    registryPassword,
+    setRegistryPassword: changed(setRegistryPassword),
+    // Configuration
+    valuesText,
+    setValuesText: changed(setValuesText),
+    // Validation
+    errors,
+    scope,
+    validation,
+    installationError,
+    clusterError,
+    versionError,
+    stepComplete,
+    firstIncomplete,
+    input,
+    // Review
+    info,
+    commitOffered,
+    verdicts,
+    reviewed,
+    mode,
+    setMode,
+    judging,
+    review,
+    submit,
+    applied,
+    committed,
+    failure,
+    notConnected,
+    onSignedIn,
+    approval,
+    isWriting: write.isPending,
+    isBusy: write.isPending || judging,
+    isDone: Boolean((applied && !applied.partial) || committed),
+    isReviewing: Boolean(verdicts),
+    preview: previewOf(verdicts) as AppWriteResult | undefined,
+    commitPreview:
+      verdicts?.commit.state === 'ready'
+        ? verdicts.commit.result.commit
+        : undefined,
+  };
+}
+
+export type DeployAppForm = ReturnType<typeof useDeployAppForm>;
+
+/** The upgrade policies the Version step offers, as its radio values. */
+export const OFFERED_POLICIES: Exclude<UpgradePolicy, 'custom'>[] = [
+  'none',
+  'patch',
+  'minor',
+  'major',
+];
