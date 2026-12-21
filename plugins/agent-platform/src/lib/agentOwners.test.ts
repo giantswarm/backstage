@@ -5,7 +5,11 @@ import {
   type PublicAgentPlace,
 } from './agentOwners';
 import { organizationDirectory } from './organizations';
-import { namespaceOfOwner, visibilitiesOf, visibilityOf } from './owners';
+import {
+  namespaceOfOwner,
+  visibilitiesOf,
+  visibilityOf,
+} from '@giantswarm/backstage-plugin-ui-react';
 
 const PLATFORM = 'kagent';
 

@@ -608,21 +608,25 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
       break;
     }
 
-    // An organization's connector's tool settings, the same wizard's Test &
-    // Tools step under its own address (`…/-/<namespace>/<server>/edit/test`),
-    // its one step: the same page and view as any edit's.
+    // An organization's connector's edit, the same wizard's steps under its
+    // own address (`…/-/<namespace>/<server>/edit[/<step>]`): the same page
+    // and views as any edit's.
     case segments[0] === 'customize' &&
       segments[1] === 'connectors' &&
       segments[3] === ORGANIZATION_CONNECTOR_SEGMENT &&
-      segments.length === 8 &&
       segments[6] === 'edit' &&
-      segments[7] === 'test':
+      (segments.length === 7 ||
+        (segments.length === 8 &&
+          (segments[7] === 'sign-in' || segments[7] === 'test'))): {
+      const step = segments[7] as 'sign-in' | 'test' | undefined;
       payload = {
         page: 'Connector registration',
-        view: CONNECTOR_WIZARD_STEP_VIEWS.test,
+        view: step ? CONNECTOR_WIZARD_STEP_VIEWS[step] : 'server',
       };
-      route = `/customize/connectors/:installation/${ORGANIZATION_CONNECTOR_SEGMENT}/:namespace/:server/edit/test`;
+      const base = `/customize/connectors/:installation/${ORGANIZATION_CONNECTOR_SEGMENT}/:namespace/:server/edit`;
+      route = step ? `${base}/${step}` : base;
       break;
+    }
 
     // A tool's page beneath its connector, in either address form
     // (`CONNECTOR_ADDRESSES`), with its tab as the view (never its name). Its

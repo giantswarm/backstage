@@ -2,12 +2,16 @@ import {
   MCPServer,
   type ServerPageRow,
 } from '@giantswarm/backstage-plugin-muster-react';
+import type { ConnectorWriter } from '../../hooks/useConnectorWriter';
 import {
   connectorEditBlock,
   GITOPS_EDIT_REASON,
   GITOPS_FAMILY_EDIT_REASON,
   INSTANCES_EDIT_REASON,
+  ORGANIZATION_EDIT_REASON,
+  PLATFORM_SERVER_EDIT_BLOCK,
   SESSION_EDIT_REASON,
+  unknownOwnerReason,
 } from './connectorEdit';
 
 const HELM = { 'app.kubernetes.io/managed-by': 'Helm' };
@@ -86,5 +90,73 @@ describe('connectorEditBlock', () => {
 
   it('has nothing to say about muster itself, which has no Edit', () => {
     expect(connectorEditBlock({ kind: 'core' }, true)).toBeUndefined();
+  });
+
+  describe('by who writes it', () => {
+    const organizationServer = () =>
+      new MCPServer(
+        {
+          apiVersion: 'muster.giantswarm.io/v1alpha1',
+          kind: 'MCPServer',
+          metadata: { name: 'wiki', namespace: 'org-acme' },
+          spec: { type: 'streamable-http', url: 'https://wiki.example.test' },
+        } as never,
+        'gazelle',
+      );
+    const connectorManagerWriter: ConnectorWriter = {
+      kind: 'connector-manager',
+      ref: { name: 'wiki', organization: 'acme' },
+      updateConnector: true,
+      deleteConnector: true,
+      connectorReadPending: false,
+      kustomization: undefined,
+      etag: 'e1',
+    };
+
+    it("lets the wizard edit an organization's connector where connector-manager writes it under its owner", () => {
+      const row: ServerPageRow = {
+        kind: 'server',
+        server: organizationServer(),
+      };
+      expect(
+        connectorEditBlock(row, true, connectorManagerWriter),
+      ).toBeUndefined();
+    });
+
+    it("keeps an organization's connector closed where muster writes, which writes its own alone", () => {
+      const row: ServerPageRow = {
+        kind: 'server',
+        server: organizationServer(),
+      };
+      expect(connectorEditBlock(row, true, { kind: 'muster' })).toEqual({
+        cause: 'organization',
+        reason: ORGANIZATION_EDIT_REASON,
+      });
+    });
+
+    it('says why where the owner is not known, and for a Platform server', () => {
+      const row: ServerPageRow = {
+        kind: 'server',
+        server: organizationServer(),
+      };
+      expect(
+        connectorEditBlock(row, true, {
+          kind: 'owner-unknown',
+          namespace: 'org-acme',
+        }),
+      ).toEqual({
+        cause: 'owner-unknown',
+        reason: unknownOwnerReason('org-acme'),
+      });
+      expect(
+        connectorEditBlock(
+          { kind: 'server', server: server('kubernetes') },
+          true,
+          {
+            kind: 'platform-server',
+          },
+        ),
+      ).toBe(PLATFORM_SERVER_EDIT_BLOCK);
+    });
   });
 });

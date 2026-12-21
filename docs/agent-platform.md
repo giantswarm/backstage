@@ -418,11 +418,32 @@ set on the MCPServer directly, for example in its GitOps source or with
 `kubectl annotate mcpserver <name> -n <namespace> ui.giantswarm.io/display-name="<Display name>"`;
 an edit that does not change the name keeps it.
 
-An edit of a connector (_Save changes_, the JSON edit) uses muster's split
-writes: the connection (type, URL, sign-in, client, headers, request metadata)
-through `core_mcpserver_connect` first, the rest (description, display name,
-tags, autoStart, timeout) through `core_mcpserver_update`, tool approval only
-through `core_mcpserver_set_approval`. The split is read from
+Where connector-manager runs (see _Who writes them_ below), every connector
+write goes through it as the person, at the connector's owner, never
+through muster: the wizard's create with `create_connector` (the spec and the
+governance mode's preset) at the _Owner_ the person picks, its edit and the
+JSON edit with `update_connector` (the spec fields only, with the `etag` the
+edit started from, so a change made since is refused, never overwritten);
+tool settings with `set_connector_approval`; _Turn off_ and _Turn on_ with
+`suspend_connector` (`suspended` false resumes), _Reconnect_ with
+`restart_connector`, _Remove_ with `delete_connector`. Each write is sent once
+and declares URL elicitation (MCP 2025-11-25): where muster asks the person to
+approve it, the approval opens in the consent dialog and the write is sent
+again with the answer. A connector whose `kustomization` (the Flux
+Kustomization that applies it from git) connector-manager reports is turned
+off, on or removed in mode `commit`: the dialog shows the pull request's link,
+the page stays until it merges, it has no _Reconnect_, and the write reports no
+analytics event. connector-manager takes no display name, tags or typed client
+secret, so the wizard does not offer them there. A Platform server is not
+written there: its Edit, tool settings and actions are off and say its settings
+come from the platform's configuration. A refusal shows connector-manager's
+own text.
+
+Elsewhere an edit of a connector (_Save changes_, the JSON edit) uses muster's
+split writes: the connection (type, URL, sign-in, client, headers, request
+metadata) through `core_mcpserver_connect` first, the rest (description,
+display name, tags, autoStart, timeout) through `core_mcpserver_update`, tool
+approval only through `core_mcpserver_set_approval`. The split is read from
 `core_mcpserver_connect`'s input schema; a muster without that tool gets one
 `core_mcpserver_update`. A failure after the connect names the fields not
 saved. Turning a connector off and on (`core_service_stop`, `_start`) is not a
@@ -525,13 +546,17 @@ reports (`approval {setting, source, new, unavailable}` per tool from
 `filter_tools`, `approval` on `core_mcpserver_list`) and writes explicit
 settings; it decides nothing.
 
-- **Who writes them** (`hooks/useConnectorWriter.ts`, `lib/connectorManager.ts`):
+- **Who writes them** (`hooks/useConnectorWriter.ts`, `lib/connectorManager.ts`,
+  `apis/ConnectorManagerClient.ts`, a method per connector-manager tool, as
+  the agent-platform plugin's manager clients):
   connector-manager, where muster lists `x_connector-manager_get_connector` and
   its input schema declares `organization` (0.3.0 and later); else muster
   (`core_mcpserver_set_approval`, in its own namespace). connector-manager 0.2.x
-  ignores `organization` and is not used. A Platform server (label
-  `agent-platform.giantswarm.io/tool-group`) is never sent to connector-manager.
-- **The connector's place**: one in muster's namespace or `public-agents` is
+  ignores `organization` and is not used. The writer is picked per
+  installation, never after a refusal. A Platform server (label
+  `agent-platform.giantswarm.io/tool-group`) is never sent to connector-manager;
+  where connector-manager runs, nothing writes it from the portal.
+- **The connector's owner**: one in muster's namespace or `public-agents` is
   asked about by its name alone; an organization's with `organization`, and
   `public: true` in its public namespace, found by its namespace in
   agent-manager's `list_organizations`, never from the namespace's name. When
@@ -543,10 +568,19 @@ settings; it decides nothing.
   namespace); absent, or without connector-manager, they stay enabled and a
   refused save says the same. The portal does not read muster's
   `connectorAdmin`. A refused write is never sent through the other writer.
-- **An organization's connector**: with connector-manager, _Change tool
-  settings_ opens the step at `…/-/<namespace>/<connector>/edit/test`, saved
-  with `set_connector_approval` at its place; its Edit stays off. Without
-  connector-manager its tool settings stay closed.
+- **An organization's connector**: with connector-manager, Edit opens the
+  wizard at `…/-/<namespace>/<connector>/edit[/sign-in|/test]` and saves at its
+  owner, the tool settings with `set_connector_approval`. Without
+  connector-manager its Edit and tool settings stay closed.
+- **Owner and Visibility** (wizard step 1, a new connector, where
+  connector-manager runs), as New agent and New model ask for them
+  (`OwnerChoice`, `VisibilityField` and `withDistinctLabels` in ui-react): one
+  **Owner** dropdown of the platform (**Platform**) and the organizations by
+  display name from `list_organizations`, then, for an organization,
+  **Visibility**: _Organization_ (its own connectors) or _Public_ (its public
+  namespace). An owner or a visibility where `list_connectors` answers
+  `permissions.createConnectors` false is not offered; one owner is always
+  picked. connector-manager takes the pick as `organization` and `public`.
 
 - **Wizard step 3, Test & Tools** (`…/new/test`, `…/<connector>/edit/test`):
   headed _Tool permissions_ while it shows the tool settings, on any installation,
@@ -561,7 +595,7 @@ settings; it decides nothing.
   later) where
   `core_mcpserver_set_approval`'s `approval.rule` enum does. _Done_ saves every
   tool explicitly (`{name, approval: {rule, tools}}`, with the connector's
-  place through connector-manager), nothing on an unchanged reviewed
+  owner through connector-manager), nothing on an unchanged reviewed
   connector.
 - **Reviewed or not**: only settings with tools' own entries are reviewed; they
   open as saved, tools without an entry marked _New_, blocked tools as rows of
@@ -3114,7 +3148,7 @@ A file part renders beside its message and never folds into a work summary.
 
 **The bytes are untrusted and rendered in our origin**, so the declared
 `mimeType` is ignored. `readAttachmentPreview` rejects, in order: no payload, a
-location instead of bytes, over 8 MB by length, invalid base64. Only then does
+owner instead of bytes, over 8 MB by length, invalid base64. Only then does
 it decode the first 30 bytes to sniff the type and dimensions. Images over 50
 megapixels are not previewed. Unpadded, URL-safe and line-wrapped base64 are
 normalised. The allowlist is PNG, JPEG, GIF and WebP, and the `data:` URL uses

@@ -1,7 +1,13 @@
 import type { NamespaceModelState } from '../hooks/useNamespaceModelStates';
 import type { OrganizationDirectory } from './organizations';
-import type { OwnerChoice, Visibility } from './owners';
-import { visibilitiesOf, withDistinctLabels } from './owners';
+import type {
+  OwnerChoice,
+  Visibility,
+} from '@giantswarm/backstage-plugin-ui-react';
+import {
+  visibilitiesOf,
+  withDistinctLabels,
+} from '@giantswarm/backstage-plugin-ui-react';
 import {
   organizationOf,
   ownerDisplayOf,

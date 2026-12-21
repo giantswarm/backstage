@@ -70,4 +70,83 @@ describe('connectorToolEvent', () => {
     'has no event for %s',
     tool => expect(connectorToolEvent(tool, {})).toBeUndefined(),
   );
+
+  it.each([
+    [
+      'x_connector-manager_update_connector',
+      {},
+      { name: 'Muster.mcpServerUpdated', attributes: {} },
+    ],
+    [
+      'x_connector-manager_set_connector_approval',
+      {},
+      { name: 'Muster.toolApprovalSaved', attributes: {} },
+    ],
+    [
+      'x_connector-manager_delete_connector',
+      {},
+      { name: 'Muster.mcpServerDeleted', attributes: {} },
+    ],
+    [
+      'x_connector-manager_suspend_connector',
+      {},
+      {
+        name: 'Muster.mcpServerConnectionChanged',
+        attributes: { change: 'deactivated' },
+      },
+    ],
+    [
+      'x_connector-manager_suspend_connector',
+      { suspended: false },
+      {
+        name: 'Muster.mcpServerConnectionChanged',
+        attributes: { change: 'activated' },
+      },
+    ],
+    [
+      'x_connector-manager_restart_connector',
+      {},
+      {
+        name: 'Muster.mcpServerConnectionChanged',
+        attributes: { change: 'reconnected' },
+      },
+    ],
+    [
+      'x_connector-manager_create_connector',
+      { spec: { auth: { type: 'oauth' } } },
+      {
+        name: 'Muster.mcpServerAdded',
+        attributes: { authMode: 'own-account' },
+      },
+    ],
+  ])(
+    "reports connector-manager's %s as muster's same write",
+    (tool, args, event) => {
+      expect(
+        connectorToolEvent(tool, {
+          name: 'miro',
+          organization: 'acme',
+          ...args,
+        }),
+      ).toEqual(event);
+    },
+  );
+
+  it.each([
+    'x_connector-manager_delete_connector',
+    'x_connector-manager_suspend_connector',
+  ])('reports no %s in mode commit, which opens a pull request', tool => {
+    expect(
+      connectorToolEvent(tool, { name: 'miro', mode: 'commit' }),
+    ).toBeUndefined();
+  });
+
+  it('reports no dry run, which changes nothing', () => {
+    expect(
+      connectorToolEvent('x_connector-manager_delete_connector', {
+        name: 'miro',
+        dryRun: true,
+      }),
+    ).toBeUndefined();
+  });
 });

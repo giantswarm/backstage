@@ -550,12 +550,17 @@ describe('getTelemetryPageViewPayload', () => {
       { page: 'Connector', view: 'usage' },
       '/customize/connectors/:installation/-/:namespace/:server/usage',
     ],
+    // Its edit: the same wizard's steps under its own address.
     [
       '/customize/connectors/acme-prod/-/org-acme/wiki/edit',
-      { page: 'Connector', view: 'redirect' },
-      '/customize/connectors/:installation/-/:namespace/:server/*',
+      { page: 'Connector registration', view: 'server' },
+      '/customize/connectors/:installation/-/:namespace/:server/edit',
     ],
-    // Its tool settings, the edit's one step it has.
+    [
+      '/customize/connectors/acme-prod/-/org-acme/wiki/edit/sign-in',
+      { page: 'Connector registration', view: 'auth' },
+      '/customize/connectors/:installation/-/:namespace/:server/edit/sign-in',
+    ],
     [
       '/customize/connectors/acme-prod/-/org-acme/wiki/edit/test',
       { page: 'Connector registration', view: 'verify' },

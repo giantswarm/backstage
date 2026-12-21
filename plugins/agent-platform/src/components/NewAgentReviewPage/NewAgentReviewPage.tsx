@@ -80,9 +80,12 @@ import { VALIDATION_REFUSAL_COPY } from '../../lib/egressCopy';
 import { useFormHarnessRuntime } from '../../hooks/useFormHarnessRuntime';
 import { ValidationRefusal } from '../ValidationRefusal';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
-import { VISIBILITY_LABEL, visibilityText } from '../VisibilityField';
+import {
+  VISIBILITY_LABEL,
+  visibilityText,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { usePublicOwners } from '../NewAgentPage/hooks/usePublicOwners';
-import type { Visibility } from '../../lib/owners';
+import type { Visibility } from '@giantswarm/backstage-plugin-ui-react';
 import { OWNER_LABEL, ownerDisplayOf, tenantKindOf } from '../../lib/tenants';
 import {
   contentNotKustomized,

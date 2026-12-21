@@ -5,8 +5,8 @@ import type { Visibility } from '../../lib/owners';
 
 export const VISIBILITY_LABEL = 'Visibility';
 
-/** What the field is for: a new model or a new agent. */
-export type VisibilitySubject = 'model' | 'agent';
+/** What the field is for: a new model, agent or connector. */
+export type VisibilitySubject = 'model' | 'agent' | 'connector';
 
 /** Each visibility on its radio, and where a summary names it. */
 export function visibilityText(
@@ -18,6 +18,11 @@ export function visibilityText(
     return visibility === 'public'
       ? `Public — for the organization’s public agents, which everyone on ${installation} uses`
       : 'Organization — for the organization’s own agents, which its people use';
+  }
+  if (subject === 'connector') {
+    return visibility === 'public'
+      ? `Public — one of the organization’s public connectors, which everyone on ${installation} uses`
+      : 'Organization — one of the organization’s own connectors, which its people use';
   }
   return visibility === 'public'
     ? `Public — one of the organization’s public agents, which everyone on ${installation} uses`
@@ -39,6 +44,11 @@ export function visibilityHeldReason(
     return missing === 'public'
       ? `You may not add models for ${owner}’s public agents.`
       : `You may add models only for ${owner}’s public agents.`;
+  }
+  if (subject === 'connector') {
+    return missing === 'public'
+      ? `You may not add public connectors for ${owner}.`
+      : `You may add only public connectors for ${owner}.`;
   }
   return missing === 'public'
     ? `You may not create public agents for ${owner}.`
@@ -69,7 +79,8 @@ export type VisibilityFieldProps = {
  * its own people or everyone on the environment. Off with the reason for an
  * owner that is no organization, so the field does not jump as the owner
  * changes; a visibility the owner does not offer is off with its reason.
- * Shared by New model and New agent, which ask the same question.
+ * Shared by New model, New agent and Add connector, which ask the same
+ * question.
  */
 export function VisibilityField({
   subject,

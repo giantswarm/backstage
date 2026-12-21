@@ -40,6 +40,7 @@ import {
   type McpServerAuthMode,
 } from '../../lib/mcpServerDefinition';
 import { musterOAuthCallbackUrl } from '../../lib/oauthCallback';
+import { useConnectorManagerWrites } from '../../hooks/useConnectorWriter';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
 import {
@@ -229,6 +230,7 @@ export function NewConnectorSignInPage() {
     fieldErrors,
     definition,
     registeredName,
+    registeredEtag,
     registeredInstallation,
     startedFromEdit,
     markSaved,
@@ -256,7 +258,17 @@ export function NewConnectorSignInPage() {
     'clientCredentials',
     { enabled: Boolean(registeredName) && state.authMode === 'own-account' },
   );
-  const takesClient = registeredName ? editTakesClient : createTakesClient;
+  // connector-manager takes no credential value: a client is named in an
+  // existing Secret there.
+  const managerWrites = useConnectorManagerWrites(state.installation, {
+    enabled: state.authMode === 'own-account',
+  });
+  let takesClient: boolean | undefined;
+  if (managerWrites) {
+    takesClient = false;
+  } else if (managerWrites === false) {
+    takesClient = registeredName ? editTakesClient : createTakesClient;
+  }
   const cannotStoreClient = takesClient === false;
   const [replacing, setReplacing] = useState(false);
   // A client muster stored for this connector. It is used only while an
@@ -388,6 +400,8 @@ export function NewConnectorSignInPage() {
         authMode,
         isEdit,
         startedFromEdit,
+        owner: state.connectorOwner,
+        etag: registeredEtag,
         clientCredentials: clientCredentials
           ? new OneTimeClientCredentials(clientCredentials)
           : undefined,
@@ -398,16 +412,19 @@ export function NewConnectorSignInPage() {
         // forms skill: never clear typed input on a failed submit). They
         // stay in this page's state only, never in the form, its saved base
         // or the edit draft.
-        onSuccess: sent => {
+        onSuccess: ({ namespace, etag, ...sent }) => {
           setCredentials(NO_CREDENTIALS);
           // What was just written is the base of any further save in this run.
           markSaved(sent, {
             storedClientCredentials: Boolean(clientCredentials),
+            namespace,
+            etag,
           });
           setReplacing(false);
           const test = wizardLinks('test', {
             name: sent.name,
             installation,
+            namespace,
           });
           if (test) {
             navigate(test);
@@ -430,13 +447,15 @@ export function NewConnectorSignInPage() {
     markSaved,
     wizardLinks,
     navigate,
+    registeredEtag,
   ]);
 
   let newSecretText =
     'When you enter a client, Muster stores it in a new Kubernetes Secret of type Opaque, which belongs to the connector and is deleted with it.';
   if (cannotStoreClient && !clientSecretStored) {
-    newSecretText =
-      'Muster on this installation cannot store a client yet. To use your own client, choose Existing Secret and name a Secret that holds it.';
+    newSecretText = managerWrites
+      ? "Connectors on this installation don't store a client typed in here. To use your own client, choose Existing Secret and name a Secret that holds it."
+      : 'Muster on this installation cannot store a client yet. To use your own client, choose Existing Secret and name a Secret that holds it.';
   } else if (!enteringCredentials) {
     newSecretText =
       'Muster keeps the client in a Kubernetes Secret of type Opaque, which belongs to the connector and is deleted with it.';

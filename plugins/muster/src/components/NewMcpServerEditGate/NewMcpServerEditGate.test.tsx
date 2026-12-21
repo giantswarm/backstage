@@ -132,12 +132,24 @@ function Section({ isLoading = false }: { isLoading?: boolean }) {
   );
 }
 
+/**
+ * A signed-in muster without connector-manager: the session answers, and
+ * `get_connector` is not known, so muster writes the connectors.
+ */
+const MUSTER_WITHOUT_CONNECTOR_MANAGER = {
+  callTool: jest.fn(),
+  filterTools: async () => ({ tools: [] }),
+  describeTool: async () => {
+    throw Object.assign(new Error('tool not found'), { name: 'NotFoundError' });
+  },
+} as never;
+
 function renderSection(path: string, isLoading?: boolean) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return renderInTestApp(
-    <TestApiProvider apis={[[musterApiRef, { callTool: jest.fn() } as never]]}>
+    <TestApiProvider apis={[[musterApiRef, MUSTER_WITHOUT_CONNECTOR_MANAGER]]}>
       <QueryClientProvider client={queryClient}>
         <PageHeaderActionsProvider>
           <Section isLoading={isLoading} />
@@ -161,7 +173,7 @@ describe('NewMcpServerEditGate', () => {
     expect(
       await screen.findByRole('heading', { name: 'Edit connector' }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Server address/)).toHaveValue(
+    expect(await screen.findByLabelText(/^Server address/)).toHaveValue(
       'https://mcp.miro.com/',
     );
   });
@@ -173,7 +185,7 @@ describe('NewMcpServerEditGate', () => {
     expect(
       await screen.findByRole('heading', { name: 'Edit connector' }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Server address/)).toHaveValue(
+    expect(await screen.findByLabelText(/^Server address/)).toHaveValue(
       'https://golem.miro.com/',
     );
 
@@ -234,7 +246,7 @@ describe('NewMcpServerEditGate', () => {
     );
 
     // The address names gazelle's miro: the section's scope does not move it.
-    expect(screen.getByLabelText(/^Server address/)).toHaveValue(
+    expect(await screen.findByLabelText(/^Server address/)).toHaveValue(
       'https://mcp.miro.com/',
     );
     expect(
@@ -245,7 +257,7 @@ describe('NewMcpServerEditGate', () => {
   it('brings a draft back once the edit is left', async () => {
     await renderSection('/customize/connectors/new');
     await userEvent.type(
-      screen.getByLabelText(/^Server address/),
+      await screen.findByLabelText(/^Server address/),
       'https://draft.example.com/mcp',
     );
 
@@ -253,7 +265,7 @@ describe('NewMcpServerEditGate', () => {
     expect(
       await screen.findByRole('heading', { name: 'Edit connector' }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Server address/)).toHaveValue(
+    expect(await screen.findByLabelText(/^Server address/)).toHaveValue(
       'https://mcp.miro.com/',
     );
 
@@ -265,7 +277,7 @@ describe('NewMcpServerEditGate', () => {
     expect(
       await screen.findByRole('heading', { name: 'Add connector' }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Server address/)).toHaveValue(
+    expect(await screen.findByLabelText(/^Server address/)).toHaveValue(
       'https://draft.example.com/mcp',
     );
   });
