@@ -1,6 +1,5 @@
 import type { MimirWorkload } from '../hooks/useMimirWorkloads';
 import {
-  hostnamesOfRoutes,
   routeServicesOf,
   routesToServices,
   servicesOfApp,
@@ -167,7 +166,7 @@ describe('servicesOfApp', () => {
   });
 });
 
-describe('routesToServices and hostnamesOfRoutes', () => {
+describe('routesToServices', () => {
   const routeServices = new Map([
     ['shop/web', [{ namespace: 'shop', name: 'checkout' }]],
     ['shop/hooks', [{ namespace: 'shop', name: 'checkout-worker' }]],
@@ -179,18 +178,5 @@ describe('routesToServices and hostnamesOfRoutes', () => {
     expect(
       routesToServices(routeServices, 'shop', new Set(['checkout'])),
     ).toEqual(new Set(['shop/web']));
-  });
-
-  it('keeps the hostnames of those routes, naming only those routes', () => {
-    expect(
-      hostnamesOfRoutes(
-        [
-          { hostname: 'a.example.com', labels: { name: 'hooks, web' } },
-          { hostname: 'b.example.com', labels: { name: 'hooks' } },
-        ],
-        'shop',
-        new Set(['shop/web']),
-      ),
-    ).toEqual([{ hostname: 'a.example.com', labels: { name: 'web' } }]);
   });
 });

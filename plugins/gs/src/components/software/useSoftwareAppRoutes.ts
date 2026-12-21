@@ -1,16 +1,18 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useMimirQuery } from '@giantswarm/backstage-plugin-gs-react';
 import { GatewayApiHttprouteRuleBackendInfo } from '@giantswarm/backstage-plugin-gs-common';
 import {
   type HttpRouteHostname,
   useMimirHttpRouteHostnames,
 } from '../hooks/useMimirHttpRouteHostnames';
-import { useMimirWorkloads } from '../hooks/useMimirWorkloads';
+import {
+  type MimirWorkload,
+  useMimirWorkloads,
+} from '../hooks/useMimirWorkloads';
 import { samplesOf } from '../hooks/mimirSamples';
 import { APP_REFRESH_MS } from './SoftwareAppPage/useSoftwareAppRead';
 import { releaseRefOf } from './releaseRefs';
 import {
-  hostnamesOfRoutes,
   routeServicesOf,
   routesToServices,
   servicesOfApp,
@@ -35,13 +37,20 @@ export type SoftwareAppRoutes = {
   matching: RouteMatching;
   /** The routes' backends could not be read: the namespace rule applies. */
   backendsError: Error | null;
-  /** The workloads of the cluster could not be read: the namespace rule applies. */
+  /**
+   * The workloads of the cluster could not be read: the namespace rule
+   * applies, unless they were read once (`workloadsRead`), whose match is
+   * kept.
+   */
   workloadsErrors: Error[];
+  workloadsRead: boolean;
   /**
    * The installation's Apps or HelmReleases could not be listed (a 403 for
-   * one who may not list them): the namespace rule applies.
+   * one who may not list them): the namespace rule applies, unless they
+   * were listed once (`releasesRead`), whose match is kept.
    */
   releasesErrors: Error[];
+  releasesRead: boolean;
   isLoading: boolean;
   error: Error | null;
   hasRead: boolean;
@@ -87,12 +96,6 @@ export function useSoftwareAppRoutes(
 ): SoftwareAppRoutes {
   const { installationName, clusterName } = view.data;
   const namespace = view.workloadNamespace;
-  const hostnamesRead = useMimirHttpRouteHostnames({
-    installationName,
-    clusterName: enabled ? clusterName : undefined,
-    namespace,
-    refetchInterval: APP_REFRESH_MS,
-  });
   const backends = useMimirQuery({
     installationName,
     query: `${GatewayApiHttprouteRuleBackendInfo.name}{cluster_id="${clusterName}"}`,
@@ -122,11 +125,35 @@ export function useSoftwareAppRoutes(
         (workloads.isLoading || installation.isLoading)));
 
   const hasBackends = backendSamples !== undefined && backendSamples.length > 0;
-  // What the match needs could not all be read: rather than claim by
-  // half the names, every route of the namespace, saying why.
   const workloadsErrors = hasBackends ? workloads.errors : NO_ERRORS;
   const releasesErrors = hasBackends ? installation.errors : NO_ERRORS;
-  const incomplete = workloadsErrors.length > 0 || releasesErrors.length > 0;
+  // What the match needs was never read: rather than claim by half the
+  // names, every route of the namespace, saying why. A failed re-read
+  // keeps the match of the last complete read, as for the backends.
+  const incomplete =
+    (workloadsErrors.length > 0 && !workloads.hasRead) ||
+    (releasesErrors.length > 0 && !installation.hasRead);
+  const lastComplete = useRef<{
+    releases: ReleaseRef[];
+    workloads: MimirWorkload[];
+  }>();
+  if (
+    !workloads.isLoading &&
+    !installation.isLoading &&
+    workloads.errors.length === 0 &&
+    installation.errors.length === 0
+  ) {
+    lastComplete.current = {
+      releases: installation.releases,
+      workloads: workloads.workloads,
+    };
+  }
+  const reReadFailed =
+    !incomplete && (workloadsErrors.length > 0 || releasesErrors.length > 0);
+  const claimInputs =
+    reReadFailed && lastComplete.current
+      ? lastComplete.current
+      : { releases: installation.releases, workloads: workloads.workloads };
 
   const matched = useMemo(() => {
     const self = selfOf(view);
@@ -143,8 +170,8 @@ export function useSoftwareAppRoutes(
     }
     const services = servicesOfApp({
       self,
-      releases: installation.releases,
-      workloads: workloads.workloads,
+      releases: claimInputs.releases,
+      workloads: claimInputs.workloads,
       services: [...named],
       byPrefix: true,
     });
@@ -156,17 +183,20 @@ export function useSoftwareAppRoutes(
     matchingLoading,
     backendSamples,
     namespace,
-    installation.releases,
-    workloads.workloads,
+    claimInputs.releases,
+    claimInputs.workloads,
   ]);
 
-  const hostnames = useMemo(
-    () =>
-      matched
-        ? hostnamesOfRoutes(hostnamesRead.hostnames, namespace, matched)
-        : hostnamesRead.hostnames,
-    [matched, hostnamesRead.hostnames, namespace],
-  );
+  // The app's routes alone, so that a hostname takes its certificate from
+  // them, not from another route with the same hostname.
+  const hostnamesRead = useMimirHttpRouteHostnames({
+    installationName,
+    clusterName: enabled ? clusterName : undefined,
+    namespace,
+    refetchInterval: APP_REFRESH_MS,
+    routes: matched,
+  });
+  const hostnames = hostnamesRead.hostnames;
 
   let matching: RouteMatching = 'namespace';
   if (matched) matching = 'backends';
@@ -176,7 +206,9 @@ export function useSoftwareAppRoutes(
     hostnames,
     matching,
     workloadsErrors,
+    workloadsRead: workloads.hasRead,
     releasesErrors,
+    releasesRead: installation.hasRead,
     // A failed re-read keeps the backends last read, and their matching.
     backendsError: backendSamples ? null : (backends.error as Error | null),
     isLoading: hostnamesRead.isLoading || matchingLoading,

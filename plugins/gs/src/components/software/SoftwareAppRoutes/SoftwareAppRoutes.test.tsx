@@ -55,7 +55,9 @@ function props(
     matching: 'backends',
     backendsError: null,
     workloadsErrors: [],
+    workloadsRead: true,
     releasesErrors: [],
+    releasesRead: true,
     clusterName: 'thyme-juniper',
     namespace: 'shop',
     hostnames: HOSTNAMES,
@@ -181,6 +183,7 @@ describe('SoftwareAppRoutesContent', () => {
         {...props({
           matching: 'namespace',
           workloadsErrors: [new Error('query timed out')],
+          workloadsRead: false,
         })}
       />,
     );
@@ -202,6 +205,7 @@ describe('SoftwareAppRoutesContent', () => {
         {...props({
           matching: 'namespace',
           releasesErrors: [new Error('HelmReleases: 403 Forbidden')],
+          releasesRead: false,
         })}
       />,
     );
@@ -214,6 +218,32 @@ describe('SoftwareAppRoutesContent', () => {
     expect(screen.getByText(/every Gateway API HTTPRoute/)).toHaveTextContent(
       'the other apps of meadow could not be read',
     );
+  });
+
+  it('keeps the match as last read when the workloads or the other apps fail to re-read', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent
+        {...props({
+          workloadsErrors: [new Error('query timed out')],
+          releasesErrors: [new Error('HelmReleases: 503')],
+        })}
+      />,
+    );
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts[0]).toHaveTextContent(
+      'Could not re-read the workloads of thyme-juniper',
+    );
+    expect(alerts[0]).toHaveTextContent('as last read');
+    expect(alerts[1]).toHaveTextContent(
+      'Could not re-read the other apps of meadow',
+    );
+    expect(
+      screen.getByText(/that send traffic to a Service of checkout/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/every Gateway API HTTPRoute/),
+    ).not.toBeInTheDocument();
+    expect(rowOf('checkout.thyme-juniper.example.com')).toBeInTheDocument();
   });
 
   it('claims nothing either way while the backends are read', async () => {

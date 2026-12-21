@@ -1,5 +1,4 @@
 import type { MimirMetricSample } from '@giantswarm/backstage-plugin-gs-react';
-import type { HttpRouteHostname } from '../hooks/useMimirHttpRouteHostnames';
 import type { MimirWorkload } from '../hooks/useMimirWorkloads';
 import { attributeWorkloads, type ReleaseRef } from './workloadAttribution';
 
@@ -159,22 +158,4 @@ export function routesToServices(
     }
   }
   return routes;
-}
-
-/**
- * The hostnames of the routes kept, each naming only those of its routes;
- * a hostname none of them has is left out.
- */
-export function hostnamesOfRoutes(
-  hostnames: readonly HttpRouteHostname[],
-  namespace: string,
-  routes: ReadonlySet<string>,
-): HttpRouteHostname[] {
-  return hostnames.flatMap(entry => {
-    const names = (entry.labels.name ?? '')
-      .split(', ')
-      .filter(name => routes.has(`${namespace}/${name}`));
-    if (names.length === 0) return [];
-    return [{ ...entry, labels: { ...entry.labels, name: names.join(', ') } }];
-  });
 }

@@ -19,7 +19,15 @@ const mockHostnames = {
   certificatesRead: true,
 };
 jest.mock('../hooks/useMimirHttpRouteHostnames', () => ({
-  useMimirHttpRouteHostnames: () => mockHostnames,
+  // As the hook does: only the routes asked for, where it is given them.
+  useMimirHttpRouteHostnames: ({ routes }: { routes?: Set<string> }) => ({
+    ...mockHostnames,
+    hostnames: routes
+      ? mockHostnames.hostnames.filter(h =>
+          routes.has(`${h.labels.namespace}/${h.labels.name}`),
+        )
+      : mockHostnames.hostnames,
+  }),
 }));
 
 let mockBackends: { data: unknown; isLoading: boolean; error: Error | null };
@@ -47,13 +55,19 @@ let mockWorkloads: {
   workloads: MimirWorkload[];
   isLoading: boolean;
   errors: Error[];
+  hasRead: boolean;
 };
 jest.mock('../hooks/useMimirWorkloads', () => ({
   ...jest.requireActual('../hooks/useMimirWorkloads'),
   useMimirWorkloads: () => mockWorkloads,
 }));
 
-let mockReleases: { releases: []; isLoading: boolean; errors: Error[] };
+let mockReleases: {
+  releases: [];
+  isLoading: boolean;
+  errors: Error[];
+  hasRead: boolean;
+};
 jest.mock('./useInstallationReleases', () => ({
   useInstallationReleases: () => mockReleases,
 }));
@@ -94,8 +108,14 @@ describe('useSoftwareAppRoutes', () => {
       workloads: [workload('checkout'), workload('checkout-worker')],
       isLoading: false,
       errors: [],
+      hasRead: true,
     };
-    mockReleases = { releases: [], isLoading: false, errors: [] };
+    mockReleases = {
+      releases: [],
+      isLoading: false,
+      errors: [],
+      hasRead: true,
+    };
   });
 
   it('keeps the routes to the app’s Services', () => {
@@ -114,7 +134,12 @@ describe('useSoftwareAppRoutes', () => {
   });
 
   it('is pending while the workloads that tell the Services apart are read', () => {
-    mockWorkloads = { workloads: [], isLoading: true, errors: [] };
+    mockWorkloads = {
+      workloads: [],
+      isLoading: true,
+      errors: [],
+      hasRead: false,
+    };
     const { result } = renderHook(() => useSoftwareAppRoutes(checkout));
     expect(result.current.matching).toBe('pending');
   });
@@ -124,6 +149,7 @@ describe('useSoftwareAppRoutes', () => {
       workloads: [],
       isLoading: false,
       errors: [new Error('query timed out')],
+      hasRead: false,
     };
     const { result } = renderHook(() => useSoftwareAppRoutes(checkout));
     expect(result.current.matching).toBe('namespace');
@@ -136,6 +162,7 @@ describe('useSoftwareAppRoutes', () => {
       releases: [],
       isLoading: false,
       errors: [new Error('HelmReleases: 403 Forbidden')],
+      hasRead: false,
     };
     const { result } = renderHook(() => useSoftwareAppRoutes(checkout));
     expect(result.current.matching).toBe('namespace');
@@ -155,9 +182,42 @@ describe('useSoftwareAppRoutes', () => {
       releases: [],
       isLoading: false,
       errors: [new Error('HelmReleases: 403 Forbidden')],
+      hasRead: false,
     };
     const { result } = renderHook(() => useSoftwareAppRoutes(checkout));
     expect(result.current.matching).toBe('namespace');
     expect(result.current.releasesErrors).toEqual([]);
+  });
+
+  it('keeps the match as last read when the workloads and the other apps fail to re-read', () => {
+    const { result, rerender } = renderHook(() =>
+      useSoftwareAppRoutes(checkout),
+    );
+    expect(result.current.hostnames.map(h => h.hostname)).toEqual([
+      'pay.example.com',
+    ]);
+    // A re-read fails: react-query keeps the answer, but a list that failed
+    // may drop what it read.
+    mockWorkloads = {
+      workloads: [workload('checkout')],
+      isLoading: false,
+      errors: [new Error('query timed out')],
+      hasRead: true,
+    };
+    mockReleases = {
+      releases: [],
+      isLoading: false,
+      errors: [new Error('HelmReleases: 503')],
+      hasRead: true,
+    };
+    rerender();
+    expect(result.current.matching).toBe('backends');
+    expect(result.current.workloadsRead).toBe(true);
+    expect(result.current.workloadsErrors).toHaveLength(1);
+    expect(result.current.releasesErrors).toHaveLength(1);
+    // checkout-worker's Service stays checkout-worker's.
+    expect(result.current.hostnames.map(h => h.hostname)).toEqual([
+      'pay.example.com',
+    ]);
   });
 });

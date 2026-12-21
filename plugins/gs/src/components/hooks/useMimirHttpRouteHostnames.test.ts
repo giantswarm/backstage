@@ -31,13 +31,14 @@ const answered = (data: unknown): Answer => ({
   error: null,
 });
 
-function render() {
+function render(routes?: Set<string>) {
   return renderHook(() =>
     useMimirHttpRouteHostnames({
       installationName: 'meadow',
       clusterName: 'thyme-juniper',
       namespace: 'shop',
       refetchInterval: 30_000,
+      routes,
     }),
   ).result.current;
 }
@@ -108,6 +109,82 @@ describe('useMimirHttpRouteHostnames', () => {
         }),
       },
     ]);
+  });
+
+  describe('two routes that share a hostname on Gateways with different certificates', () => {
+    beforeEach(() => {
+      mockAnswers.gatewayapi_httproute_hostname_info = answered(
+        vector(
+          {
+            hostname: 'shop.example.com',
+            namespace: 'shop',
+            name: 'storefront',
+          },
+          {
+            hostname: 'shop.example.com',
+            namespace: 'shop',
+            name: 'checkout-web',
+          },
+        ),
+      );
+      // storefront's parent comes first: it would lend its certificate.
+      mockAnswers.gatewayapi_httproute_parent_info = answered(
+        vector(
+          {
+            namespace: 'shop',
+            name: 'storefront',
+            parent_name: 'main',
+            parent_namespace: 'edge',
+            parent_section_name: 'https',
+          },
+          {
+            namespace: 'shop',
+            name: 'checkout-web',
+            parent_name: 'internal',
+            parent_namespace: 'edge',
+            parent_section_name: 'internal-https',
+          },
+        ),
+      );
+      mockAnswers.gatewayapi_gateway_listener_info = answered(
+        vector(
+          {
+            namespace: 'edge',
+            name: 'main',
+            listener_name: 'https',
+            hostname: '*.example.com',
+          },
+          {
+            namespace: 'edge',
+            name: 'internal',
+            listener_name: 'internal-https',
+            hostname: '*.example.com',
+          },
+        ),
+      );
+      mockAnswers.certmanager_certificate_expiration_timestamp_seconds =
+        answered(
+          vector(
+            { name: 'gateway-main-https', exported_namespace: 'edge' },
+            {
+              name: 'gateway-internal-internal-https',
+              exported_namespace: 'edge',
+            },
+          ),
+        );
+    });
+
+    it('gives the hostname the certificate of the routes asked for alone', () => {
+      const [entry] = render(new Set(['shop/checkout-web'])).hostnames;
+      expect(entry.labels.name).toBe('checkout-web');
+      expect(entry.cert?.certName).toBe('gateway-internal-internal-https');
+    });
+
+    it('lists every route of the namespace where no routes are asked for', () => {
+      const [entry] = render().hostnames;
+      expect(entry.labels.name).toBe('checkout-web, storefront');
+      expect(entry.cert?.certName).toBe('gateway-main-https');
+    });
   });
 
   it('keeps a failed certificate read out of the hostnames read, and says it apart', () => {

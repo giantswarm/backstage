@@ -91,8 +91,15 @@ export function useMimirHttpRouteHostnames(options: {
   clusterName: string | undefined;
   namespace: string | undefined;
   refetchInterval?: number | false;
+  /**
+   * Only these routes (`<namespace>/<name>`), their hostnames and their
+   * certificates, so that another route with the same hostname lends it no
+   * certificate. All of the namespace's when left out (the classic card).
+   */
+  routes?: ReadonlySet<string>;
 }) {
-  const { installationName, clusterName, namespace, refetchInterval } = options;
+  const { installationName, clusterName, namespace, refetchInterval, routes } =
+    options;
 
   const isEnabled = Boolean(clusterName && namespace);
   const {
@@ -158,7 +165,11 @@ export function useMimirHttpRouteHostnames(options: {
   });
 
   return useMemo(() => {
-    const hostnameSamples = samplesOf(hostnamesData);
+    const hostnameSamples = routes
+      ? samplesOf(hostnamesData).filter(sample =>
+          routes.has(`${sample.metric.namespace}/${sample.metric.name}`),
+        )
+      : samplesOf(hostnamesData);
     const inputs = {
       hostnameSamples,
       parentSamples: samplesOf(parentsData),
@@ -199,6 +210,7 @@ export function useMimirHttpRouteHostnames(options: {
     };
   }, [
     hostnamesData,
+    routes,
     parentsData,
     listenersData,
     expirationData,

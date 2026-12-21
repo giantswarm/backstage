@@ -21,6 +21,11 @@ export type InstallationReleases = {
    * does not serve the API (it has none).
    */
   errors: Error[];
+  /**
+   * Whether the Apps and HelmReleases were listed once: an error with this
+   * true is a failed re-read's.
+   */
+  hasRead: boolean;
 };
 
 /** A failure to list a kind, as a person reads it; none for an API not served. */
@@ -64,8 +69,12 @@ export function useInstallationReleases(
     ],
     [apps.errors, helmReleases.errors],
   );
+  const answered = (queries: { query: { data?: unknown } }[] = []) =>
+    queries.length > 0 &&
+    queries.every(({ query }) => query.data !== undefined);
   return {
     releases,
+    hasRead: answered(apps.queries) && answered(helmReleases.queries),
     isLoading:
       enabled &&
       (apps.isLoading || helmReleases.isLoading || ociRepositories.isLoading),

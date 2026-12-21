@@ -284,8 +284,12 @@ export type SoftwareAppRoutesContentProps = {
   backendsError: Error | null;
   /** The cluster's workloads could not be read. */
   workloadsErrors: readonly Error[];
+  /** Whether they were read once: an error is then a re-read's. */
+  workloadsRead: boolean;
   /** The installation's Apps or HelmReleases could not be listed. */
   releasesErrors: readonly Error[];
+  /** Whether they were listed once: an error is then a re-read's. */
+  releasesRead: boolean;
   clusterName: string | undefined;
   namespace: string;
   hostnames: HttpRouteHostname[];
@@ -312,7 +316,9 @@ export function SoftwareAppRoutesContent({
   matching,
   backendsError,
   workloadsErrors,
+  workloadsRead,
   releasesErrors,
+  releasesRead,
   clusterName,
   namespace,
   hostnames,
@@ -362,8 +368,8 @@ export function SoftwareAppRoutesContent({
           {installationName}&apos;s metrics:{' '}
           {fallbackReason({
             backendsError,
-            workloadsErrors,
-            releasesErrors,
+            workloadsErrors: workloadsRead ? [] : workloadsErrors,
+            releasesErrors: releasesRead ? [] : releasesErrors,
             clusterName,
             installationName,
           })}
@@ -378,18 +384,32 @@ export function SoftwareAppRoutesContent({
       )}
       {workloadsErrors.length > 0 && (
         <CopyableErrorAlert
-          title={`Could not read the workloads of ${clusterName}`}
+          title={`Could not ${workloadsRead ? 're-read' : 'read'} the workloads of ${clusterName}`}
           message={[
-            `The routes cannot be told apart by the Services they send traffic to.`,
+            workloadsRead
+              ? 'The routes are matched to the app as last read, and it keeps trying.'
+              : 'The routes cannot be told apart by the Services they send traffic to.',
             ...workloadsErrors.map(e => e.message),
           ].join('\n')}
         />
       )}
-      <OtherAppsReadAlert
-        installationName={installationName}
-        errors={releasesErrors}
-        consequence="The routes cannot be told apart by the Services they send traffic to."
-      />
+      {releasesRead ? (
+        releasesErrors.length > 0 && (
+          <CopyableErrorAlert
+            title={`Could not re-read the other apps of ${installationName}`}
+            message={[
+              'The routes are matched to the app as last read, and it keeps trying.',
+              ...releasesErrors.map(e => e.message),
+            ].join('\n')}
+          />
+        )
+      ) : (
+        <OtherAppsReadAlert
+          installationName={installationName}
+          errors={releasesErrors}
+          consequence="The routes cannot be told apart by the Services they send traffic to."
+        />
+      )}
       {error && !hasRead ? (
         <CopyableErrorAlert
           title={`Could not read the routes in ${where}`}
