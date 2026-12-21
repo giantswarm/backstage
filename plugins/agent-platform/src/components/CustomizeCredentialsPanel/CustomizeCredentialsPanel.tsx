@@ -72,6 +72,8 @@ import {
   type CredentialUse,
   credentialOrganizationOf,
   credentialRowsOf,
+  isOldStyleKeyName,
+  OLD_STYLE_KEY_NOTE,
   searchCredentialRows,
   sortCredentialRows,
   usesText,
@@ -454,6 +456,11 @@ export function CustomizeCredentialsPanel({
                 >
                   {under}
                 </Text>
+                {row.organization && isOldStyleKeyName(row.secret) && (
+                  <Text as="p" variant="body-medium" color="warning">
+                    {OLD_STYLE_KEY_NOTE}
+                  </Text>
+                )}
               </Flex>
             </Cell>
           );
