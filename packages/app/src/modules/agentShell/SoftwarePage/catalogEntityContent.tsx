@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { makeStyles } from '@material-ui/core/styles';
 import {
   type ApiEntity,
   type CompoundEntityRef,
@@ -74,48 +75,80 @@ function ApiDefinition({ entity }: { entity: Entity }) {
   );
 }
 
+/** The graph's height, as the box it is drawn in. */
+const GRAPH_HEIGHT = 640;
+
+const useGraphStyles = makeStyles({
+  box: {
+    border: '1px solid var(--bui-border-1)',
+    borderRadius: 'var(--bui-radius-4)',
+    overflow: 'hidden',
+  },
+  // catalog-graph's own class for the graph: its height, so the drawing
+  // fits the box (the classic Graph tab gives its card a height the same
+  // way).
+  graph: {
+    height: GRAPH_HEIGHT,
+  },
+});
+
 /**
  * A system's relations as catalog-graph draws them, as the classic Graph
  * tab does; a click on another entity opens its page in the Software
  * section.
+ *
+ * Zoom and pan as on the classic tab: the wheel zooms and a drag pans
+ * once the graph was pressed, so the wheel scrolls the page until then.
+ * Upstream's `enable-on-click` waits for a click on the drawing's
+ * background; here a press anywhere in the box turns them on (the graph
+ * is redrawn with `zoom="enabled"`), and a line above the graph says so.
  */
-function RelationsGraph({
+export function RelationsGraph({
   entity,
   onOpen,
 }: {
   entity: Entity;
   onOpen: (ref: CompoundEntityRef) => void;
 }) {
-  const root = getCompoundEntityRef(entity);
+  const classes = useGraphStyles();
+  const [zoomOn, setZoomOn] = useState(false);
+  // One object per entity: a new one each render would read the graph's
+  // relations again.
+  const root = useMemo(() => getCompoundEntityRef(entity), [entity]);
   return (
-    <div
-      style={{
-        height: 640,
-        border: '1px solid var(--bui-border-1)',
-        borderRadius: 'var(--bui-radius-4)',
-        overflow: 'hidden',
-      }}
-    >
-      <EntityRelationsGraph
-        rootEntityNames={root}
-        maxDepth={1}
-        unidirectional
-        mergeRelations
-        direction={Direction.LEFT_RIGHT}
-        zoom="enable-on-click"
-        onNodeClick={node => {
-          const ref = parseEntityRef(node.id);
-          if (
-            ref.kind.toLocaleLowerCase('en-US') !==
-              root.kind.toLocaleLowerCase('en-US') ||
-            ref.namespace !== root.namespace ||
-            ref.name !== root.name
-          ) {
-            onOpen(ref);
-          }
-        }}
-      />
-    </div>
+    <Flex direction="column" gap="2">
+      <Text variant="body-small" color="secondary">
+        {zoomOn
+          ? 'Scroll to zoom, drag to move. Click an entity to open its page.'
+          : 'Click the graph to zoom and move it. Click an entity to open its page.'}
+      </Text>
+      <div
+        className={classes.box}
+        data-zoom={zoomOn ? 'enabled' : 'enable-on-press'}
+        onPointerDownCapture={() => setZoomOn(true)}
+      >
+        <EntityRelationsGraph
+          className={classes.graph}
+          rootEntityNames={root}
+          maxDepth={1}
+          unidirectional
+          mergeRelations
+          direction={Direction.LEFT_RIGHT}
+          zoom={zoomOn ? 'enabled' : 'disabled'}
+          onNodeClick={node => {
+            const ref = parseEntityRef(node.id);
+            if (
+              ref.kind.toLocaleLowerCase('en-US') !==
+                root.kind.toLocaleLowerCase('en-US') ||
+              ref.namespace !== root.namespace ||
+              ref.name !== root.name
+            ) {
+              onOpen(ref);
+            }
+          }}
+        />
+      </div>
+    </Flex>
   );
 }
 
