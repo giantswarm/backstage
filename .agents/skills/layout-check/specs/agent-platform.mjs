@@ -1052,6 +1052,67 @@ export default [
     states: [everyColumn('entities')],
   },
   {
+    // A component with every part: links, the facts column, a provided
+    // API, then the technical details open.
+    name: 'Catalog entity · component',
+    path: indexedPath('A component with a system, an API it provides'),
+    states: [openTechnicalDetails],
+  },
+  {
+    // Its dependencies, one the catalog does not hold.
+    name: 'Catalog entity · dependencies',
+    path: `${indexedPath('A component with a system, an API it provides')}/dependencies`,
+  },
+  {
+    // A partial read: each panel's warning, the references without links.
+    name: 'Catalog entity · partial read',
+    path: indexedPath('A partial read'),
+  },
+  {
+    // The catalog's error above the tabs, Troubleshoot with AI.
+    name: 'Catalog entity · processing error',
+    path: indexedPath('the catalog reports an error for'),
+  },
+  {
+    // api-docs draws an OpenAPI definition with swagger-ui, whose own
+    // controls (an operation's collapse arrow) the portal does not style.
+    name: 'Catalog entity · API definition',
+    path: `${indexedPath('An OpenAPI API')}/definition`,
+    ignore: ['.swagger-ui'],
+  },
+  {
+    name: 'Catalog entity · system',
+    path: indexedPath('A system: its components'),
+  },
+  {
+    name: 'Catalog entity · system graph',
+    path: `${indexedPath('A system: its components')}/graph`,
+  },
+  {
+    name: 'Catalog entity · domain',
+    path: indexedPath('A domain: its system'),
+  },
+  {
+    name: 'Catalog entity · resource',
+    path: indexedPath('A resource: its system'),
+  },
+  {
+    name: 'Catalog entity · group',
+    path: indexedPath('A department: its subgroups'),
+  },
+  {
+    name: 'Catalog entity · user',
+    path: indexedPath('A person in two teams'),
+  },
+  {
+    name: 'Catalog entity · template',
+    path: indexedPath('A template: the steps'),
+  },
+  {
+    name: 'Catalog entity · not found',
+    path: indexedPath('An address that names no entity'),
+  },
+  {
     // A reachable environment with every field; `tarragon` names no region
     // or base domain and its muster is not reachable.
     name: 'Platform environment',
