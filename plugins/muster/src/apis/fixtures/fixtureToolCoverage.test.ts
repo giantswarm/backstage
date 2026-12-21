@@ -39,8 +39,14 @@ const UNRESOLVED = new Set([
   // The JSON edit saves through that edit (`useConnectorEditWrite`).
   `components/shared/hooks/connectorEdit.ts: useCallback(
     (args: Record<string, unknown>) =>
-      writeConnectorEdit(queryClient, musterApi, args, installation, managed),
-    [queryClient, musterApi, installation, managed],
+      writeConnectorEdit(
+        queryClient,
+        musterApi,
+        args,
+        installation,
+        connectorManagerEdit,
+      ),
+    [queryClient, musterApi, installation, connectorManagerEdit],
   )`,
 ]);
 

@@ -103,12 +103,12 @@ describe('connectorEditBlock', () => {
         } as never,
         'gazelle',
       );
-    const managed: ConnectorWriter = {
+    const connectorManagerWriter: ConnectorWriter = {
       kind: 'connector-manager',
       location: { name: 'wiki', organization: 'acme' },
       updateConnector: true,
       deleteConnector: true,
-      permissionPending: false,
+      connectorReadPending: false,
       kustomization: undefined,
       etag: 'e1',
     };
@@ -118,7 +118,9 @@ describe('connectorEditBlock', () => {
         kind: 'server',
         server: organizationServer(),
       };
-      expect(connectorEditBlock(row, true, managed)).toBeUndefined();
+      expect(
+        connectorEditBlock(row, true, connectorManagerWriter),
+      ).toBeUndefined();
     });
 
     it("keeps an organization's connector closed where muster writes, which writes its own alone", () => {

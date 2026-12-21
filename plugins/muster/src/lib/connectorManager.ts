@@ -121,7 +121,7 @@ export function connectorLocationOf(
 }
 
 /** A connector as `get_connector` answers it, the parts the portal reads. */
-export type ManagedConnector = {
+export type ConnectorManagerConnector = {
   name: string;
   namespace: string;
   spec?: { approval?: MCPServerApproval };
@@ -163,7 +163,7 @@ export async function connectorListPermissions(
 }
 
 /** The query key of `get_connector` for a connector at its location. */
-export function managedConnectorQueryKey(
+export function connectorManagerConnectorQueryKey(
   installation: string | undefined,
   location: ConnectorLocation | undefined,
 ) {
@@ -183,12 +183,12 @@ function parsed<T>(result: unknown): T {
 }
 
 /** `get_connector` for the connector at `location`, as the person. */
-export async function getManagedConnector(
+export async function getConnectorManagerConnector(
   api: MusterApi,
   location: ConnectorLocation,
   installation: string | undefined,
-): Promise<ManagedConnector> {
-  return parsed<ManagedConnector>(
+): Promise<ConnectorManagerConnector> {
+  return parsed<ConnectorManagerConnector>(
     await api.callTool(GET_CONNECTOR_TOOL, { ...location }, installation),
   );
 }
@@ -219,7 +219,7 @@ export type ConnectorWriteResult = {
   mode?: ConnectorWriteMode;
   dryRun?: boolean;
   /** As written, or as the API server admitted it on a dry run. */
-  connector?: ManagedConnector;
+  connector?: ConnectorManagerConnector;
   deleted?: boolean;
   /** The pull request of mode `commit`; none on a dry run. */
   commit?: Partial<GitOpsCommit>;
@@ -238,7 +238,7 @@ export type ConnectorWriteResult = {
  * Resolves to its answer; a refusal rejects with connector-manager's own
  * `<code>: <text>`.
  */
-export async function writeManagedConnector(
+export async function writeThroughConnectorManager(
   api: MusterApi,
   tool: string,
   location: ConnectorLocation,

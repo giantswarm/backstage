@@ -21,9 +21,9 @@ import {
   type ConnectorLocation,
   type ConnectorWriteResult,
   connectorSpecOf,
-  managedConnectorQueryKey,
+  connectorManagerConnectorQueryKey,
   UPDATE_CONNECTOR_TOOL,
-  writeManagedConnector,
+  writeThroughConnectorManager,
 } from '../../../lib/connectorManager';
 import { toolArgumentsQuery } from './useToolTakesArgument';
 
@@ -34,7 +34,7 @@ import { toolArgumentsQuery } from './useToolTakesArgument';
  * since is refused (`conflict`), never overwritten. A refusal rejects with
  * connector-manager's own text.
  */
-export async function updateManagedConnector(
+export async function updateThroughConnectorManager(
   queryClient: QueryClient,
   musterApi: MusterApi,
   location: ConnectorLocation,
@@ -42,7 +42,7 @@ export async function updateManagedConnector(
   etag: string | undefined,
   installation: string | undefined,
 ): Promise<ConnectorWriteResult> {
-  const result = await writeManagedConnector(
+  const result = await writeThroughConnectorManager(
     musterApi,
     UPDATE_CONNECTOR_TOOL,
     location,
@@ -50,7 +50,7 @@ export async function updateManagedConnector(
     installation,
   );
   await queryClient.invalidateQueries({
-    queryKey: managedConnectorQueryKey(installation, location),
+    queryKey: connectorManagerConnectorQueryKey(installation, location),
   });
   return result;
 }
@@ -85,14 +85,14 @@ export async function connectToolSchema(
  * The connector an edit goes to where connector-manager writes it: its
  * location and the version (`etag`) the person edited from.
  */
-export type ManagedConnectorEdit = {
+export type ConnectorManagerEdit = {
   location: ConnectorLocation;
   etag: string | undefined;
 };
 
 /**
  * Writes an edit of a registered connector, in muster's flat argument shape.
- * With `managed`, through connector-manager's `update_connector` at its
+ * With `connectorManagerEdit`, through connector-manager's `update_connector` at its
  * location (the spec of `args`); else through muster's split write tools
  * ({@link connectorEditWrites}): the connection through
  * `core_mcpserver_connect`, the rest through `core_mcpserver_update`. When
@@ -105,15 +105,15 @@ export async function writeConnectorEdit(
   musterApi: MusterApi,
   args: Record<string, unknown>,
   installation: string | undefined,
-  managed?: ManagedConnectorEdit,
+  connectorManagerEdit?: ConnectorManagerEdit,
 ): Promise<unknown> {
-  if (managed) {
-    return updateManagedConnector(
+  if (connectorManagerEdit) {
+    return updateThroughConnectorManager(
       queryClient,
       musterApi,
-      managed.location,
+      connectorManagerEdit.location,
       connectorSpecOf(args),
-      managed.etag,
+      connectorManagerEdit.etag,
       installation,
     );
   }
@@ -144,18 +144,24 @@ export async function writeConnectorEdit(
 
 /**
  * {@link writeConnectorEdit} against `installation`, for a save callback;
- * with `managed`, through connector-manager.
+ * with `connectorManagerEdit`, through connector-manager.
  */
 export function useConnectorEditWrite(
   installation: string | undefined,
-  managed?: ManagedConnectorEdit,
+  connectorManagerEdit?: ConnectorManagerEdit,
 ): (args: Record<string, unknown>) => Promise<unknown> {
   const musterApi = useApi(musterApiRef);
   const queryClient = useQueryClient();
   return useCallback(
     (args: Record<string, unknown>) =>
-      writeConnectorEdit(queryClient, musterApi, args, installation, managed),
-    [queryClient, musterApi, installation, managed],
+      writeConnectorEdit(
+        queryClient,
+        musterApi,
+        args,
+        installation,
+        connectorManagerEdit,
+      ),
+    [queryClient, musterApi, installation, connectorManagerEdit],
   );
 }
 

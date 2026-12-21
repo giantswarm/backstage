@@ -160,13 +160,16 @@ export type NewMcpServerFormContextValue = TagsFieldUpdaters & {
    * Seeds the wizard from an already-registered server, so its "Edit" opens
    * the registration form pre-filled. Saving is then an update to that server
    * that keeps every field the wizard does not model. An unfinished new
-   * registration is set aside, and {@link reset} brings it back. `managed`
+   * registration is set aside, and {@link reset} brings it back. `connectorManagerEdit`
    * is where connector-manager writes it: its location, and the version the
    * edit starts from.
    */
   startEdit: (
     server: MCPServer,
-    managed?: { location: ConnectorLocation; etag: string | undefined },
+    connectorManagerEdit?: {
+      location: ConnectorLocation;
+      etag: string | undefined;
+    },
   ) => void;
   /**
    * Ends this run: back to the registration draft an edit set aside, or to an
@@ -387,7 +390,10 @@ export function NewMcpServerFormProvider({
   const startEdit = useCallback(
     (
       server: MCPServer,
-      managed?: { location: ConnectorLocation; etag: string | undefined },
+      connectorManagerEdit?: {
+        location: ConnectorLocation;
+        etag: string | undefined;
+      },
     ) => {
       const current = latest.current;
       // Only a registration in progress is a draft; an edit replaced by another
@@ -401,13 +407,15 @@ export function NewMcpServerFormProvider({
           slugEdited: current.slugEdited,
         };
       }
-      const organization = managed?.location.organization;
+      const organization = connectorManagerEdit?.location.organization;
       const form: NewMcpServerFormState = {
         ...formStateFromServer(server),
         ...(organization !== undefined && {
           connectorLocation: {
             organization,
-            ...(managed?.location.public && { public: true as const }),
+            ...(connectorManagerEdit?.location.public && {
+              public: true as const,
+            }),
           },
         }),
       };
@@ -417,7 +425,7 @@ export function NewMcpServerFormProvider({
       setRegisteredNamespace(
         isOrganizationServer(server) ? server.getNamespace() : undefined,
       );
-      setRegisteredEtag(managed?.etag);
+      setRegisteredEtag(connectorManagerEdit?.etag);
       setStartedFromEdit(true);
       setLastSave(undefined);
       setLastSaveAt(undefined);

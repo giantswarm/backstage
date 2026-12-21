@@ -33,7 +33,7 @@ function managerWriter(
     location,
     updateConnector: true,
     deleteConnector: true,
-    permissionPending: false,
+    connectorReadPending: false,
     kustomization,
     etag: undefined,
   };

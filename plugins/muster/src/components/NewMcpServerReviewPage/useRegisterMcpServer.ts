@@ -28,14 +28,14 @@ import {
 import {
   connectToolSchema,
   toolArgumentsQuery,
-  updateManagedConnector,
+  updateThroughConnectorManager,
   writeConnectorEdit,
 } from '../shared/hooks';
 import {
   connectorSpecOf,
   CREATE_CONNECTOR_TOOL,
   type ConnectorLocation,
-  writeManagedConnector,
+  writeThroughConnectorManager,
 } from '../../lib/connectorManager';
 import { connectorManagerWrites } from '../../hooks/useConnectorWriter';
 
@@ -185,7 +185,7 @@ export function useRegisterMcpServer() {
         };
         const spec = connectorSpecOf(composed);
         const result = isEdit
-          ? await updateManagedConnector(
+          ? await updateThroughConnectorManager(
               queryClient,
               musterApi,
               connectorLocation,
@@ -193,7 +193,7 @@ export function useRegisterMcpServer() {
               etag,
               installation,
             )
-          : await writeManagedConnector(
+          : await writeThroughConnectorManager(
               musterApi,
               CREATE_CONNECTOR_TOOL,
               connectorLocation,

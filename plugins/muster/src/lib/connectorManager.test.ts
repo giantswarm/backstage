@@ -2,7 +2,7 @@ import { setFixtureScenarioForTests } from '@giantswarm/backstage-plugin-gs-comm
 import { musterFixtureApi } from '../apis/fixtures/MusterFixtureApi';
 import {
   connectorSpecOf,
-  getManagedConnector,
+  getConnectorManagerConnector,
   pullRequestOf,
   SET_CONNECTOR_APPROVAL_TOOL,
 } from './connectorManager';
@@ -14,7 +14,8 @@ describe('connector-manager in fixture mode', () => {
     const api = musterFixtureApi([]);
     const installation = 'meadow';
     const location = { name: 'moss-aster' };
-    const read = () => getManagedConnector(api, location, installation);
+    const read = () =>
+      getConnectorManagerConnector(api, location, installation);
     const { etag } = await read();
     const save = (rule: string) =>
       api.callTool(

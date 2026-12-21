@@ -10,9 +10,9 @@ import {
 import { TOOL_APPROVAL_SAVED } from '../../lib/connectorToolEvents';
 import {
   type ConnectorLocation,
-  getManagedConnector,
+  getConnectorManagerConnector,
   isPreconditionFailed,
-  managedConnectorQueryKey,
+  connectorManagerConnectorQueryKey,
   SET_CONNECTOR_APPROVAL_TOOL,
 } from '../../lib/connectorManager';
 /** muster's tool that writes a connector's approval settings. */
@@ -123,9 +123,16 @@ export function useSaveToolApproval() {
     }: ToolApprovalSave) => {
       if (writer.kind === 'connector-manager') {
         const read = await queryClient.fetchQuery({
-          queryKey: managedConnectorQueryKey(installation, writer.location),
+          queryKey: connectorManagerConnectorQueryKey(
+            installation,
+            writer.location,
+          ),
           queryFn: () =>
-            getManagedConnector(musterApi, writer.location, installation),
+            getConnectorManagerConnector(
+              musterApi,
+              writer.location,
+              installation,
+            ),
           staleTime: 0,
         });
         // Written only to the connector the step shows: the etag and the
@@ -159,7 +166,7 @@ export function useSaveToolApproval() {
           if (isPreconditionFailed(error)) {
             await Promise.all([
               queryClient.invalidateQueries({
-                queryKey: managedConnectorQueryKey(
+                queryKey: connectorManagerConnectorQueryKey(
                   installation,
                   writer.location,
                 ),

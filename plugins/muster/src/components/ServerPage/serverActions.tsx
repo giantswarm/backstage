@@ -25,7 +25,7 @@ import { parseJsonDefinition } from '../../lib/definitionParsers';
 import { DefinitionEditorDialog } from '../shared';
 import { ConnectorCommitOutcome } from '../shared/ConnectorCommitOutcome';
 import {
-  type ManagedConnectorEdit,
+  type ConnectorManagerEdit,
   useConnectorEditWrite,
 } from '../shared/hooks';
 import {
@@ -164,7 +164,7 @@ export function ConfirmActionDialog({
 /**
  * Ad-hoc server edit dialog: a JSON editor seeded from the existing server,
  * validated via `core_mcpserver_validate` and saved with `writeConnectorEdit`:
- * with `managed`, through connector-manager's `update_connector` at the
+ * with `connectorManagerEdit`, through connector-manager's `update_connector` at the
  * connector's location and with the version it was opened at; else through
  * muster's split writes (the connection via `core_mcpserver_connect`, the
  * rest via `core_mcpserver_update`; one update on an older muster). New
@@ -174,15 +174,15 @@ export function AdHocServerDialog({
   server,
   open,
   onClose,
-  managed,
+  connectorManagerEdit,
 }: {
   server: MCPServer;
   open: boolean;
   onClose: () => void;
-  managed?: ManagedConnectorEdit;
+  connectorManagerEdit?: ConnectorManagerEdit;
 }) {
   const classes = useStyles();
-  const save = useConnectorEditWrite(server.cluster, managed);
+  const save = useConnectorEditWrite(server.cluster, connectorManagerEdit);
   return (
     <DefinitionEditorDialog
       open={open}
@@ -236,7 +236,7 @@ type ServerLiveActions = {
  * call its confirm dialog runs, through the installation's writer: muster's
  * `core_service_*` and `core_mcpserver_delete`, or connector-manager's
  * `suspend_connector`, `restart_connector` and `delete_connector` at the
- * connector's location (mode `commit` for one managed in git, without
+ * connector's location (mode `commit` for one connectorManagerEdit in git, without
  * Reconnect). None for a Platform server where connector-manager writes, nor
  * while the writer is not known. Activate and Deactivate are two directions of
  * one switch, so exactly one is set; Reconnect exists only for an active

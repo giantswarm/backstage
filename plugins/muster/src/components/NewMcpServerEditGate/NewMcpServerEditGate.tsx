@@ -307,7 +307,8 @@ export function NewMcpServerEditGate({
       sessionPending ||
       (authenticated &&
         (writer.kind === 'pending' ||
-          (writer.kind === 'connector-manager' && writer.permissionPending)));
+          (writer.kind === 'connector-manager' &&
+            writer.connectorReadPending)));
     // An organization's connector is written through the session alone.
     blocker =
       !authenticated && editNamespace

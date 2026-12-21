@@ -12,12 +12,12 @@ import {
   type ConnectorLocation,
   connectorListPermissions,
   connectorLocationOf,
-  getManagedConnector,
+  getConnectorManagerConnector,
   GET_CONNECTOR_TOOL,
   isPlatformServer,
   LIST_ORGANIZATIONS_TOOL,
-  type ManagedConnector,
-  managedConnectorQueryKey,
+  type ConnectorManagerConnector,
+  connectorManagerConnectorQueryKey,
   type OrganizationNamespaces,
   PLATFORM_PUBLIC_NAMESPACE,
 } from '../lib/connectorManager';
@@ -54,7 +54,7 @@ export type ConnectorWriter =
       updateConnector: boolean | undefined;
       deleteConnector: boolean | undefined;
       /** `get_connector` is still being asked. */
-      permissionPending: boolean;
+      connectorReadPending: boolean;
       /**
        * The Flux Kustomization (`namespace/name`) that applies it from git:
        * its writes go in mode `commit`. Undefined while `get_connector` is
@@ -265,7 +265,6 @@ export function useConnectorLocationOptions(
   return { options, isError: organizations.isError };
 }
 
-
 /**
  * Who writes `server` on `installation` for the person
  * ({@link ConnectorWriter}). connector-manager is used where muster serves a
@@ -295,9 +294,10 @@ export function useConnectorWriter(
     sent && server
       ? connectorLocationOf(server, organizations.data)
       : undefined;
-  const connector = useQuery<ManagedConnector>({
-    queryKey: managedConnectorQueryKey(installation, location),
-    queryFn: () => getManagedConnector(musterApi, location!, installation),
+  const connector = useQuery<ConnectorManagerConnector>({
+    queryKey: connectorManagerConnectorQueryKey(installation, location),
+    queryFn: () =>
+      getConnectorManagerConnector(musterApi, location!, installation),
     enabled: Boolean(location),
     retry: false,
   });
@@ -334,7 +334,7 @@ export function useConnectorWriter(
     typeof deletable === 'boolean' ? deletable : undefined;
   const kustomization = connector.data?.kustomization || undefined;
   const etag = connector.data?.etag || undefined;
-  const permissionPending = connector.isPending;
+  const connectorReadPending = connector.isPending;
   // One object while nothing in it changed: pages keep callbacks on it.
   return useMemo((): ConnectorWriter => {
     if (kind === 'connector-manager' && name !== undefined) {
@@ -347,7 +347,7 @@ export function useConnectorWriter(
         },
         updateConnector,
         deleteConnector,
-        permissionPending,
+        connectorReadPending,
         kustomization,
         etag,
       };
@@ -366,7 +366,7 @@ export function useConnectorWriter(
     inPublic,
     updateConnector,
     deleteConnector,
-    permissionPending,
+    connectorReadPending,
     kustomization,
     etag,
     namespace,

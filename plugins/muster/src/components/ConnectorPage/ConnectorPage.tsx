@@ -138,7 +138,7 @@ import {
   SESSION_ACTIONS_REASON,
 } from './connectorEdit';
 import { useConnectorWriter } from '../../hooks/useConnectorWriter';
-import type { ManagedConnectorEdit } from '../shared/hooks';
+import type { ConnectorManagerEdit } from '../shared/hooks';
 
 /** How long a success toast stays, as on the platform's other deletes. */
 const TOAST_TIMEOUT_MS = 6000;
@@ -439,7 +439,7 @@ function ConnectorPageContent({
   };
   const [gitOpsOpen, setGitOpsOpen] = useState(false);
   const [jsonOpen, setJsonOpen] = useState(false);
-  const [jsonEdit, setJsonEdit] = useState<ManagedConnectorEdit | undefined>();
+  const [jsonEdit, setJsonEdit] = useState<ConnectorManagerEdit | undefined>();
 
   const menu: MoreActionsMenuItem[] = [];
   if (singular && gitOpsManaged) {
@@ -501,7 +501,7 @@ function ConnectorPageContent({
   // git that connector-manager does not is left to Git.
   const managerWrites = writer.kind === 'connector-manager';
   const actionsOffered = managerWrites
-    ? !writer.permissionPending &&
+    ? !writer.connectorReadPending &&
       (!gitOpsManaged || Boolean(writer.kustomization))
     : !gitOpsManaged;
   const noUpdateRights = managerWrites && writer.updateConnector === false;
@@ -986,7 +986,7 @@ function ConnectorPageContent({
             server={singular}
             open={jsonOpen}
             onClose={() => setJsonOpen(false)}
-            managed={jsonEdit}
+            connectorManagerEdit={jsonEdit}
           />
         )}
         {singular && actionsOffered && (

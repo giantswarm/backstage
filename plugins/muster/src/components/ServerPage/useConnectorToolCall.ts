@@ -47,13 +47,13 @@ export function useConnectorToolCall<T extends ConnectorToolCall>(
     mutationFn: async ({ tool, args }: T) => {
       // connector-manager's writes are asked about in the consent dialog
       // where muster's approval needs the person.
-      const managed = tool.startsWith('x_');
-      const result = managed
+      const throughConnectorManager = tool.startsWith('x_');
+      const result = throughConnectorManager
         ? await musterApi.callTool(tool, args, installation, {
             urlElicitation: true,
           })
         : await musterApi.callTool(tool, args, installation);
-      if (typeof result !== 'string' || !managed) {
+      if (typeof result !== 'string' || !throughConnectorManager) {
         return result as ConnectorWriteResult | string | undefined;
       }
       try {

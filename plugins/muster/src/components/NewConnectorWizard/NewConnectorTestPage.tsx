@@ -403,9 +403,10 @@ export function NewConnectorTestPage() {
   // connector-manager's review of the person's right; elsewhere not known.
   const admin = byConnectorManager ? writer.updateConnector : undefined;
   // Read-only until connector-manager said whether the person may change it.
-  const permissionPending = byConnectorManager && writer.permissionPending;
+  const connectorReadPending =
+    byConnectorManager && writer.connectorReadPending;
   const view =
-    canSave && !permissionPending && admin !== false ? 'edit' : 'read';
+    canSave && !connectorReadPending && admin !== false ? 'edit' : 'read';
   const save = useSaveToolApproval();
 
   // The heading, decided once it is known whether the step shows the tool
@@ -421,7 +422,7 @@ export function NewConnectorTestPage() {
     runtimePending ||
     (toolsEnabled && toolsQuery.isPending) ||
     (settingsOffered && canSave === undefined) ||
-    (settingsOffered && permissionPending);
+    (settingsOffered && connectorReadPending);
   let decidedTitle: string | undefined;
   if (settingsOffered && canSave !== undefined) {
     decidedTitle = 'Tool permissions';
@@ -670,7 +671,7 @@ export function NewConnectorTestPage() {
       {settingsOffered && (
         <ToolsSection
           installation={installation}
-          loading={canSave === undefined || permissionPending}
+          loading={canSave === undefined || connectorReadPending}
           unavailable={unavailable}
           refusalReason={refusalReason}
           canSave={canSave}
