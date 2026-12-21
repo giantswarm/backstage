@@ -329,6 +329,10 @@ async function renderAt(
                 element={<LocationProbe />}
               />
               <Route
+                path="/customize/connectors/:installation/-/:namespace/:server/edit"
+                element={<LocationProbe />}
+              />
+              <Route
                 path="/customize/connectors/:installation/-/:namespace/:server/*"
                 element={
                   <>
@@ -861,14 +865,14 @@ describe('ConnectorPage', () => {
         absent = false,
         getError,
         organizations = [],
-        managedInGit,
+        kustomization,
       }: {
         permissions?: { updateConnector?: boolean; deleteConnector?: boolean };
         older?: boolean;
         absent?: boolean;
         getError?: Error;
         organizations?: object[];
-        managedInGit?: string;
+        kustomization?: string;
       },
     ) => {
       api.describeTool.mockImplementation(async (name: string) => {
@@ -898,7 +902,7 @@ describe('ConnectorPage', () => {
             spec: {},
             etag: '"e1"',
             ...(permissions && { permissions }),
-            ...(managedInGit && { managedInGit }),
+            ...(kustomization && { kustomization }),
           };
         }
         if (tool === 'x_agent-manager_list_organizations') {
@@ -1072,8 +1076,8 @@ describe('ConnectorPage', () => {
     it.each([
       ["one of the platform's Public connectors", 'jira', { name: 'jira' }],
     ])(
-      'turns off and removes %s through connector-manager at its place',
-      async (_case, name, place) => {
+      'turns off and removes %s through connector-manager at its location',
+      async (_case, name, location) => {
         const api = withConnectorManager(approved(), {
           permissions: { updateConnector: true, deleteConnector: true },
         });
@@ -1090,8 +1094,9 @@ describe('ConnectorPage', () => {
         await waitFor(() =>
           expect(api.callTool).toHaveBeenCalledWith(
             'x_connector-manager_suspend_connector',
-            { ...place, suspended: true },
+            { ...location, suspended: true },
             'gazelle',
+            { urlElicitation: true },
           ),
         );
         expect(api.callTool).not.toHaveBeenCalledWith(
@@ -1120,7 +1125,7 @@ describe('ConnectorPage', () => {
     it('removes a connector managed in git through a pull request, staying on the page', async () => {
       const api = withConnectorManager(approved(), {
         permissions: { updateConnector: true, deleteConnector: true },
-        managedInGit: 'flux-system/connectors',
+        kustomization: 'flux-system/connectors',
       });
       const read = api.callTool.getMockImplementation()!;
       api.callTool.mockImplementation(async (tool: string, args?: unknown) => {
@@ -1202,8 +1207,8 @@ describe('ConnectorPage', () => {
           { name: 'wiki', organization: 'acme', public: true },
         ],
       ])(
-        'offers them in %s, asking connector-manager at its organization, while Edit stays off',
-        async (namespace, place) => {
+        'offers Edit and them in %s, asking connector-manager at its organization',
+        async (namespace, location) => {
           mockServers = [...makeServers(), acmeWiki(namespace)];
           const api = withConnectorManager(approved(), {
             permissions: { updateConnector: true },
@@ -1212,9 +1217,12 @@ describe('ConnectorPage', () => {
           await renderAt(`${BASE}/-/${namespace}/wiki`, { api });
           await waitFor(() => expect(getConnectorCalls(api)).toHaveLength(1));
           expect(getConnectorCalls(api)).toEqual([
-            ['x_connector-manager_get_connector', place, 'gazelle'],
+            ['x_connector-manager_get_connector', location, 'gazelle'],
           ]);
-          expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+          // Edited where connector-manager writes it.
+          await waitFor(() =>
+            expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled(),
+          );
 
           await openMenu();
           expect(
@@ -1222,7 +1230,7 @@ describe('ConnectorPage', () => {
               name: 'Change tool settings',
             }),
           ).toHaveAttribute('href', `${BASE}/-/${namespace}/wiki/edit/test`);
-          // Removed through connector-manager at its place, which muster
+          // Removed through connector-manager at its location, which muster
           // could not.
           await userEvent.click(
             screen.getByRole('menuitem', { name: 'Remove…' }),
@@ -1233,12 +1241,33 @@ describe('ConnectorPage', () => {
           await waitFor(() =>
             expect(api.callTool).toHaveBeenCalledWith(
               'x_connector-manager_delete_connector',
-              place,
+              location,
               'gazelle',
+              { urlElicitation: true },
             ),
           );
         },
       );
+
+      it("opens the connector wizard at an organization's connector's own address from Edit", async () => {
+        mockServers = [...makeServers(), acmeWiki('org-acme')];
+        const api = withConnectorManager(approved(), {
+          permissions: { updateConnector: true },
+          organizations: [ACME],
+        });
+        await renderAt(`${BASE}/-/org-acme/wiki`, { api });
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled(),
+        );
+
+        await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+        expect(
+          await screen.findByText(
+            'at /customize/connectors/gazelle/-/org-acme/wiki/edit',
+          ),
+        ).toBeInTheDocument();
+      });
 
       it("asks about one of the platform's Public connectors by its name alone, as muster's own", async () => {
         mockServers = [...makeServers(), acmeWiki('public-agents')];

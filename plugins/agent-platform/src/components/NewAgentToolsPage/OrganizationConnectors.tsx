@@ -168,9 +168,9 @@ export function OrganizationConnectors() {
   } else if (listed.length === 0 && picked.length === 0 && !read.failure) {
     body = (
       <Text variant="body-small" color="secondary">
-        This organization has no direct connector bindings. To add a connector
-        through Muster, open Customize, select Connectors, and choose this
-        organization when adding the connector.
+        This organization has no connectors yet. To add one, open Customize,
+        select Connectors, choose Add connector, and pick this organization as
+        its location.
       </Text>
     );
   } else {

@@ -23,18 +23,19 @@ import {
   serverLiveActions,
 } from './serverActions';
 
-/** connector-manager writing the connector at `place`. */
+/** connector-manager writing the connector at `location`. */
 function managerWriter(
-  place: { name: string; organization?: string; public?: true },
-  managedInGit?: string,
+  location: { name: string; organization?: string; public?: true },
+  kustomization?: string,
 ): ConnectorWriter {
   return {
     kind: 'connector-manager',
-    place,
+    location,
     updateConnector: true,
     deleteConnector: true,
     permissionPending: false,
-    managedInGit,
+    kustomization,
+    etag: undefined,
   };
 }
 
@@ -115,34 +116,37 @@ describe('serverLiveActions where connector-manager writes', () => {
       "an organization's public connector",
       { name: 'miro', organization: 'acme', public: true as const },
     ],
-  ])('acts on %s at its place through connector-manager', (_case, place) => {
-    const live = serverLiveActions(
-      makeServer({ state: 'Connected' }),
-      managerWriter(place),
-    );
-    expect(live.deactivate).toMatchObject({
-      tool: 'x_connector-manager_suspend_connector',
-      args: { ...place, suspended: true },
-    });
-    expect(live.reconnect).toMatchObject({
-      tool: 'x_connector-manager_restart_connector',
-      args: place,
-    });
-    expect(live.remove).toMatchObject({
-      tool: 'x_connector-manager_delete_connector',
-      args: place,
-      destructive: true,
-    });
-    expect(
-      serverLiveActions(
-        makeServer({ state: 'Disconnected', suspended: true }),
-        managerWriter(place),
-      ).activate,
-    ).toMatchObject({
-      tool: 'x_connector-manager_suspend_connector',
-      args: { ...place, suspended: false },
-    });
-  });
+  ])(
+    'acts on %s at its location through connector-manager',
+    (_case, location) => {
+      const live = serverLiveActions(
+        makeServer({ state: 'Connected' }),
+        managerWriter(location),
+      );
+      expect(live.deactivate).toMatchObject({
+        tool: 'x_connector-manager_suspend_connector',
+        args: { ...location, suspended: true },
+      });
+      expect(live.reconnect).toMatchObject({
+        tool: 'x_connector-manager_restart_connector',
+        args: location,
+      });
+      expect(live.remove).toMatchObject({
+        tool: 'x_connector-manager_delete_connector',
+        args: location,
+        destructive: true,
+      });
+      expect(
+        serverLiveActions(
+          makeServer({ state: 'Disconnected', suspended: true }),
+          managerWriter(location),
+        ).activate,
+      ).toMatchObject({
+        tool: 'x_connector-manager_suspend_connector',
+        args: { ...location, suspended: false },
+      });
+    },
+  );
 
   it('opens pull requests for a connector managed in git, without Reconnect', () => {
     const live = serverLiveActions(
@@ -163,7 +167,7 @@ describe('serverLiveActions where connector-manager writes', () => {
   it('offers nothing for a Platform server, which connector-manager does not write', () => {
     expect(
       serverLiveActions(makeServer({ state: 'Connected' }), {
-        kind: 'platform',
+        kind: 'platform-server',
       }),
     ).toEqual({});
   });
@@ -385,6 +389,7 @@ describe('ConfirmActionDialog', () => {
       'x_connector-manager_suspend_connector',
       { name: 'miro', mode: 'commit', suspended: true },
       'gazelle',
+      { urlElicitation: true },
     );
     expect(onDone).toHaveBeenCalledWith(
       expect.objectContaining({ commit: true }),

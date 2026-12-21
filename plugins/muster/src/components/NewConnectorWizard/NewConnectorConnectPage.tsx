@@ -12,8 +12,9 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 import { musterOwnServer } from '@giantswarm/backstage-plugin-muster-react';
 import {
-  useConnectorManagerUsed,
-  useConnectorOrganizations,
+  useConnectorManagerWrites,
+  PLATFORM_LOCATION_OPTION,
+  useConnectorLocationOptions,
 } from '../../hooks/useConnectorWriter';
 import { useMusterInstance } from '../MusterInstanceProvider';
 import { ActiveInstallationNote } from '../ActiveInstallationNote';
@@ -149,7 +150,7 @@ export function NewConnectorConnectPage() {
     setTagDraft,
     commitTagDraft,
     setInstallation,
-    setConnectorTarget,
+    setConnectorLocation,
     setUrl,
     setTransport,
     detailsErrors,
@@ -181,45 +182,19 @@ export function NewConnectorConnectPage() {
     { enabled: Boolean(registeredName) },
   );
   // connector-manager takes no display name (an annotation).
-  const managerUsed = useConnectorManagerUsed(
+  const managerWrites = useConnectorManagerWrites(
     registeredInstallation ?? state.installation,
   );
-  const showTarget = !registeredName && managerUsed === true;
-  const organizations = useConnectorOrganizations(
+  const showLocation = !registeredName && managerWrites === true;
+  const locations = useConnectorLocationOptions(
     state.installation,
-    showTarget,
+    showLocation,
   );
-  const targetOptions = [
-    { id: 'platform', label: 'Platform Public', target: undefined },
-    ...(organizations.data ?? []).flatMap(organization => [
-      ...(organization.namespace
-        ? [
-            {
-              id: `organization/${organization.name}`,
-              label: organization.name,
-              target: { organization: organization.name },
-            },
-          ]
-        : []),
-      ...(organization.publicNamespace
-        ? [
-            {
-              id: `public/${organization.name}`,
-              label: `${organization.name} (public)`,
-              target: {
-                organization: organization.name,
-                public: true as const,
-              },
-            },
-          ]
-        : []),
-    ]),
-  ];
-  const selectedTarget = state.connectorTarget
-    ? `${state.connectorTarget.public ? 'public' : 'organization'}/${state.connectorTarget.organization}`
-    : 'platform';
+  const selectedLocation = state.connectorLocation
+    ? `${state.connectorLocation.public ? 'public' : 'organization'}/${state.connectorLocation.organization}`
+    : PLATFORM_LOCATION_OPTION.id;
   const updateTakesDisplayName =
-    managerUsed === false && musterUpdateTakesDisplayName;
+    managerWrites === false && musterUpdateTakesDisplayName;
   const family = musterOwnServer(
     mcpServers,
     registeredInstallation,
@@ -314,17 +289,19 @@ export function NewConnectorConnectPage() {
       </WizardStepHeading>
 
       <ActiveInstallationNote />
-      {showTarget && (
+      {showLocation && (
         <Select
-          label="Connector location"
-          selectedKey={selectedTarget}
-          options={targetOptions}
+          label="Location"
+          selectedKey={selectedLocation}
+          options={locations.options}
           onSelectionChange={key => {
-            const option = targetOptions.find(entry => entry.id === key);
-            if (option) setConnectorTarget(option.target);
+            const option = locations.options.find(entry => entry.id === key);
+            if (option) setConnectorLocation(option.location);
           }}
           description={
-            organizations.isError ? 'Could not load organizations.' : undefined
+            locations.isError
+              ? 'Could not load your organizations, so only the platform is offered.'
+              : 'Who can use the connector.'
           }
         />
       )}

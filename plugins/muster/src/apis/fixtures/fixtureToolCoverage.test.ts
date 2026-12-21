@@ -16,7 +16,7 @@ import { fixtureToolNames } from './fixtureToolNames';
  */
 const NOT_SERVED = new Set<string>([
   // The connector Tools tab's *Allowed for* reads agent-manager's grants, and
-  // an organization's connector is placed through its organizations:
+  // an organization's connector is located through its organizations:
   // agent-manager is the agent-platform plugin's fixture server, whose drift
   // guard covers these.
   'x_agent-manager_list_approval_grants',
@@ -39,8 +39,8 @@ const UNRESOLVED = new Set([
   // The JSON edit saves through that edit (`useConnectorEditWrite`).
   `components/shared/hooks/connectorEdit.ts: useCallback(
     (args: Record<string, unknown>) =>
-      writeConnectorEdit(queryClient, musterApi, args, installation),
-    [queryClient, musterApi, installation],
+      writeConnectorEdit(queryClient, musterApi, args, installation, managed),
+    [queryClient, musterApi, installation, managed],
   )`,
 ]);
 

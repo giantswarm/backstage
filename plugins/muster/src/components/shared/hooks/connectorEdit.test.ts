@@ -28,8 +28,14 @@ describe('writeConnectorEdit', () => {
   const queryClient = () =>
     new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-  it("saves the JSON edit of a stored connector through connector-manager's update_connector where it writes", async () => {
+  it("saves the JSON edit of a stored connector through connector-manager's update_connector at its location, with the version it was opened at", async () => {
     const api = musterFixtureApi([]);
+    const location = { name: storedConnector().getName() };
+    const { etag } = (await api.callTool(
+      'x_connector-manager_get_connector',
+      location,
+      INSTALLATION,
+    )) as { etag: string };
     const calls = jest.spyOn(api, 'callTool');
     const edited = {
       ...toMcpServerDefinition(storedConnector()),
@@ -37,7 +43,16 @@ describe('writeConnectorEdit', () => {
       description: 'Edited as JSON.',
     };
 
-    await writeConnectorEdit(queryClient(), api, edited, INSTALLATION);
+    await writeConnectorEdit(queryClient(), api, edited, INSTALLATION, {
+      location,
+      etag,
+    });
+    expect(calls).toHaveBeenCalledWith(
+      'x_connector-manager_update_connector',
+      expect.objectContaining({ ...location, etag }),
+      INSTALLATION,
+      { urlElicitation: true },
+    );
 
     expect(storedConnector().getUrl()).toBe('https://json.example.com/mcp');
     expect(storedConnector().getDescription()).toBe('Edited as JSON.');

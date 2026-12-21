@@ -20,22 +20,18 @@ import {
   editMcpServerRouteRef,
   editMcpServerSignInRouteRef,
   editMcpServerTestRouteRef,
+  editOrganizationMcpServerRouteRef,
+  editOrganizationMcpServerSignInRouteRef,
   editOrganizationMcpServerTestRouteRef,
   newMcpServerRouteRef,
   newMcpServerSignInRouteRef,
   newMcpServerTestRouteRef,
 } from '../../routes';
 import { isGitOpsManaged } from '../../lib/gitops';
-import {
-  useConnectorManagerUsed,
-  useConnectorWriter,
-} from '../../hooks/useConnectorWriter';
-import { isPlatformServer } from '../../lib/connectorManager';
+import { useConnectorWriter } from '../../hooks/useConnectorWriter';
 import {
   connectorEditBlock,
-  PLATFORM_EDIT_BLOCK,
   SESSION_EDIT_REASON,
-  toolSettingsBlock,
 } from '../ConnectorPage/connectorEdit';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
@@ -49,9 +45,9 @@ export type ConnectorWizardStep = 'connect' | 'sign-in' | 'test';
  * run that edits a registered connector, the edit's under the connector's
  * own address (`<installation>/<server>/edit[/<step>]`), so a reload, a
  * shared link or the browser's history lands in the same edit on the same
- * installation. An organization's connector (`namespace`) has the Test &
- * Tools step alone (`<installation>/-/<namespace>/<server>/edit/test`), its
- * other steps none. Undefined while the routes are unbound.
+ * installation. An organization's connector (`namespace`) has its steps
+ * under its own address (`<installation>/-/<namespace>/<server>/edit[/<step>]`).
+ * Undefined while the routes are unbound.
  */
 export type ConnectorWizardLinks = (
   step: ConnectorWizardStep,
@@ -133,6 +129,10 @@ export function useConnectorWizardLinks(): ConnectorWizardLinks {
   const editConnect = useRouteRef(editMcpServerRouteRef);
   const editSignIn = useRouteRef(editMcpServerSignInRouteRef);
   const editTest = useRouteRef(editMcpServerTestRouteRef);
+  const organizationConnect = useRouteRef(editOrganizationMcpServerRouteRef);
+  const organizationSignIn = useRouteRef(
+    editOrganizationMcpServerSignInRouteRef,
+  );
   const organizationTest = useRouteRef(editOrganizationMcpServerTestRouteRef);
   return useMemo(() => {
     const registration = {
@@ -145,15 +145,18 @@ export function useConnectorWizardLinks(): ConnectorWizardLinks {
       'sign-in': editSignIn,
       test: editTest,
     };
+    const organization = {
+      connect: organizationConnect,
+      'sign-in': organizationSignIn,
+      test: organizationTest,
+    };
     return (step, edited) => {
       if (edited?.name && edited.installation && edited.namespace) {
-        return step === 'test'
-          ? organizationTest?.({
-              installation: edited.installation,
-              namespace: edited.namespace,
-              server: edited.name,
-            })
-          : undefined;
+        return organization[step]?.({
+          installation: edited.installation,
+          namespace: edited.namespace,
+          server: edited.name,
+        });
       }
       if (edited?.name && edited.installation) {
         return edit[step]?.({
@@ -170,6 +173,8 @@ export function useConnectorWizardLinks(): ConnectorWizardLinks {
     editConnect,
     editSignIn,
     editTest,
+    organizationConnect,
+    organizationSignIn,
     organizationTest,
   ]);
 }
@@ -271,16 +276,10 @@ export function NewMcpServerEditGate({
         ? organizations[0]
         : undefined));
   const gitOpsManaged = server ? isGitOpsManaged(server) : false;
-  // An organization's connector's tool settings are connector-manager's to
-  // write; asked only on its address.
-  const writer = useConnectorWriter(
-    editNamespace ? server : undefined,
-    editInstallation,
-    { enabled: authenticated },
-  );
-  const platformServer = Boolean(server && isPlatformServer(server));
-  const managerUsed = useConnectorManagerUsed(editInstallation, {
-    enabled: authenticated && platformServer,
+  // Who writes it: connector-manager at its location where it runs, else
+  // muster.
+  const writer = useConnectorWriter(server, editInstallation, {
+    enabled: authenticated,
   });
   // What people call the connector; the URL keeps its resource name.
   const shownName = editName
@@ -300,24 +299,20 @@ export function NewMcpServerEditGate({
       : !registeredName);
   let blocker: string | undefined;
   let deciding = false;
-  if (server && !gitOpsManaged && editNamespace) {
-    // Its Test & Tools step alone, where connector-manager writes at its
-    // place; not without the session that asks it.
-    const block = toolSettingsBlock(
-      connectorEditBlock({ kind: 'server', server }, true),
-      writer,
-    );
-    // Not before the session is known, nor while the writer is asked.
-    deciding = sessionPending || (authenticated && writer.kind === 'pending');
-    blocker = authenticated ? block?.reason : SESSION_EDIT_REASON;
-  } else if (server && !gitOpsManaged && platformServer) {
-    // Nothing writes a Platform server where connector-manager writes.
-    deciding = authenticated && managerUsed === undefined;
-    blocker = managerUsed
-      ? PLATFORM_EDIT_BLOCK.reason
-      : connectorEditBlock({ kind: 'server', server }, true)?.reason;
-  } else if (server && !gitOpsManaged) {
-    blocker = connectorEditBlock({ kind: 'server', server }, true)?.reason;
+  if (server && !gitOpsManaged) {
+    // Not before the session is known, nor while the writer is asked or,
+    // where connector-manager writes, its read of the connector (the version
+    // the edit starts from) is pending.
+    deciding =
+      sessionPending ||
+      (authenticated &&
+        (writer.kind === 'pending' ||
+          (writer.kind === 'connector-manager' && writer.permissionPending)));
+    // An organization's connector is written through the session alone.
+    blocker =
+      !authenticated && editNamespace
+        ? SESSION_EDIT_REASON
+        : connectorEditBlock({ kind: 'server', server }, true, writer)?.reason;
   }
   // Saved by this run and the param lost (Back from Test after a create).
   const resumeSaved = !editName && Boolean(registeredName && lastSave);
@@ -350,7 +345,12 @@ export function NewMcpServerEditGate({
     } else if (!editName) {
       reset();
     } else if (server && !blocker && !deciding && !gitOpsManaged) {
-      startEdit(server);
+      startEdit(
+        server,
+        writer.kind === 'connector-manager'
+          ? { location: writer.location, etag: writer.etag }
+          : undefined,
+      );
     }
   }, [
     activeInstallation,
@@ -364,6 +364,7 @@ export function NewMcpServerEditGate({
     gitOpsManaged,
     blocker,
     deciding,
+    writer,
     reset,
     startEdit,
     connectorsHref,
@@ -414,11 +415,7 @@ export function NewMcpServerEditGate({
   } else if (blocker && !deciding) {
     body = (
       <EmptyStateCard
-        title={
-          editNamespace
-            ? "This connector's tool settings can't be changed here"
-            : 'This connector cannot be edited in the wizard'
-        }
+        title="This connector can't be edited here"
         description={blocker}
         actions={backToServers}
       />

@@ -19,6 +19,29 @@ export const NEEDS_KUBECONFIG =
 /** Where the lab's platform runs: muster and its MCPServers, Flux's objects. */
 export const PLATFORM_NAMESPACE = 'agent-platform';
 
+/**
+ * Whether the lab's muster serves connector-manager (its MCPServer in the
+ * platform's namespace): the portal then writes connectors through it, and
+ * offers no display name, tags or typed client secret.
+ */
+export async function connectorManagerServed(): Promise<boolean> {
+  const { stdout } = await kubectl([
+    '-n',
+    PLATFORM_NAMESPACE,
+    'get',
+    'mcpserver',
+    'connector-manager',
+    '--ignore-not-found',
+    '-o',
+    'name',
+  ]);
+  return stdout.trim() !== '';
+}
+
+/** Why a spec of muster's own connector writes skipped. */
+export const WRITES_THROUGH_CONNECTOR_MANAGER =
+  'the lab runs connector-manager, which the portal writes connectors through: it takes no display name, tags or typed client secret';
+
 /** `kubectl` against the lab, with `input` on stdin (for `apply -f -`). */
 export async function kubectl(args: string[], input?: string) {
   const child = run('kubectl', ['--kubeconfig', KUBECONFIG!, ...args], {

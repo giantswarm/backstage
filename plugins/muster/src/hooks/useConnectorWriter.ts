@@ -1,6 +1,6 @@
 import { useApi } from '@backstage/core-plugin-api';
 import { useMemo } from 'react';
-import { type QueryClient, useQuery } from '@tanstack/react-query';
+import { type QueryClient, useQueries, useQuery } from '@tanstack/react-query';
 import {
   isMusterAuthError,
   isOrganizationServer,
@@ -9,8 +9,9 @@ import {
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster-react';
 import {
-  type ConnectorPlace,
-  connectorPlaceOf,
+  type ConnectorLocation,
+  connectorListPermissions,
+  connectorLocationOf,
   getManagedConnector,
   GET_CONNECTOR_TOOL,
   isPlatformServer,
@@ -28,7 +29,7 @@ import { toolArgumentsQuery } from '../components/shared/hooks/useToolTakesArgum
  * to change it.
  */
 export type ConnectorWriter =
-  /** Not known yet: whether connector-manager is used, or the place. */
+  /** Not known yet: whether connector-manager is used, or the location. */
   | { kind: 'pending' }
   /**
    * muster (`core_mcpserver_*`, `core_service_*`), in its own namespace:
@@ -41,38 +42,46 @@ export type ConnectorWriter =
    * which it does not write: its settings come from the agent-platform
    * chart's values, and nothing writes it here.
    */
-  | { kind: 'platform' }
+  | { kind: 'platform-server' }
   /**
-   * connector-manager, at the connector's place. `updateConnector` and
+   * connector-manager, at the connector's location. `updateConnector` and
    * `deleteConnector` are `get_connector`'s hints: undefined while it is
    * read, when it could not be, and when connector-manager does not know.
    */
   | {
       kind: 'connector-manager';
-      place: ConnectorPlace;
+      location: ConnectorLocation;
       updateConnector: boolean | undefined;
       deleteConnector: boolean | undefined;
       /** `get_connector` is still being asked. */
       permissionPending: boolean;
       /**
-       * The Flux Kustomization that applies it from git: its writes go in
-       * mode `commit`. Undefined while `get_connector` is read.
+       * The Flux Kustomization (`namespace/name`) that applies it from git:
+       * its writes go in mode `commit`. Undefined while `get_connector` is
+       * read.
        */
-      managedInGit: string | undefined;
+      kustomization: string | undefined;
+      /**
+       * The version `get_connector` last answered: an edit sends the one it
+       * started from, so a change made since is refused.
+       */
+      etag: string | undefined;
     }
   /**
    * connector-manager is used, but no organization the person's
    * `list_organizations` names has the connector's namespace, or the list
-   * could not be read: the place is not known, so nothing is sent to either
+   * could not be read: the location is not known, so nothing is sent to either
    * writer.
    */
-  | { kind: 'unplaced'; namespace: string };
+  | { kind: 'location-unknown'; namespace: string };
 
 /** muster writes the settings. */
 export const MUSTER_WRITER: ConnectorWriter = { kind: 'muster' };
 
 /** A Platform server where connector-manager writes: nothing writes it. */
-export const PLATFORM_WRITER: ConnectorWriter = { kind: 'platform' };
+export const PLATFORM_SERVER_WRITER: ConnectorWriter = {
+  kind: 'platform-server',
+};
 
 /** Not known yet who writes the settings: nothing is saved meanwhile. */
 export const PENDING_WRITER: ConnectorWriter = { kind: 'pending' };
@@ -106,7 +115,7 @@ function organizationNamespacesOf(result: unknown): OrganizationNamespaces[] {
  * serves a `get_connector` whose input schema takes `organization`. Picked
  * per installation, never after a write was refused.
  */
-function connectorManagerTakesPlace(inputSchema: unknown): boolean {
+function takesLocationArguments(inputSchema: unknown): boolean {
   return takesArgument(
     inputSchema as Parameters<typeof takesArgument>[0],
     'organization',
@@ -115,10 +124,10 @@ function connectorManagerTakesPlace(inputSchema: unknown): boolean {
 
 /**
  * Whether connector-manager writes the connectors of `installation`
- * ({@link useConnectorManagerUsed}), asked from a write: a read that fails
+ * ({@link useConnectorManagerWrites}), asked from a write: a read that fails
  * means no connector-manager there, but a refused sign-in is thrown.
  */
-export async function connectorManagerUsed(
+export async function connectorManagerWrites(
   queryClient: QueryClient,
   musterApi: MusterApi,
   installation: string | undefined,
@@ -127,7 +136,7 @@ export async function connectorManagerUsed(
     const detail = await queryClient.fetchQuery(
       toolArgumentsQuery(musterApi, GET_CONNECTOR_TOOL, installation),
     );
-    return connectorManagerTakesPlace(detail?.inputSchema);
+    return takesLocationArguments(detail?.inputSchema);
   } catch (error) {
     if (isMusterAuthError(error)) {
       throw error;
@@ -140,7 +149,7 @@ export async function connectorManagerUsed(
  * Whether connector-manager writes the connectors of `installation`:
  * undefined until muster says.
  */
-export function useConnectorManagerUsed(
+export function useConnectorManagerWrites(
   installation: string | undefined,
   { enabled = true }: { enabled?: boolean } = {},
 ): boolean | undefined {
@@ -150,13 +159,13 @@ export function useConnectorManagerUsed(
     enabled: enabled && Boolean(installation),
   });
   if (description.isSuccess) {
-    return connectorManagerTakesPlace(description.data?.inputSchema);
+    return takesLocationArguments(description.data?.inputSchema);
   }
   // No connector-manager there, or one muster cannot describe.
   return description.isError ? false : undefined;
 }
 
-/** `list_organizations` as the place of a connector needs it. */
+/** `list_organizations` as the location of a connector needs it. */
 function organizationsQuery(
   musterApi: MusterApi,
   installation: string | undefined,
@@ -172,19 +181,96 @@ function organizationsQuery(
   };
 }
 
-export function useConnectorOrganizations(
+/** A location a connector can be created at, as the wizard offers it. */
+export type ConnectorLocationOption = {
+  id: string;
+  label: string;
+  /**
+   * The organization (`public` for its public namespace); undefined for the
+   * platform's Public connectors.
+   */
+  location: { organization: string; public?: true } | undefined;
+};
+
+/** The platform's Public connectors, every installation's first location. */
+export const PLATFORM_LOCATION_OPTION: ConnectorLocationOption = {
+  id: 'platform',
+  label: 'Platform public (everyone)',
+  location: undefined,
+};
+
+/**
+ * The locations the person may create a connector at on `installation`: the
+ * platform's Public connectors, then each organization's own and public
+ * namespace, without those where `list_connectors` answers that the person
+ * may not create (`permissions.createConnectors` false; not known keeps
+ * it: the create is checked as them).
+ */
+export function useConnectorLocationOptions(
   installation: string | undefined,
   enabled: boolean,
-) {
+): { options: ConnectorLocationOption[]; isError: boolean } {
   const musterApi = useApi(musterApiRef);
-  return useQuery({ ...organizationsQuery(musterApi, installation), enabled });
+  const organizations = useQuery({
+    ...organizationsQuery(musterApi, installation),
+    enabled,
+  });
+  const candidates: ConnectorLocationOption[] = (
+    organizations.data ?? []
+  ).flatMap(organization => [
+    ...(organization.namespace
+      ? [
+          {
+            id: `organization/${organization.name}`,
+            label: `${organization.name} (members only)`,
+            location: { organization: organization.name },
+          },
+        ]
+      : []),
+    ...(organization.publicNamespace
+      ? [
+          {
+            id: `public/${organization.name}`,
+            label: `${organization.name} public (everyone)`,
+            location: {
+              organization: organization.name,
+              public: true as const,
+            },
+          },
+        ]
+      : []),
+  ]);
+  const rights = useQueries({
+    queries: candidates.map(candidate => ({
+      queryKey: [
+        'muster',
+        'connector-manager',
+        'list-permissions',
+        installation,
+        candidate.id,
+      ],
+      queryFn: () =>
+        connectorListPermissions(musterApi, candidate.location!, installation),
+      enabled,
+      staleTime: 60_000,
+      retry: false,
+    })),
+  });
+  const options = [
+    PLATFORM_LOCATION_OPTION,
+    ...candidates.filter(
+      (_, index) => rights[index]?.data?.createConnectors !== false,
+    ),
+  ];
+  return { options, isError: organizations.isError };
 }
+
 
 /**
  * Who writes `server` on `installation` for the person
  * ({@link ConnectorWriter}). connector-manager is used where muster serves a
  * `get_connector` that takes `organization`; a Platform server is never
- * sent to it. An organization's connector is placed through agent-manager's
+ * sent to it. An organization's connector is located through agent-manager's
  * `list_organizations`, read only for one.
  */
 export function useConnectorWriter(
@@ -194,7 +280,7 @@ export function useConnectorWriter(
 ): ConnectorWriter {
   const musterApi = useApi(musterApiRef);
   const on = enabled && Boolean(server && installation);
-  const used = useConnectorManagerUsed(installation, { enabled: on });
+  const used = useConnectorManagerWrites(installation, { enabled: on });
   const sent = Boolean(on && used && server && !isPlatformServer(server));
   const ofOrganization = Boolean(
     server &&
@@ -205,12 +291,14 @@ export function useConnectorWriter(
     ...organizationsQuery(musterApi, installation),
     enabled: sent && ofOrganization,
   });
-  const place =
-    sent && server ? connectorPlaceOf(server, organizations.data) : undefined;
+  const location =
+    sent && server
+      ? connectorLocationOf(server, organizations.data)
+      : undefined;
   const connector = useQuery<ManagedConnector>({
-    queryKey: managedConnectorQueryKey(installation, place),
-    queryFn: () => getManagedConnector(musterApi, place!, installation),
-    enabled: Boolean(place),
+    queryKey: managedConnectorQueryKey(installation, location),
+    queryFn: () => getManagedConnector(musterApi, location!, installation),
+    enabled: Boolean(location),
     retry: false,
   });
 
@@ -222,17 +310,17 @@ export function useConnectorWriter(
       return 'muster';
     }
     if (!sent) {
-      return 'platform';
+      return 'platform-server';
     }
-    if (!place) {
-      return organizations.isPending ? 'pending' : 'unplaced';
+    if (!location) {
+      return organizations.isPending ? 'pending' : 'location-unknown';
     }
     return 'connector-manager';
   })();
   const namespace = server?.getNamespace() ?? '';
-  const name = place?.name;
-  const organization = place?.organization;
-  const inPublic = place?.public;
+  const name = location?.name;
+  const organization = location?.organization;
+  const inPublic = location?.public;
   // A failed read is not known, never a refusal, even after an earlier
   // answer.
   const granted = connector.isError
@@ -244,14 +332,15 @@ export function useConnectorWriter(
     : connector.data?.permissions?.deleteConnector;
   const deleteConnector =
     typeof deletable === 'boolean' ? deletable : undefined;
-  const managedInGit = connector.data?.managedInGit || undefined;
+  const kustomization = connector.data?.kustomization || undefined;
+  const etag = connector.data?.etag || undefined;
   const permissionPending = connector.isPending;
   // One object while nothing in it changed: pages keep callbacks on it.
   return useMemo((): ConnectorWriter => {
     if (kind === 'connector-manager' && name !== undefined) {
       return {
         kind,
-        place: {
+        location: {
           name,
           ...(organization !== undefined && { organization }),
           ...(inPublic && { public: true }),
@@ -259,14 +348,15 @@ export function useConnectorWriter(
         updateConnector,
         deleteConnector,
         permissionPending,
-        managedInGit,
+        kustomization,
+        etag,
       };
     }
-    if (kind === 'unplaced') {
+    if (kind === 'location-unknown') {
       return { kind, namespace };
     }
-    if (kind === 'platform') {
-      return PLATFORM_WRITER;
+    if (kind === 'platform-server') {
+      return PLATFORM_SERVER_WRITER;
     }
     return kind === 'muster' ? MUSTER_WRITER : PENDING_WRITER;
   }, [
@@ -277,7 +367,8 @@ export function useConnectorWriter(
     updateConnector,
     deleteConnector,
     permissionPending,
-    managedInGit,
+    kustomization,
+    etag,
     namespace,
   ]);
 }

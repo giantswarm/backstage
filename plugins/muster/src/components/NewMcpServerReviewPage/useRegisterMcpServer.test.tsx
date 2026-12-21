@@ -618,7 +618,7 @@ describe('useRegisterMcpServer', () => {
     const managedCalls = (calls: jest.SpyInstance) =>
       calls.mock.calls.map(([tool, args]) => [tool, args]);
 
-    it("creates one of the platform's Public connectors through create_connector, a dry run first, with the governance mode's preset (trusted: Allow all)", async () => {
+    it("creates one of the platform's Public connectors through create_connector, with the governance mode's preset (trusted: Allow all)", async () => {
       const calls = jest.spyOn(fixtureApi, 'callTool');
       const { result } = renderRegister(fixtureApi);
 
@@ -648,14 +648,10 @@ describe('useRegisterMcpServer', () => {
       ).toEqual([
         [
           'x_connector-manager_create_connector',
-          { name: 'cm-created', spec, preset: 'allow-all', dryRun: true },
-        ],
-        [
-          'x_connector-manager_create_connector',
           { name: 'cm-created', spec, preset: 'allow-all' },
         ],
       ]);
-      expect(written).toEqual({ name: 'cm-created', ...spec });
+      expect(written).toMatchObject({ name: 'cm-created', ...spec });
       await expect(
         fixtureApi.callTool(
           'x_connector-manager_get_connector',
@@ -670,21 +666,23 @@ describe('useRegisterMcpServer', () => {
     });
 
     it.each([
-      { target: undefined, namespace: 'public-agents' },
-      { target: { organization: 'acme' }, namespace: 'agents-acme' },
+      { location: undefined, namespace: 'public-agents' },
+      { location: { organization: 'acme' }, namespace: 'agents-acme' },
       {
-        target: { organization: 'acme', public: true as const },
+        location: { organization: 'acme', public: true as const },
         namespace: 'public-agents-acme',
       },
     ])(
-      'keeps the assigned namespace for $namespace',
-      async ({ target, namespace }) => {
+      'creates at the selected location, once, asking in the consent dialog, and keeps the namespace $namespace',
+      async ({ location, namespace }) => {
         const fixtureCall = fixtureApi.callTool.bind(fixtureApi);
         const calls = jest
           .spyOn(fixtureApi, 'callTool')
           .mockImplementation(async (tool, args, installation) =>
             tool === 'x_connector-manager_create_connector'
-              ? { connector: { name: definition.name, namespace } }
+              ? {
+                  connector: { name: definition.name, namespace, etag: 'v1' },
+                }
               : fixtureCall(tool, args, installation),
           );
         const { result } = renderRegister(fixtureApi);
@@ -695,35 +693,57 @@ describe('useRegisterMcpServer', () => {
               ...registration,
               installation: INSTALLATION,
               definition,
-              target,
+              location,
             }),
-          ).resolves.toMatchObject({ name: definition.name, namespace });
+          ).resolves.toMatchObject({
+            name: definition.name,
+            namespace,
+            etag: 'v1',
+          });
         });
 
-        const argumentsWithTarget = expect.objectContaining({
-          name: definition.name,
-          ...target,
-        });
-        expect(calls).toHaveBeenNthCalledWith(
-          1,
-          'x_connector-manager_create_connector',
-          expect.objectContaining({
-            dryRun: true,
-            name: definition.name,
-            ...target,
-          }),
-          INSTALLATION,
+        const creates = calls.mock.calls.filter(
+          ([tool]) => tool === 'x_connector-manager_create_connector',
         );
-        expect(calls).toHaveBeenNthCalledWith(
-          2,
-          'x_connector-manager_create_connector',
-          argumentsWithTarget,
-          INSTALLATION,
-        );
+        expect(creates).toEqual([
+          [
+            'x_connector-manager_create_connector',
+            expect.objectContaining({ name: definition.name, ...location }),
+            INSTALLATION,
+            { urlElicitation: true },
+          ],
+        ]);
+        expect(creates[0][1]).not.toHaveProperty('dryRun');
       },
     );
 
-    it('updates a connector through update_connector with the etag of a fresh read, a dry run first', async () => {
+    it("keeps no namespace for muster's own", async () => {
+      const fixtureCall = fixtureApi.callTool.bind(fixtureApi);
+      jest
+        .spyOn(fixtureApi, 'callTool')
+        .mockImplementation(async (tool, args, installation) =>
+          tool === 'x_connector-manager_create_connector'
+            ? {
+                connector: {
+                  name: definition.name,
+                  namespace: 'agent-platform',
+                },
+              }
+            : fixtureCall(tool, args, installation),
+        );
+      const { result } = renderRegister(fixtureApi);
+
+      await act(async () => {
+        const written = await result.current.mutateAsync({
+          ...registration,
+          installation: INSTALLATION,
+          definition,
+        });
+        expect(written).not.toHaveProperty('namespace');
+      });
+    });
+
+    it('updates a connector through update_connector with the etag the edit started from, once', async () => {
       const name = inInstallation(baseDataSet().connectors, INSTALLATION).find(
         c => c.state === 'Connected' && !c.namespace,
       )!.name;
@@ -735,12 +755,14 @@ describe('useRegisterMcpServer', () => {
       const calls = jest.spyOn(fixtureApi, 'callTool');
       const { result } = renderRegister(fixtureApi);
 
-      await act(() =>
-        result.current.mutateAsync({
+      let written: { etag?: string } | undefined;
+      await act(async () => {
+        written = await result.current.mutateAsync({
           ...registration,
           installation: INSTALLATION,
           isEdit: true,
           startedFromEdit: true,
+          etag,
           definition: {
             name,
             type: 'streamable-http',
@@ -748,8 +770,8 @@ describe('useRegisterMcpServer', () => {
             description: 'Moved.',
             autoStart: true,
           },
-        }),
-      );
+        });
+      });
 
       const spec = {
         type: 'streamable-http',
@@ -757,24 +779,67 @@ describe('useRegisterMcpServer', () => {
         description: 'Moved.',
         autoStart: true,
       };
-      expect(managedCalls(calls)).toEqual([
-        ['x_connector-manager_get_connector', { name }],
+      expect(calls.mock.calls).toEqual([
         [
           'x_connector-manager_update_connector',
-          { name, spec, etag, dryRun: true },
+          { name, spec, etag },
+          INSTALLATION,
+          { urlElicitation: true },
         ],
-        ['x_connector-manager_update_connector', { name, spec, etag }],
       ]);
       const read = (await fixtureApi.callTool(
         'x_connector-manager_get_connector',
         { name },
         INSTALLATION,
-      )) as { spec: Record<string, unknown> };
+      )) as { spec: Record<string, unknown>; etag: string };
       expect(read.spec).toMatchObject({
         url: 'https://moved.example.com/mcp',
         description: 'Moved.',
       });
+      // The next save of the run starts from the version just written.
+      expect(written?.etag).toBe(read.etag);
       calls.mockRestore();
+    });
+
+    it('refuses an update of a connector changed since the edit started, writing nothing', async () => {
+      const name = inInstallation(baseDataSet().connectors, INSTALLATION).find(
+        c => c.state === 'Connected' && !c.namespace,
+      )!.name;
+      const { etag } = (await fixtureApi.callTool(
+        'x_connector-manager_get_connector',
+        { name },
+        INSTALLATION,
+      )) as { etag: string };
+      await fixtureApi.callTool(
+        'x_connector-manager_update_connector',
+        { name, spec: { description: 'Changed by someone else.' }, etag },
+        INSTALLATION,
+      );
+      const { result } = renderRegister(fixtureApi);
+
+      await expect(
+        act(() =>
+          result.current.mutateAsync({
+            ...registration,
+            installation: INSTALLATION,
+            isEdit: true,
+            startedFromEdit: true,
+            etag,
+            definition: {
+              name,
+              type: 'streamable-http',
+              url: 'https://moved.example.com/mcp',
+              autoStart: true,
+            },
+          }),
+        ),
+      ).rejects.toThrow(/^conflict: /);
+      const read = (await fixtureApi.callTool(
+        'x_connector-manager_get_connector',
+        { name },
+        INSTALLATION,
+      )) as { spec: Record<string, unknown> };
+      expect(read.spec.description).toBe('Changed by someone else.');
     });
 
     it('sends no client secret: nothing is written, and the person is told to name a Secret', async () => {

@@ -45,8 +45,15 @@ export function useConnectorToolCall<T extends ConnectorToolCall>(
     event: (_result, { tool, args }: T) =>
       connectorToolEvent(tool, args) ?? null,
     mutationFn: async ({ tool, args }: T) => {
-      const result = await musterApi.callTool(tool, args, installation);
-      if (typeof result !== 'string' || !tool.startsWith('x_')) {
+      // connector-manager's writes are asked about in the consent dialog
+      // where muster's approval needs the person.
+      const managed = tool.startsWith('x_');
+      const result = managed
+        ? await musterApi.callTool(tool, args, installation, {
+            urlElicitation: true,
+          })
+        : await musterApi.callTool(tool, args, installation);
+      if (typeof result !== 'string' || !managed) {
         return result as ConnectorWriteResult | string | undefined;
       }
       try {

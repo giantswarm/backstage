@@ -18,54 +18,39 @@ import {
   type WriteToolSchema,
 } from '../../../lib/connectorWrites';
 import {
-  type ConnectorPlace,
+  type ConnectorLocation,
   type ConnectorWriteResult,
   connectorSpecOf,
-  getManagedConnector,
   managedConnectorQueryKey,
   UPDATE_CONNECTOR_TOOL,
   writeManagedConnector,
 } from '../../../lib/connectorManager';
-import { connectorManagerUsed } from '../../../hooks/useConnectorWriter';
 import { toolArgumentsQuery } from './useToolTakesArgument';
 
 /**
- * Updates the spec of the connector at `place` through connector-manager's
+ * Updates the spec of the connector at `location` through connector-manager's
  * `update_connector`, as the person: the fields `spec` holds replace theirs,
- * others stay. Sent with the `etag` of a read made right before, so a change
- * made since is refused, and as a dry run first, which the API server checks
- * as the person without writing. A refusal rejects with connector-manager's
- * own text.
+ * others stay. `etag` is the version the person edited from: a change made
+ * since is refused (`conflict`), never overwritten. A refusal rejects with
+ * connector-manager's own text.
  */
 export async function updateManagedConnector(
   queryClient: QueryClient,
   musterApi: MusterApi,
-  place: ConnectorPlace,
+  location: ConnectorLocation,
   spec: Record<string, unknown>,
+  etag: string | undefined,
   installation: string | undefined,
 ): Promise<ConnectorWriteResult> {
-  const read = await queryClient.fetchQuery({
-    queryKey: managedConnectorQueryKey(installation, place),
-    queryFn: () => getManagedConnector(musterApi, place, installation),
-    staleTime: 0,
-  });
-  const args = { spec, ...(read.etag && { etag: read.etag }) };
-  await writeManagedConnector(
-    musterApi,
-    UPDATE_CONNECTOR_TOOL,
-    place,
-    { ...args, dryRun: true },
-    installation,
-  );
   const result = await writeManagedConnector(
     musterApi,
     UPDATE_CONNECTOR_TOOL,
-    place,
-    args,
+    location,
+    { spec, ...(etag && { etag }) },
     installation,
   );
   await queryClient.invalidateQueries({
-    queryKey: managedConnectorQueryKey(installation, place),
+    queryKey: managedConnectorQueryKey(installation, location),
   });
   return result;
 }
@@ -97,11 +82,18 @@ export async function connectToolSchema(
 }
 
 /**
- * Writes an edit of a registered connector of muster's own namespace, in
- * muster's flat argument shape. Where connector-manager writes the
- * installation's connectors, through its `update_connector` (the spec of
- * `args`, by the connector's name: one of the platform's Public
- * connectors); else through muster's split write tools
+ * The connector an edit goes to where connector-manager writes it: its
+ * location and the version (`etag`) the person edited from.
+ */
+export type ManagedConnectorEdit = {
+  location: ConnectorLocation;
+  etag: string | undefined;
+};
+
+/**
+ * Writes an edit of a registered connector, in muster's flat argument shape.
+ * With `managed`, through connector-manager's `update_connector` at its
+ * location (the spec of `args`); else through muster's split write tools
  * ({@link connectorEditWrites}): the connection through
  * `core_mcpserver_connect`, the rest through `core_mcpserver_update`. When
  * muster's second write fails after the first went through, the error says
@@ -113,13 +105,15 @@ export async function writeConnectorEdit(
   musterApi: MusterApi,
   args: Record<string, unknown>,
   installation: string | undefined,
+  managed?: ManagedConnectorEdit,
 ): Promise<unknown> {
-  if (await connectorManagerUsed(queryClient, musterApi, installation)) {
+  if (managed) {
     return updateManagedConnector(
       queryClient,
       musterApi,
-      { name: String(args.name) },
+      managed.location,
       connectorSpecOf(args),
+      managed.etag,
       installation,
     );
   }
@@ -148,16 +142,20 @@ export async function writeConnectorEdit(
   return result;
 }
 
-/** {@link writeConnectorEdit} against `installation`, for a save callback. */
+/**
+ * {@link writeConnectorEdit} against `installation`, for a save callback;
+ * with `managed`, through connector-manager.
+ */
 export function useConnectorEditWrite(
   installation: string | undefined,
+  managed?: ManagedConnectorEdit,
 ): (args: Record<string, unknown>) => Promise<unknown> {
   const musterApi = useApi(musterApiRef);
   const queryClient = useQueryClient();
   return useCallback(
     (args: Record<string, unknown>) =>
-      writeConnectorEdit(queryClient, musterApi, args, installation),
-    [queryClient, musterApi, installation],
+      writeConnectorEdit(queryClient, musterApi, args, installation, managed),
+    [queryClient, musterApi, installation, managed],
   );
 }
 

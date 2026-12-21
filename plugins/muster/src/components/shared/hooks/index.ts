@@ -11,6 +11,7 @@ export {
   useEditArgumentSupport,
   writeConnectorEdit,
 } from './connectorEdit';
+export type { ManagedConnectorEdit } from './connectorEdit';
 export type { ConnectorListPaths } from './useConnectorListPaths';
 export { useWorkflowPageLinks } from './useWorkflowPageLinks';
 export type { WorkflowPageLinks } from './useWorkflowPageLinks';

@@ -419,17 +419,21 @@ set on the MCPServer directly, for example in its GitOps source or with
 an edit that does not change the name keeps it.
 
 Where connector-manager runs (see _Who writes them_ below), every connector
-write goes through it as the person, at the connector's place, never through
-muster: the wizard's create with `create_connector` (the spec and the
-governance mode's preset), its edit and the JSON edit with `update_connector`
-(the spec fields only, with the `etag` of a read right before), each a dry run
-first; tool settings with `set_connector_approval`; _Turn off_ and _Turn on_
-with `suspend_connector` (`suspended` false resumes), _Reconnect_ with
-`restart_connector`, _Remove_ with `delete_connector`, which also removes an
-organization's connector. A connector connector-manager reports as
-`managedInGit` is turned off, on or removed in mode `commit`: the dialog shows
-the pull request's link, and the page stays until it merges; it has no
-_Reconnect_. connector-manager takes no display name, tags or typed client
+write goes through it as the person, at the connector's location, never
+through muster: the wizard's create with `create_connector` (the spec and the
+governance mode's preset) at the _Location_ the person picks, its edit and the
+JSON edit with `update_connector` (the spec fields only, with the `etag` the
+edit started from, so a change made since is refused, never overwritten);
+tool settings with `set_connector_approval`; _Turn off_ and _Turn on_ with
+`suspend_connector` (`suspended` false resumes), _Reconnect_ with
+`restart_connector`, _Remove_ with `delete_connector`. Each write is sent once
+and declares URL elicitation (MCP 2025-11-25): where muster asks the person to
+approve it, the approval opens in the consent dialog and the write is sent
+again with the answer. A connector whose `kustomization` (the Flux
+Kustomization that applies it from git) connector-manager reports is turned
+off, on or removed in mode `commit`: the dialog shows the pull request's link,
+the page stays until it merges, it has no _Reconnect_, and the write reports no
+analytics event. connector-manager takes no display name, tags or typed client
 secret, so the wizard does not offer them there. A Platform server is not
 written there: its Edit, tool settings and actions are off and say its settings
 come from the platform's configuration. A refusal shows connector-manager's
@@ -550,7 +554,7 @@ settings; it decides nothing.
   installation, never after a refusal. A Platform server (label
   `agent-platform.giantswarm.io/tool-group`) is never sent to connector-manager;
   where connector-manager runs, nothing writes it from the portal.
-- **The connector's place**: one in muster's namespace or `public-agents` is
+- **The connector's location**: one in muster's namespace or `public-agents` is
   asked about by its name alone; an organization's with `organization`, and
   `public: true` in its public namespace, found by its namespace in
   agent-manager's `list_organizations`, never from the namespace's name. When
@@ -562,10 +566,14 @@ settings; it decides nothing.
   namespace); absent, or without connector-manager, they stay enabled and a
   refused save says the same. The portal does not read muster's
   `connectorAdmin`. A refused write is never sent through the other writer.
-- **An organization's connector**: with connector-manager, _Change tool
-  settings_ opens the step at `…/-/<namespace>/<connector>/edit/test`, saved
-  with `set_connector_approval` at its place; its Edit stays off. Without
-  connector-manager its tool settings stay closed.
+- **An organization's connector**: with connector-manager, Edit opens the
+  wizard at `…/-/<namespace>/<connector>/edit[/sign-in|/test]` and saves at its
+  location, the tool settings with `set_connector_approval`. Without
+  connector-manager its Edit and tool settings stay closed.
+- **Location** (wizard step 1, a new connector, where connector-manager
+  runs): _Platform public (everyone)_, then each organization's _members only_
+  and _public (everyone)_ namespace from `list_organizations`, without those
+  where `list_connectors` answers `permissions.createConnectors` false.
 
 - **Wizard step 3, Test & Tools** (`…/new/test`, `…/<connector>/edit/test`):
   headed _Tool permissions_ while it shows the tool settings, on any installation,
@@ -580,7 +588,7 @@ settings; it decides nothing.
   later) where
   `core_mcpserver_set_approval`'s `approval.rule` enum does. _Done_ saves every
   tool explicitly (`{name, approval: {rule, tools}}`, with the connector's
-  place through connector-manager), nothing on an unchanged reviewed
+  location through connector-manager), nothing on an unchanged reviewed
   connector.
 - **Reviewed or not**: only settings with tools' own entries are reviewed; they
   open as saved, tools without an entry marked _New_, blocked tools as rows of

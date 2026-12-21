@@ -13,13 +13,13 @@ describe('connector-manager in fixture mode', () => {
   it('accepts a current etag and rejects stale ones', async () => {
     const api = musterFixtureApi([]);
     const installation = 'meadow';
-    const place = { name: 'moss-aster' };
-    const read = () => getManagedConnector(api, place, installation);
+    const location = { name: 'moss-aster' };
+    const read = () => getManagedConnector(api, location, installation);
     const { etag } = await read();
     const save = (rule: string) =>
       api.callTool(
         SET_CONNECTOR_APPROVAL_TOOL,
-        { ...place, approval: { rule }, etag },
+        { ...location, approval: { rule }, etag },
         installation,
       );
 

@@ -60,17 +60,18 @@ const CONNECTOR_TOOL_EVENTS: Record<string, PortalEvent> = {
 /**
  * The event a call of one of the connector writes (muster's own, or
  * connector-manager's) reports, so a connector's lifecycle counts the same
- * from its page and from the tool's. Undefined for any other tool, and for a
- * dry run, which changes nothing. A registration reports its auth mode, read
- * from the definition the way the wizard's answer maps to it; one whose auth
- * the wizard does not offer (token exchange) has no such answer, and counts
- * as a plain tool run.
+ * from its page and from the tool's. Undefined for any other tool, for a
+ * dry run, which changes nothing, and for mode `commit`, which opens a pull
+ * request and changes the connector only once it merges. A registration
+ * reports its auth mode, read from the definition the way the wizard's
+ * answer maps to it; one whose auth the wizard does not offer (token
+ * exchange) has no such answer, and counts as a plain tool run.
  */
 export function connectorToolEvent(
   tool: string,
   args: Record<string, unknown>,
 ): PortalEvent | undefined {
-  if (args.dryRun === true) {
+  if (args.dryRun === true || args.mode === 'commit') {
     return undefined;
   }
   if (tool === SUSPEND_CONNECTOR_TOOL) {

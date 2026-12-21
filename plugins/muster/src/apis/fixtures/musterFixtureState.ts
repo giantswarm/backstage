@@ -773,13 +773,13 @@ export class MusterFixtureState {
   }
 
   /**
-   * The connector connector-manager finds at the place `args` names: by its
+   * The connector connector-manager finds at the location `args` names: by its
    * name alone in muster's namespace (the platform's Public connectors), or
    * in an organization's namespace (`public`: its public namespace), the
    * organization one of the person's in the data set. Refused in
    * connector-manager's words otherwise.
    */
-  private placed(
+  private located(
     installation: string,
     args: Record<string, unknown>,
   ): {
@@ -864,7 +864,10 @@ export class MusterFixtureState {
 
   /** connector-manager's `get_connector`. */
   getConnector(installation: string, args: Record<string, unknown>) {
-    const { stored, namespace, organization } = this.placed(installation, args);
+    const { stored, namespace, organization } = this.located(
+      installation,
+      args,
+    );
     return this.managedConnectorOf(stored, namespace, organization);
   }
 
@@ -872,12 +875,15 @@ export class MusterFixtureState {
     installation: string,
     args: Record<string, unknown>,
   ) {
+    if (args.organization === undefined) {
+      return { connectors: [], permissions: { createConnectors: true } };
+    }
     const organization = this.data.organizations.find(
       entry =>
         entry.installation === installation && entry.name === args.organization,
     );
     if (!organization?.namespace || organization.role === 'none') {
-      return { connectors: [] };
+      return { connectors: [], permissions: { createConnectors: false } };
     }
     const namespace =
       args.public === true
@@ -899,6 +905,9 @@ export class MusterFixtureState {
             ],
           }),
         })),
+      permissions: {
+        createConnectors: this.updateConnectorOf(organization),
+      },
     };
   }
 
@@ -929,7 +938,7 @@ export class MusterFixtureState {
   }
 
   /**
-   * The connector at the place `args` names, for a connector-manager write:
+   * The connector at the location `args` names, for a connector-manager write:
    * refused, in its words, where the person may not change it (an
    * organization's, by their role; not known counts as no).
    */
@@ -938,15 +947,15 @@ export class MusterFixtureState {
     args: Record<string, unknown>,
     verb: 'update' | 'delete',
   ) {
-    const placed = this.placed(installation, args);
-    if (this.updateConnectorOf(placed.organization) !== true) {
+    const located = this.located(installation, args);
+    if (this.updateConnectorOf(located.organization) !== true) {
       throw connectorManagerError(
         'forbidden',
-        `you may not ${verb} connectors (mcpservers.muster.giantswarm.io) in namespace ${placed.namespace}`,
+        `you may not ${verb} connectors (mcpservers.muster.giantswarm.io) in namespace ${located.namespace}`,
         403,
       );
     }
-    return { ...placed, key: connectorKeyOf(placed.stored.connector) };
+    return { ...located, key: connectorKeyOf(located.stored.connector) };
   }
 
   /**
@@ -1126,7 +1135,10 @@ export class MusterFixtureState {
    * where their right is not known) and against `etag` or `ifMatch`.
    */
   setConnectorApproval(installation: string, args: Record<string, unknown>) {
-    const { stored, namespace, organization } = this.placed(installation, args);
+    const { stored, namespace, organization } = this.located(
+      installation,
+      args,
+    );
     if (this.updateConnectorOf(organization) !== true) {
       throw connectorManagerError(
         'forbidden',

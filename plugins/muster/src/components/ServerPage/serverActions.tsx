@@ -24,7 +24,10 @@ import { toMcpServerDefinition } from '../../lib/gitops';
 import { parseJsonDefinition } from '../../lib/definitionParsers';
 import { DefinitionEditorDialog } from '../shared';
 import { ConnectorCommitOutcome } from '../shared/ConnectorCommitOutcome';
-import { useConnectorEditWrite } from '../shared/hooks';
+import {
+  type ManagedConnectorEdit,
+  useConnectorEditWrite,
+} from '../shared/hooks';
 import {
   type ConnectorActionTool,
   useConnectorToolCall,
@@ -160,22 +163,26 @@ export function ConfirmActionDialog({
 
 /**
  * Ad-hoc server edit dialog: a JSON editor seeded from the existing server,
- * validated via `core_mcpserver_validate` and saved through muster's split
- * writes (`writeConnectorEdit`: the connection via `core_mcpserver_connect`,
- * the rest via `core_mcpserver_update`; one update on an older muster). New
+ * validated via `core_mcpserver_validate` and saved with `writeConnectorEdit`:
+ * with `managed`, through connector-manager's `update_connector` at the
+ * connector's location and with the version it was opened at; else through
+ * muster's split writes (the connection via `core_mcpserver_connect`, the
+ * rest via `core_mcpserver_update`; one update on an older muster). New
  * servers are added through the "Register server" flow instead.
  */
 export function AdHocServerDialog({
   server,
   open,
   onClose,
+  managed,
 }: {
   server: MCPServer;
   open: boolean;
   onClose: () => void;
+  managed?: ManagedConnectorEdit;
 }) {
   const classes = useStyles();
-  const save = useConnectorEditWrite(server.cluster);
+  const save = useConnectorEditWrite(server.cluster, managed);
   return (
     <DefinitionEditorDialog
       open={open}
@@ -229,7 +236,7 @@ type ServerLiveActions = {
  * call its confirm dialog runs, through the installation's writer: muster's
  * `core_service_*` and `core_mcpserver_delete`, or connector-manager's
  * `suspend_connector`, `restart_connector` and `delete_connector` at the
- * connector's place (mode `commit` for one managed in git, without
+ * connector's location (mode `commit` for one managed in git, without
  * Reconnect). None for a Platform server where connector-manager writes, nor
  * while the writer is not known. Activate and Deactivate are two directions of
  * one switch, so exactly one is set; Reconnect exists only for an active
@@ -300,11 +307,11 @@ function connectorManagerLiveActions(
   server: MCPServer,
   writer: Extract<ConnectorWriter, { kind: 'connector-manager' }>,
 ): ServerLiveActions {
-  const { place } = writer;
-  const commit = Boolean(writer.managedInGit);
-  const args = commit ? { ...place, mode: 'commit' } : { ...place };
+  const { location } = writer;
+  const commit = Boolean(writer.kustomization);
+  const args = commit ? { ...location, mode: 'commit' } : { ...location };
   const remove: LiveAction = {
-    label: `Delete ${place.name}`,
+    label: `Delete ${location.name}`,
     tool: DELETE_CONNECTOR_TOOL,
     args,
     destructive: true,
@@ -313,7 +320,7 @@ function connectorManagerLiveActions(
   if (server.getSuspended()) {
     return {
       activate: {
-        label: `Activate ${place.name}`,
+        label: `Activate ${location.name}`,
         tool: SUSPEND_CONNECTOR_TOOL,
         args: { ...args, suspended: false },
         description: commit
@@ -328,7 +335,7 @@ function connectorManagerLiveActions(
     server.getAuth()?.type === 'oauth' && server.getState() === 'Auth Required';
   return {
     deactivate: {
-      label: `Deactivate ${place.name}`,
+      label: `Deactivate ${location.name}`,
       tool: SUSPEND_CONNECTOR_TOOL,
       args: { ...args, suspended: true },
       description: commit
@@ -338,7 +345,7 @@ function connectorManagerLiveActions(
     },
     ...(!commit && {
       reconnect: {
-        label: `Reconnect ${place.name}`,
+        label: `Reconnect ${location.name}`,
         tool: RESTART_CONNECTOR_TOOL,
         args,
         description:

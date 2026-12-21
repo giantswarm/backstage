@@ -3,6 +3,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
 import {
   musterApiRef,
+  MUSTER_NAMESPACE,
   type MusterApi,
   isMusterAuthError,
   defaultPresetFor,
@@ -33,11 +34,10 @@ import {
 import {
   connectorSpecOf,
   CREATE_CONNECTOR_TOOL,
-  PLATFORM_PUBLIC_NAMESPACE,
-  type ConnectorPlace,
+  type ConnectorLocation,
   writeManagedConnector,
 } from '../../lib/connectorManager';
-import { connectorManagerUsed } from '../../hooks/useConnectorWriter';
+import { connectorManagerWrites } from '../../hooks/useConnectorWriter';
 
 /**
  * Client credentials handed to exactly one write. React Query keeps a
@@ -65,7 +65,16 @@ export type McpServerRegistration = {
   definition: McpServerDefinition;
   installation: string | undefined;
   authMode: McpServerAuthMode;
-  target?: Omit<ConnectorPlace, 'name'>;
+  /**
+   * Where connector-manager writes it: the organization, and `public` for its
+   * public namespace; none for the platform's Public connectors.
+   */
+  location?: Omit<ConnectorLocation, 'name'>;
+  /**
+   * The version an update starts from (`get_connector`'s, or the last
+   * save's), where connector-manager writes it.
+   */
+  etag?: string;
   /** The wizard run already registered the server: update it in place. */
   isEdit: boolean;
   /**
@@ -119,10 +128,13 @@ async function installationGovernanceMode(
 
 /**
  * The wizard's write. Where connector-manager writes the installation's
- * connectors, through it as the person at the selected target: `create_connector` with the spec and the preset the
- * governance mode pre-selects, or `update_connector` of the fields the wizard
- * owns with the `etag` of a fresh read, each a dry run first. It takes no
- * display name, tags or client secret: the wizard does not offer them there.
+ * connectors, through it as the person at the selected location:
+ * `create_connector` with the spec and the preset the governance mode
+ * pre-selects, or `update_connector` of the fields the wizard owns with the
+ * `etag` of the version the run started from. muster's approval of the write
+ * is asked in the consent dialog. It takes no display name, tags or client
+ * secret: the wizard does not offer them there. Resolves to what was written,
+ * with the namespace connector-manager wrote it in and its new `etag`.
  * Elsewhere through muster's own core tools over the per-user MCP
  * session — the same live write path the raw-JSON dialog and the CLI use.
  * Validate runs as a dry-run first, so the definition is checked by the
@@ -153,71 +165,65 @@ export function useRegisterMcpServer() {
       definition: composed,
       installation,
       isEdit,
-      target,
+      location,
+      etag,
       clientCredentials: handedOver,
     }: McpServerRegistration): Promise<
-      McpServerDefinition & { namespace?: string }
+      McpServerDefinition & { namespace?: string; etag?: string }
     > => {
       // Taken at once, so the values live only in this call's scope.
       const clientCredentials = handedOver?.take();
-      if (await connectorManagerUsed(queryClient, musterApi, installation)) {
+      if (await connectorManagerWrites(queryClient, musterApi, installation)) {
         if (clientCredentials) {
           throw new Error(
-            'connector-manager takes no client secret. Nothing was saved; choose Existing Secret to name a Secret that holds the client instead.',
+            "Connectors on this installation don't store a client typed in here. Nothing was saved; choose Existing Secret to name a Secret that holds the client instead.",
           );
         }
-        const place = { ...target, name: String(composed.name) };
-        let namespace: string | undefined;
+        const connectorLocation = {
+          ...location,
+          name: String(composed.name),
+        };
         const spec = connectorSpecOf(composed);
-        if (isEdit) {
-          await updateManagedConnector(
-            queryClient,
-            musterApi,
-            place,
-            spec,
-            installation,
-          );
-        } else {
-          const args = {
-            spec,
-            preset: defaultPresetFor(
-              await installationGovernanceMode(
-                queryClient,
-                musterApi,
-                installation,
-              ),
-            ),
-          };
-          await writeManagedConnector(
-            musterApi,
-            CREATE_CONNECTOR_TOOL,
-            place,
-            { ...args, dryRun: true },
-            installation,
-          );
-          const result = await writeManagedConnector(
-            musterApi,
-            CREATE_CONNECTOR_TOOL,
-            place,
-            args,
-            installation,
-          );
-          if (
-            place.organization ||
-            result.connector?.namespace === PLATFORM_PUBLIC_NAMESPACE
-          ) {
-            namespace = result.connector?.namespace;
-          }
-        }
+        const result = isEdit
+          ? await updateManagedConnector(
+              queryClient,
+              musterApi,
+              connectorLocation,
+              spec,
+              etag,
+              installation,
+            )
+          : await writeManagedConnector(
+              musterApi,
+              CREATE_CONNECTOR_TOOL,
+              connectorLocation,
+              {
+                spec,
+                preset: defaultPresetFor(
+                  await installationGovernanceMode(
+                    queryClient,
+                    musterApi,
+                    installation,
+                  ),
+                ),
+              },
+              installation,
+            );
+        const written = result.connector;
         return {
           ...spec,
-          name: place.name,
-          ...(namespace && { namespace }),
-        } as McpServerDefinition & { namespace?: string };
+          name: connectorLocation.name,
+          // Any namespace but muster's own is part of the connector's key.
+          ...(written?.namespace &&
+            written.namespace !== MUSTER_NAMESPACE && {
+              namespace: written.namespace,
+            }),
+          ...(written?.etag && { etag: written.etag }),
+        } as McpServerDefinition & { namespace?: string; etag?: string };
       }
-      if (target?.organization) {
+      if (location?.organization) {
         throw new Error(
-          'Connector Manager is unavailable for the selected organization.',
+          "This installation doesn't run Connector Manager, so connectors can't be added to an organization.",
         );
       }
       const tool = isEdit ? CONNECTOR_UPDATE_TOOL : 'core_mcpserver_create';

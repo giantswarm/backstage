@@ -132,6 +132,15 @@ describe('connectorToolEvent', () => {
     },
   );
 
+  it.each([
+    'x_connector-manager_delete_connector',
+    'x_connector-manager_suspend_connector',
+  ])('reports no %s in mode commit, which opens a pull request', tool => {
+    expect(
+      connectorToolEvent(tool, { name: 'miro', mode: 'commit' }),
+    ).toBeUndefined();
+  });
+
   it('reports no dry run, which changes nothing', () => {
     expect(
       connectorToolEvent('x_connector-manager_delete_connector', {

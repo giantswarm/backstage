@@ -9,7 +9,13 @@ import {
   openThroughConsent,
 } from './fixtures';
 import { lab } from './lab';
-import { KUBECONFIG, kubectl, NEEDS_KUBECONFIG } from './kubectl';
+import {
+  connectorManagerServed,
+  KUBECONFIG,
+  kubectl,
+  NEEDS_KUBECONFIG,
+  WRITES_THROUGH_CONNECTOR_MANAGER,
+} from './kubectl';
 
 // A connector's client typed into the wizard (giantswarm/giantswarm#38849):
 // muster stores it, as the person, in a Secret owned by the MCPServer and
@@ -242,6 +248,9 @@ async function typeClient(
 test.describe('a connector whose client is typed into the wizard', () => {
   test.skip(!KUBECONFIG, NEEDS_KUBECONFIG);
   test.describe.configure({ mode: 'serial' });
+  test.beforeAll(async () => {
+    test.skip(await connectorManagerServed(), WRITES_THROUGH_CONNECTOR_MANAGER);
+  });
 
   let fixture: Fixture;
 

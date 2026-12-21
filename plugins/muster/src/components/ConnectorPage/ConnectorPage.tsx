@@ -135,11 +135,10 @@ import {
   noDeleteRightsReason,
   noEditRightsReason,
   ACTIONS_PENDING_REASON,
-  PLATFORM_EDIT_BLOCK,
   SESSION_ACTIONS_REASON,
-  toolSettingsBlock,
 } from './connectorEdit';
 import { useConnectorWriter } from '../../hooks/useConnectorWriter';
+import type { ManagedConnectorEdit } from '../shared/hooks';
 
 /** How long a success toast stays, as on the platform's other deletes. */
 const TOAST_TIMEOUT_MS = 6000;
@@ -377,36 +376,35 @@ function ConnectorPageContent({
 
   // Edit opens the connector wizard on this connector (its `edit` address),
   // the flow that added it; the wizard's edit gate seeds it from the server
-  // list.
-  // Who writes it: connector-manager where muster serves one that takes
-  // `organization`, at the connector's place, else muster. Nothing writes a
-  // Platform server where connector-manager writes.
+  // list. Who writes it: connector-manager where muster serves one that
+  // takes `organization`, at the connector's location, else muster.
   const writer = useConnectorWriter(singular, installation, {
     enabled: authenticated,
   });
-  const editBlock =
-    writer.kind === 'platform'
-      ? PLATFORM_EDIT_BLOCK
-      : connectorEditBlock(row, authenticated);
+  // The same block covers the tool settings, which change at the edit's
+  // Test & Tools step.
+  const editBlock = connectorEditBlock(row, authenticated, writer);
+  const settingsBlock = editBlock;
   const wizardLinks = useConnectorWizardLinks();
+  const editNamespace =
+    singular && isOrganizationServer(singular)
+      ? singular.getNamespace()
+      : undefined;
   const editHref =
     singular && !editBlock
-      ? wizardLinks('connect', { name: singular.getName(), installation })
+      ? wizardLinks('connect', {
+          name: singular.getName(),
+          installation,
+          namespace: editNamespace,
+        })
       : undefined;
   const gitOpsManaged = singular ? isGitOpsManaged(singular) : false;
-  // Tool approval: its settings change at the edit's Test & Tools step, and
-  // the tools it blocks are listed although muster hides them. An
-  // organization's connector has that step alone, where connector-manager
-  // writes them.
-  const settingsBlock = toolSettingsBlock(editBlock, writer);
   const settingsHref =
     singular && !settingsBlock
       ? wizardLinks('test', {
           name: singular.getName(),
           installation,
-          namespace: isOrganizationServer(singular)
-            ? singular.getNamespace()
-            : undefined,
+          namespace: editNamespace,
         })
       : undefined;
   // Whether this person may change the connector: connector-manager's review
@@ -441,6 +439,7 @@ function ConnectorPageContent({
   };
   const [gitOpsOpen, setGitOpsOpen] = useState(false);
   const [jsonOpen, setJsonOpen] = useState(false);
+  const [jsonEdit, setJsonEdit] = useState<ManagedConnectorEdit | undefined>();
 
   const menu: MoreActionsMenuItem[] = [];
   if (singular && gitOpsManaged) {
@@ -454,13 +453,21 @@ function ConnectorPageContent({
     menu.push({
       id: 'edit-as-json',
       label: 'Edit as JSON…',
-      onAction: () => setJsonOpen(true),
+      onAction: () => {
+        // The version the edit starts from, kept while the dialog is open.
+        setJsonEdit(
+          writer.kind === 'connector-manager'
+            ? { location: writer.location, etag: writer.etag }
+            : undefined,
+        );
+        setJsonOpen(true);
+      },
     });
   }
   // Offered whenever the settings can be changed here, enabled unless
   // connector-manager said the person may not (as Edit is): where that is not
   // known a refused save explains itself, and the settings step says when
-  // muster takes no tool settings. An organization's connector whose place
+  // muster takes no tool settings. An organization's connector whose location
   // is not known says why its settings are not offered.
   if (singular && settingsHref) {
     menu.push({
@@ -472,7 +479,8 @@ function ConnectorPageContent({
     });
   } else if (
     singular &&
-    (settingsBlock?.cause === 'unplaced' || settingsBlock?.cause === 'platform')
+    (settingsBlock?.cause === 'location-unknown' ||
+      settingsBlock?.cause === 'platform-server')
   ) {
     menu.push({
       id: 'change-tool-settings',
@@ -494,7 +502,7 @@ function ConnectorPageContent({
   const managerWrites = writer.kind === 'connector-manager';
   const actionsOffered = managerWrites
     ? !writer.permissionPending &&
-      (!gitOpsManaged || Boolean(writer.managedInGit))
+      (!gitOpsManaged || Boolean(writer.kustomization))
     : !gitOpsManaged;
   const noUpdateRights = managerWrites && writer.updateConnector === false;
   const noDeleteRights = managerWrites && writer.deleteConnector === false;
@@ -978,6 +986,7 @@ function ConnectorPageContent({
             server={singular}
             open={jsonOpen}
             onClose={() => setJsonOpen(false)}
+            managed={jsonEdit}
           />
         )}
         {singular && actionsOffered && (

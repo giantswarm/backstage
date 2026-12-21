@@ -11,7 +11,7 @@
  * acts in muster's namespace) it sends connector-manager nothing and muster
  * writes.
  *
- * connector-manager finds a connector by its place, never by its namespace:
+ * connector-manager finds a connector by its location, never by its namespace:
  * the platform's Public connectors (muster's namespace and the Platform
  * public namespace) by their name alone, an organization's by the
  * organization's name, with `public: true` for its public namespace. The
@@ -33,6 +33,9 @@ import {
 
 /** connector-manager's read of one connector, with the person's rights. */
 export const GET_CONNECTOR_TOOL = `x_${CONNECTOR_MANAGER_SERVER}_get_connector`;
+
+/** connector-manager's list of the connectors at a location, with the person's rights there. */
+export const LIST_CONNECTORS_TOOL = `x_${CONNECTOR_MANAGER_SERVER}_list_connectors`;
 
 /** connector-manager's write of a connector's tool settings. */
 export const SET_CONNECTOR_APPROVAL_TOOL = `x_${CONNECTOR_MANAGER_SERVER}_set_connector_approval`;
@@ -56,7 +59,7 @@ export const RESTART_CONNECTOR_TOOL = `x_${CONNECTOR_MANAGER_SERVER}_restart_con
 export const LIST_ORGANIZATIONS_TOOL = `x_${AGENT_MANAGER_SERVER}_list_organizations`;
 
 /**
- * The Platform public namespace: the second place of the platform's Public
+ * The Platform public namespace: the second location of the platform's Public
  * connectors, beside muster's own namespace.
  */
 export const PLATFORM_PUBLIC_NAMESPACE = 'public-agents';
@@ -66,7 +69,7 @@ export const PLATFORM_PUBLIC_NAMESPACE = 'public-agents';
  * organization's connector the organization (`public` for the
  * organization's public namespace).
  */
-export type ConnectorPlace = {
+export type ConnectorLocation = {
   name: string;
   organization?: string;
   public?: true;
@@ -88,16 +91,16 @@ export function isPlatformServer(server: MCPServer): boolean {
 }
 
 /**
- * The connector's place: by its name alone in muster's namespace or the
+ * The connector's location: by its name alone in muster's namespace or the
  * Platform public namespace; with its organization in the organization's
  * namespace or its public namespace, as `organizations` names them.
  * Undefined when no organization has the connector's namespace, or the
- * organizations are not read: the place is not known, and nothing is sent.
+ * organizations are not read: the location is not known, and nothing is sent.
  */
-export function connectorPlaceOf(
+export function connectorLocationOf(
   server: MCPServer,
   organizations: readonly OrganizationNamespaces[] | undefined,
-): ConnectorPlace | undefined {
+): ConnectorLocation | undefined {
   const name = server.getName();
   const namespace = server.getNamespace();
   if (
@@ -125,10 +128,11 @@ export type ManagedConnector = {
   /** Opaque version used to refuse writes after the connector changes. */
   etag?: string;
   /**
-   * The Flux Kustomization that applies the connector from git: a live write
-   * is refused, mode `commit` opens a pull request instead.
+   * The Flux Kustomization (`namespace/name`) that applies the connector
+   * from git: a live write is refused, mode `commit` opens a pull request
+   * instead.
    */
-  managedInGit?: string;
+  kustomization?: string;
   /**
    * The person's rights, each a Kubernetes access review as them; one left
    * out is not known. A hint: the write is checked as them again.
@@ -136,19 +140,41 @@ export type ManagedConnector = {
   permissions?: { updateConnector?: boolean; deleteConnector?: boolean };
 };
 
-/** The query key of `get_connector` for a connector at its place. */
+/** What the person may do at a location, as `list_connectors` answers. */
+export type ConnectorListPermissions = {
+  /** A hint, as the person's rights on a connector are: the create is checked as them again. */
+  createConnectors?: boolean;
+};
+
+/**
+ * `list_connectors`' rights at `location` (no name: the location alone), as
+ * the person.
+ */
+export async function connectorListPermissions(
+  api: MusterApi,
+  location: Omit<ConnectorLocation, 'name'>,
+  installation: string | undefined,
+): Promise<ConnectorListPermissions> {
+  return (
+    parsed<{ permissions?: ConnectorListPermissions } | undefined>(
+      await api.callTool(LIST_CONNECTORS_TOOL, { ...location }, installation),
+    )?.permissions ?? {}
+  );
+}
+
+/** The query key of `get_connector` for a connector at its location. */
 export function managedConnectorQueryKey(
   installation: string | undefined,
-  place: ConnectorPlace | undefined,
+  location: ConnectorLocation | undefined,
 ) {
   return [
     'muster',
     'connector-manager',
     'connector',
     installation,
-    place?.organization ?? null,
-    place?.public ?? false,
-    place?.name,
+    location?.organization ?? null,
+    location?.public ?? false,
+    location?.name,
   ] as const;
 }
 
@@ -156,14 +182,14 @@ function parsed<T>(result: unknown): T {
   return (typeof result === 'string' ? JSON.parse(result) : result) as T;
 }
 
-/** `get_connector` for the connector at `place`, as the person. */
+/** `get_connector` for the connector at `location`, as the person. */
 export async function getManagedConnector(
   api: MusterApi,
-  place: ConnectorPlace,
+  location: ConnectorLocation,
   installation: string | undefined,
 ): Promise<ManagedConnector> {
   return parsed<ManagedConnector>(
-    await api.callTool(GET_CONNECTOR_TOOL, { ...place }, installation),
+    await api.callTool(GET_CONNECTOR_TOOL, { ...location }, installation),
   );
 }
 
@@ -204,21 +230,26 @@ export type ConnectorWriteResult = {
 };
 
 /**
- * A connector-manager write of the connector at `place`, as the person:
- * `args` beside the place (`spec`, `etag`, `suspended`, `dryRun`, `mode`,
- * ...). Resolves to its answer; a refusal rejects with connector-manager's
- * own `<code>: <text>`.
+ * A connector-manager write of the connector at `location`, as the person:
+ * `args` beside the location (`spec`, `etag`, `suspended`, `mode`, ...).
+ * The call declares URL elicitation, so muster's approval of the write, a
+ * page the person opens, is put to them in the consent dialog and the call
+ * is sent again with their answer (MCP 2025-11-25, URL mode elicitation).
+ * Resolves to its answer; a refusal rejects with connector-manager's own
+ * `<code>: <text>`.
  */
 export async function writeManagedConnector(
   api: MusterApi,
   tool: string,
-  place: ConnectorPlace,
+  location: ConnectorLocation,
   args: Record<string, unknown>,
   installation: string | undefined,
 ): Promise<ConnectorWriteResult> {
   return (
     parsed<ConnectorWriteResult | undefined>(
-      await api.callTool(tool, { ...place, ...args }, installation),
+      await api.callTool(tool, { ...location, ...args }, installation, {
+        urlElicitation: true,
+      }),
     ) ?? {}
   );
 }
