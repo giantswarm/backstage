@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Button, Flex, Text, TextField } from '@backstage/ui';
+import { Alert, Button, Flex, Select, Text, TextField } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import CheckIcon from '@material-ui/icons/Check';
 import {
@@ -11,7 +11,10 @@ import {
   WizardStepHeading,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { musterOwnServer } from '@giantswarm/backstage-plugin-muster-react';
-import { useConnectorManagerUsed } from '../../hooks/useConnectorWriter';
+import {
+  useConnectorManagerUsed,
+  useConnectorOrganizations,
+} from '../../hooks/useConnectorWriter';
 import { useMusterInstance } from '../MusterInstanceProvider';
 import { ActiveInstallationNote } from '../ActiveInstallationNote';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
@@ -132,9 +135,6 @@ function inStepWords(message: string | undefined): string | undefined {
  * Tags show only where the installation's muster takes them (read from the
  * create or update tool's input schema), since an older one refuses them.
  *
- * The prototype's "Who can use it?" audience choice is deliberately absent:
- * muster registers a connector for the whole installation and has no
- * per-person visibility to map it to, so the wizard does not pretend to ask.
  */
 export function NewConnectorConnectPage() {
   const navigate = useNavigate();
@@ -149,6 +149,7 @@ export function NewConnectorConnectPage() {
     setTagDraft,
     commitTagDraft,
     setInstallation,
+    setConnectorTarget,
     setUrl,
     setTransport,
     detailsErrors,
@@ -180,9 +181,44 @@ export function NewConnectorConnectPage() {
     { enabled: Boolean(registeredName) },
   );
   // connector-manager takes no display name (an annotation).
-  const managerUsed = useConnectorManagerUsed(registeredInstallation, {
-    enabled: Boolean(registeredName),
-  });
+  const managerUsed = useConnectorManagerUsed(
+    registeredInstallation ?? state.installation,
+  );
+  const showTarget = !registeredName && managerUsed === true;
+  const organizations = useConnectorOrganizations(
+    state.installation,
+    showTarget,
+  );
+  const targetOptions = [
+    { id: 'platform', label: 'Platform Public', target: undefined },
+    ...(organizations.data ?? []).flatMap(organization => [
+      ...(organization.namespace
+        ? [
+            {
+              id: 'organization/' + organization.name,
+              label: organization.name,
+              target: { organization: organization.name },
+            },
+          ]
+        : []),
+      ...(organization.publicNamespace
+        ? [
+            {
+              id: 'public/' + organization.name,
+              label: organization.name + ' (public)',
+              target: {
+                organization: organization.name,
+                public: true as const,
+              },
+            },
+          ]
+        : []),
+    ]),
+  ];
+  const selectedTarget = state.connectorTarget
+    ? (state.connectorTarget.public ? 'public/' : 'organization/') +
+      state.connectorTarget.organization
+    : 'platform';
   const updateTakesDisplayName =
     managerUsed === false && musterUpdateTakesDisplayName;
   const family = musterOwnServer(
@@ -279,6 +315,20 @@ export function NewConnectorConnectPage() {
       </WizardStepHeading>
 
       <ActiveInstallationNote />
+      {showTarget && (
+        <Select
+          label="Connector location"
+          selectedKey={selectedTarget}
+          options={targetOptions}
+          onSelectionChange={key => {
+            const option = targetOptions.find(entry => entry.id === key);
+            if (option) setConnectorTarget(option.target);
+          }}
+          description={
+            organizations.isError ? 'Could not load organizations.' : undefined
+          }
+        />
+      )}
 
       <Flex direction="column" gap="2">
         <TextField

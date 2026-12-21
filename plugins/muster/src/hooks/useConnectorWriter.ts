@@ -172,6 +172,14 @@ function organizationsQuery(
   };
 }
 
+export function useConnectorOrganizations(
+  installation: string | undefined,
+  enabled: boolean,
+) {
+  const musterApi = useApi(musterApiRef);
+  return useQuery({ ...organizationsQuery(musterApi, installation), enabled });
+}
+
 /**
  * Who writes `server` on `installation` for the person
  * ({@link ConnectorWriter}). connector-manager is used where muster serves a

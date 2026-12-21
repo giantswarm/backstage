@@ -342,6 +342,7 @@ export function NewMcpServerEditGate({
       const resumed = wizardLinks(step, {
         name: registeredName,
         installation: registeredInstallation,
+        namespace: registeredNamespace,
       });
       if (resumed) {
         navigate(resumed, { replace: true });
@@ -355,6 +356,7 @@ export function NewMcpServerEditGate({
     activeInstallation,
     registeredName,
     registeredInstallation,
+    registeredNamespace,
     inSync,
     resumeSaved,
     editName,

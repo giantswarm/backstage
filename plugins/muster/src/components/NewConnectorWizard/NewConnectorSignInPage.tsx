@@ -399,6 +399,7 @@ export function NewConnectorSignInPage() {
         authMode,
         isEdit,
         startedFromEdit,
+        target: state.connectorTarget,
         clientCredentials: clientCredentials
           ? new OneTimeClientCredentials(clientCredentials)
           : undefined,
@@ -409,16 +410,18 @@ export function NewConnectorSignInPage() {
         // forms skill: never clear typed input on a failed submit). They
         // stay in this page's state only, never in the form, its saved base
         // or the edit draft.
-        onSuccess: sent => {
+        onSuccess: ({ namespace, ...sent }) => {
           setCredentials(NO_CREDENTIALS);
           // What was just written is the base of any further save in this run.
           markSaved(sent, {
             storedClientCredentials: Boolean(clientCredentials),
+            namespace,
           });
           setReplacing(false);
           const test = wizardLinks('test', {
             name: sent.name,
             installation,
+            namespace,
           });
           if (test) {
             navigate(test);

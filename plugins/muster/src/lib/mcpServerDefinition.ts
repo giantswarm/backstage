@@ -84,6 +84,7 @@ export const SIGV4_SHARED_IDENTITY_WARNING =
 export type McpServerRequestMetaEntry = { key: string; value: string };
 
 export type NewMcpServerFormState = {
+  connectorTarget?: { organization: string; public?: true };
   /**
    * Display name; the slug derives from it. Sent as `displayName` where it
    * differs from the slug (see {@link displayNameArgument}).

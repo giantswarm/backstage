@@ -669,6 +669,60 @@ describe('useRegisterMcpServer', () => {
       calls.mockRestore();
     });
 
+    it.each([
+      { target: undefined, namespace: 'public-agents' },
+      { target: { organization: 'acme' }, namespace: 'agents-acme' },
+      {
+        target: { organization: 'acme', public: true as const },
+        namespace: 'public-agents-acme',
+      },
+    ])(
+      'keeps the assigned namespace for $namespace',
+      async ({ target, namespace }) => {
+        const fixtureCall = fixtureApi.callTool.bind(fixtureApi);
+        const calls = jest
+          .spyOn(fixtureApi, 'callTool')
+          .mockImplementation(async (tool, args, installation) =>
+            tool === 'x_connector-manager_create_connector'
+              ? { connector: { name: definition.name, namespace } }
+              : fixtureCall(tool, args, installation),
+          );
+        const { result } = renderRegister(fixtureApi);
+
+        await act(async () => {
+          await expect(
+            result.current.mutateAsync({
+              ...registration,
+              installation: INSTALLATION,
+              definition,
+              target,
+            }),
+          ).resolves.toMatchObject({ name: definition.name, namespace });
+        });
+
+        const argumentsWithTarget = expect.objectContaining({
+          name: definition.name,
+          ...target,
+        });
+        expect(calls).toHaveBeenNthCalledWith(
+          1,
+          'x_connector-manager_create_connector',
+          expect.objectContaining({
+            dryRun: true,
+            name: definition.name,
+            ...target,
+          }),
+          INSTALLATION,
+        );
+        expect(calls).toHaveBeenNthCalledWith(
+          2,
+          'x_connector-manager_create_connector',
+          argumentsWithTarget,
+          INSTALLATION,
+        );
+      },
+    );
+
     it('updates a connector through update_connector with the etag of a fresh read, a dry run first', async () => {
       const name = inInstallation(baseDataSet().connectors, INSTALLATION).find(
         c => c.state === 'Connected' && !c.namespace,

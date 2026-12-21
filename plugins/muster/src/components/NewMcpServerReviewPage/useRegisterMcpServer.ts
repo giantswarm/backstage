@@ -33,6 +33,8 @@ import {
 import {
   connectorSpecOf,
   CREATE_CONNECTOR_TOOL,
+  PLATFORM_PUBLIC_NAMESPACE,
+  type ConnectorPlace,
   writeManagedConnector,
 } from '../../lib/connectorManager';
 import { connectorManagerUsed } from '../../hooks/useConnectorWriter';
@@ -63,6 +65,7 @@ export type McpServerRegistration = {
   definition: McpServerDefinition;
   installation: string | undefined;
   authMode: McpServerAuthMode;
+  target?: Omit<ConnectorPlace, 'name'>;
   /** The wizard run already registered the server: update it in place. */
   isEdit: boolean;
   /**
@@ -116,8 +119,7 @@ async function installationGovernanceMode(
 
 /**
  * The wizard's write. Where connector-manager writes the installation's
- * connectors, through it as the person, one of the platform's Public
- * connectors by its name: `create_connector` with the spec and the preset the
+ * connectors, through it as the person at the selected target: `create_connector` with the spec and the preset the
  * governance mode pre-selects, or `update_connector` of the fields the wizard
  * owns with the `etag` of a fresh read, each a dry run first. It takes no
  * display name, tags or client secret: the wizard does not offer them there.
@@ -151,8 +153,11 @@ export function useRegisterMcpServer() {
       definition: composed,
       installation,
       isEdit,
+      target,
       clientCredentials: handedOver,
-    }: McpServerRegistration): Promise<McpServerDefinition> => {
+    }: McpServerRegistration): Promise<
+      McpServerDefinition & { namespace?: string }
+    > => {
       // Taken at once, so the values live only in this call's scope.
       const clientCredentials = handedOver?.take();
       if (await connectorManagerUsed(queryClient, musterApi, installation)) {
@@ -161,7 +166,8 @@ export function useRegisterMcpServer() {
             'connector-manager takes no client secret. Nothing was saved; choose Existing Secret to name a Secret that holds the client instead.',
           );
         }
-        const place = { name: String(composed.name) };
+        const place = { ...target, name: String(composed.name) };
+        let namespace: string | undefined;
         const spec = connectorSpecOf(composed);
         if (isEdit) {
           await updateManagedConnector(
@@ -189,15 +195,30 @@ export function useRegisterMcpServer() {
             { ...args, dryRun: true },
             installation,
           );
-          await writeManagedConnector(
+          const result = await writeManagedConnector(
             musterApi,
             CREATE_CONNECTOR_TOOL,
             place,
             args,
             installation,
           );
+          if (
+            place.organization ||
+            result.connector?.namespace === PLATFORM_PUBLIC_NAMESPACE
+          ) {
+            namespace = result.connector?.namespace;
+          }
         }
-        return { ...spec, name: place.name } as McpServerDefinition;
+        return {
+          ...spec,
+          name: place.name,
+          ...(namespace && { namespace }),
+        } as McpServerDefinition & { namespace?: string };
+      }
+      if (target?.organization) {
+        throw new Error(
+          'Connector Manager is unavailable for the selected organization.',
+        );
       }
       const tool = isEdit ? CONNECTOR_UPDATE_TOOL : 'core_mcpserver_create';
       const definition = clientCredentials

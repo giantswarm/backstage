@@ -53,6 +53,9 @@ export type NewMcpServerFormContextValue = TagsFieldUpdaters & {
   setSlug: (slug: string) => void;
   setDescription: (description: string) => void;
   setInstallation: (installation: string | undefined) => void;
+  setConnectorTarget: (
+    target: NewMcpServerFormState['connectorTarget'],
+  ) => void;
   setUrl: (url: string) => void;
   setTransport: (transport: McpServerTransport) => void;
   setAuthMode: (authMode: McpServerAuthMode) => void;
@@ -127,7 +130,7 @@ export type NewMcpServerFormContextValue = TagsFieldUpdaters & {
    */
   markSaved: (
     definition: McpServerDefinition,
-    options?: { storedClientCredentials?: boolean },
+    options?: { storedClientCredentials?: boolean; namespace?: string },
   ) => void;
   /**
    * Whether a save of this run handed muster client credentials to store,
@@ -306,7 +309,7 @@ export function NewMcpServerFormProvider({
   const markSaved = useCallback(
     (
       saved: McpServerDefinition,
-      options?: { storedClientCredentials?: boolean },
+      options?: { storedClientCredentials?: boolean; namespace?: string },
     ) => {
       const current = latest.current;
       const storedNow = Boolean(options?.storedClientCredentials);
@@ -329,8 +332,7 @@ export function NewMcpServerFormProvider({
       setLastSaveAt(Date.now());
       setRegisteredName(saved.name);
       setRegisteredInstallation(current.state.installation);
-      // The wizard saves muster's own connectors only.
-      setRegisteredNamespace(undefined);
+      setRegisteredNamespace(namespace => options?.namespace ?? namespace);
       // A save without `displayName` left the annotation as it was: none after a
       // create, the stored one after an update.
       const displayName =
@@ -490,7 +492,13 @@ export function NewMcpServerFormProvider({
         setState(prev => ({ ...prev, description })),
       ...tagUpdaters,
       setInstallation: installation =>
-        setState(prev => ({ ...prev, installation })),
+        setState(prev => ({
+          ...prev,
+          installation,
+          connectorTarget: undefined,
+        })),
+      setConnectorTarget: connectorTarget =>
+        setState(prev => ({ ...prev, connectorTarget })),
       setUrl: url => setState(prev => ({ ...prev, url })),
       setTransport: transport => setState(prev => ({ ...prev, transport })),
       // Switching auth mode drops the other mode's fields: they are mutually

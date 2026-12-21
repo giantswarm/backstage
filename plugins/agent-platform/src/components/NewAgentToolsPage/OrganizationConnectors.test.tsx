@@ -346,13 +346,11 @@ describe('OrganizationConnectors', () => {
     expect(curated).not.toHaveAccessibleDescription(/Agent Manager tools/);
   });
 
-  it('says who adds a connector to an organization with none', async () => {
+  it('points to connector registration when the organization has no direct bindings', async () => {
     await renderSection({ tenant: 'org-alpha' });
 
     expect(
-      await within(section()).findByText(
-        /An admin of the organization adds one by asking an agent/,
-      ),
+      await within(section()).findByText(/open Customize, select Connectors/),
     ).toBeInTheDocument();
     expect(within(section()).queryByText(/Add one/)).toBeNull();
     expect(within(section()).queryByRole('link')).toBeNull();
