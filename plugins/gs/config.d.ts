@@ -401,6 +401,16 @@ export interface Config {
              */
             origin?: string;
           };
+          credentialApi?: {
+            /**
+             * HTTPS origin of the installation's credential-api page
+             * (`https://credentials.<baseDomain>` with the agent-platform
+             * chart's default). The portal names a URL elicitation on it as the
+             * installation's credential page, in its own words.
+             * The only key of `agentPlatform` the signed-in config serves.
+             */
+            origin?: string;
+          };
         };
       };
     };
