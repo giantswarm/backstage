@@ -256,8 +256,12 @@ export type SoftwareAppRoutesContentProps = {
   hostnames: HttpRouteHostname[];
   isLoading: boolean;
   error: Error | null;
+  /** Whether the hostnames were read once: a later failure is a re-read's. */
+  hasRead: boolean;
   certificatesLoading: boolean;
   certificatesError: Error | null;
+  /** Whether every certificate read answered once, as `hasRead`. */
+  certificatesRead: boolean;
   /** The time certificates' expiry is counted from, in ms. */
   now: number;
 };
@@ -274,8 +278,10 @@ export function SoftwareAppRoutesContent({
   hostnames,
   isLoading,
   error,
+  hasRead,
   certificatesLoading,
   certificatesError,
+  certificatesRead,
   now,
 }: SoftwareAppRoutesContentProps) {
   if (!clusterName) {
@@ -287,9 +293,11 @@ export function SoftwareAppRoutesContent({
   }
   const where = `namespace ${namespace} on ${clusterName}`;
   const rows = hostnames.map(entry => ({ ...entry, id: entry.hostname }));
+  // A failed re-read keeps what the last read found: only a read that never
+  // answered leaves a dash.
   const read = {
     isLoading: certificatesLoading,
-    failed: Boolean(certificatesError),
+    failed: Boolean(certificatesError) && !certificatesRead,
   };
 
   return (
@@ -299,17 +307,31 @@ export function SoftwareAppRoutesContent({
         {installationName}&apos;s metrics. The routes are the namespace&apos;s,
         so another app&apos;s in {namespace} show here too.
       </Text>
-      {error ? (
+      {error && !hasRead ? (
         <CopyableErrorAlert
           title={`Could not read the routes in ${where}`}
           message={error.message}
         />
       ) : (
         <>
+          {error && (
+            <CopyableErrorAlert
+              title={`Could not re-read the routes in ${where}`}
+              message={`The table shows the routes as last read and keeps trying: ${error.message}`}
+            />
+          )}
           {certificatesError && (
             <CopyableErrorAlert
-              title={`Could not read the certificates of the routes in ${where}`}
-              message={certificatesError.message}
+              title={
+                certificatesRead
+                  ? `Could not re-read the certificates of the routes in ${where}`
+                  : `Could not read the certificates of the routes in ${where}`
+              }
+              message={
+                certificatesRead
+                  ? `The certificates show as last read: ${certificatesError.message}`
+                  : certificatesError.message
+              }
             />
           )}
           {!isLoading && <ExpiryAlerts hostnames={hostnames} now={now} />}
@@ -356,8 +378,10 @@ export function SoftwareAppRoutes() {
     hostnames,
     isLoading,
     error,
+    hasRead,
     certificatesLoading,
     certificatesError,
+    certificatesRead,
   } = useMimirHttpRouteHostnames({
     installationName,
     clusterName,
@@ -372,8 +396,10 @@ export function SoftwareAppRoutes() {
       hostnames={hostnames}
       isLoading={isLoading}
       error={error as Error | null}
+      hasRead={hasRead}
       certificatesLoading={certificatesLoading}
       certificatesError={certificatesError as Error | null}
+      certificatesRead={certificatesRead}
       now={now}
     />
   );

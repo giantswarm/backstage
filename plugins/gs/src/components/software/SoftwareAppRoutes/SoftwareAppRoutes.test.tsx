@@ -56,8 +56,10 @@ function props(
     hostnames: HOSTNAMES,
     isLoading: false,
     error: null,
+    hasRead: true,
     certificatesLoading: false,
     certificatesError: null,
+    certificatesRead: true,
     now: NOW,
     ...overrides,
   };
@@ -153,6 +155,7 @@ describe('SoftwareAppRoutesContent', () => {
         {...props({
           hostnames: [],
           error: new Error('execution: query timed out'),
+          hasRead: false,
         })}
       />,
     );
@@ -173,6 +176,7 @@ describe('SoftwareAppRoutesContent', () => {
         {...props({
           hostnames: HOSTNAMES.map(({ cert: _, ...rest }) => rest),
           certificatesError: new Error('execution: query timed out'),
+          certificatesRead: false,
         })}
       />,
     );
@@ -182,6 +186,57 @@ describe('SoftwareAppRoutesContent', () => {
     const row = rowOf('checkout.thyme-juniper.example.com');
     expect(row).toHaveTextContent('—');
     expect(row).not.toHaveTextContent('Not found');
+  });
+
+  it('keeps the routes as last read when a re-read fails, and says so above them', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent
+        {...props({ error: new Error('execution: query timed out') })}
+      />,
+    );
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Could not re-read the routes in namespace shop on thyme-juniper',
+    );
+    expect(alert).toHaveTextContent('execution: query timed out');
+    expect(
+      within(alert).getByRole('button', { name: 'Copy error' }),
+    ).toBeInTheDocument();
+    expect(rowOf('checkout.thyme-juniper.example.com')).toHaveTextContent(
+      'Ready · expires in 62 days',
+    );
+  });
+
+  it('keeps an empty result as last read when a re-read fails', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent
+        {...props({ hostnames: [], error: new Error('timed out') })}
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not re-read the routes',
+    );
+    expect(
+      screen.getByText('No routes in namespace shop on thyme-juniper.'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the certificates as last read when their re-read fails', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent
+        {...props({ certificatesError: new Error('timed out') })}
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not re-read the certificates of the routes in namespace shop on thyme-juniper',
+    );
+    expect(rowOf('checkout.thyme-juniper.example.com')).toHaveTextContent(
+      'Ready · expires in 62 days',
+    );
+    // The last read found no certificate for it: not a dash.
+    expect(rowOf('legacy.thyme-juniper.example.com')).toHaveTextContent(
+      'Not found',
+    );
   });
 
   it('says the cluster is not known', async () => {

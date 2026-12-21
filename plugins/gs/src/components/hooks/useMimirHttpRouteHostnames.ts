@@ -82,7 +82,9 @@ export function httpRouteHostnameQueries(
  * filtering can be verified. The certificate reads only enrich the
  * hostnames: `isLoading` and `error` are the hostnames' read alone;
  * `certificatesLoading` and `certificatesError` (the first of them that
- * failed) say how the certificate reads went, for a page that shows it.
+ * failed) say how the certificate reads went, for a page that shows it;
+ * `hasRead` and `certificatesRead` whether they answered once, so a failed
+ * re-read can keep the last answer on screen.
  */
 export function useMimirHttpRouteHostnames(options: {
   installationName: string;
@@ -177,12 +179,23 @@ export function useMimirHttpRouteHostnames(options: {
     const certificatesLoading =
       parentsLoading || listenersLoading || expirationLoading || readyLoading;
 
+    // Whether a read answered once: react-query keeps the last answer when
+    // a re-read fails, so a failure with an answer is a re-read's.
+    const hasRead = hostnamesData !== undefined;
+    const certificatesRead =
+      parentsData !== undefined &&
+      listenersData !== undefined &&
+      expirationData !== undefined &&
+      readyData !== undefined;
+
     return {
       hostnames,
       isLoading,
       error,
+      hasRead,
       certificatesLoading,
       certificatesError,
+      certificatesRead,
     };
   }, [
     hostnamesData,

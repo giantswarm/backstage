@@ -122,6 +122,28 @@ describe('useMimirHttpRouteHostnames', () => {
     expect(result.hostnames.map(h => h.hostname)).toEqual(['shop.example.com']);
     expect(result.hostnames[0].cert).toBeUndefined();
     expect(result.certificatesError).toBe(failure);
+    expect(result.certificatesRead).toBe(false);
+    expect(result.hasRead).toBe(true);
+  });
+
+  it('says a failed re-read apart from a first read, by the answer it keeps', () => {
+    const failure = new Error('timed out');
+    const kept = mockAnswers.gatewayapi_httproute_hostname_info.data;
+    mockAnswers.gatewayapi_httproute_hostname_info = {
+      data: kept,
+      isLoading: false,
+      error: failure,
+    };
+    mockAnswers.gatewayapi_httproute_parent_info = {
+      ...mockAnswers.gatewayapi_httproute_parent_info,
+      error: failure,
+    };
+    const result = render();
+    expect(result.error).toBe(failure);
+    expect(result.hasRead).toBe(true);
+    expect(result.hostnames[0].cert?.certName).toBe('gateway-gw-https');
+    expect(result.certificatesError).toBe(failure);
+    expect(result.certificatesRead).toBe(true);
   });
 
   it('says the hostnames read failed, and the certificates still loading', () => {
@@ -136,6 +158,7 @@ describe('useMimirHttpRouteHostnames', () => {
     };
     const result = render();
     expect(result.error).toBe(failure);
+    expect(result.hasRead).toBe(false);
     expect(result.hostnames).toEqual([]);
     expect(result.certificatesLoading).toBe(true);
     expect(result.certificatesError).toBeNull();
