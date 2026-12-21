@@ -13,7 +13,9 @@ import { ObjectActionList } from '../../ObjectActionList';
  * Flux installs, the cluster, the namespace) and the objects it would write,
  * one per row, the two modes (each disabled with cluster-manager's reason
  * where its dry run refused) and their notes, the pull request's files, and
- * the rendered manifests folded under Technical details.
+ * the rendered manifests folded under Technical details. The notes and the
+ * manifests are those of the mode chosen. After a Deploy that stopped partway
+ * the mode is fixed: Continue finishes that Deploy.
  */
 export function DeployAppReview({ form }: { form: DeployAppForm }) {
   const { verdicts, preview, commitPreview, reviewed } = form;
@@ -40,14 +42,14 @@ export function DeployAppReview({ form }: { form: DeployAppForm }) {
             .
           </Text>
           {app && <AppNotes app={app} />}
-          <ObjectActionList objects={preview.objects} />
+          <ObjectActionList objects={form.objects} />
         </>
       )}
       <RadioGroup
         label="How to deploy the app?"
         value={form.mode ?? null}
         onChange={value => form.setMode(value as WriteMode)}
-        isDisabled={form.isBusy || form.isDone}
+        isDisabled={form.isBusy || form.isDone || form.isPartial}
       >
         <Radio value="commit" isDisabled={verdicts.commit.state !== 'ready'}>
           Commit — a pull request in the repository that owns the cluster
@@ -76,7 +78,10 @@ export function DeployAppReview({ form }: { form: DeployAppForm }) {
         >
           <Flex direction="column" gap="2">
             <Text variant="body-medium">
-              The manifests that will be applied. Secrets show no values.
+              {form.mode === 'commit'
+                ? 'The manifests the pull request adds.'
+                : 'The manifests that will be applied.'}{' '}
+              Secrets show no values.
             </Text>
             <ManifestDocument
               manifests={manifests}
@@ -101,7 +106,7 @@ function AppNotes({
     app.pullSecret === 'written' &&
       'The registry credentials go into a Secret next to the deployment.',
     app.pullSecret === 'pull-request' &&
-      'The pull request leaves out the registry credentials: cluster-manager writes their Secret on the environment when it is merged.',
+      'The pull request carries the registry credentials as a Secret, encrypted for the repository: they cannot be read there, and Flux writes the Secret on the environment once it is merged.',
   ].filter((note): note is string => Boolean(note));
   if (notes.length === 0) {
     return null;

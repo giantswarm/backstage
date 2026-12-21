@@ -66,11 +66,17 @@ export type AppDeploymentOffer = {
    */
   versions: ChartVersions | undefined;
   /**
-   * The installations whose chart read failed for another reason than the
-   * allow list or a sign-in, with the reason: not offered, and named.
+   * The installations that could not be read, so whether they deploy the
+   * chart is unknown: not offered, and named with the reason.
    */
-  failures: { installation: string; message: string }[];
+  failures: UnreadableInstallation[];
 };
+
+/**
+ * An installation whose muster, cluster-manager or chart read failed for
+ * another reason than the allow list or a sign-in.
+ */
+export type UnreadableInstallation = { installation: string; message: string };
 
 /** One chart of the entity and where it can be deployed. */
 export type ChartOffer = AppDeploymentOffer & { chart: DeployableChart };
@@ -93,14 +99,18 @@ export type AppDeploymentOffers = {
   /** The installations that may deploy a chart once the person signs in. */
   needsSignIn: ClusterManagerSignInNeeded[];
   /**
-   * A chart is deployed somewhere, or may be once the person signs in: the
-   * Deploy button shows, and the flow opens on its steps.
+   * A chart is deployed somewhere, or may be: once the person signs in, or
+   * in an installation that could not be read. The Deploy button shows, and
+   * the flow opens on its steps. False only once every installation answered
+   * that it deploys none.
    */
   mayDeploy: boolean;
   /** Still asking muster and cluster-manager. */
   isLoading: boolean;
   /** The person signed in to an installation's cluster-manager: ask it again. */
   refresh: (installation: string) => void;
+  /** Reads the installations that could not be read again. */
+  retry: () => void;
 };
 
 const EMPTY_OFFER: AppDeploymentOffer = {
@@ -123,7 +133,9 @@ export function chartOfferOf(
  * (`get_info`), and whose cluster-manager reads the chart, its registry on
  * the allow list (`list_chart_versions`, refused otherwise). An installation
  * whose cluster-manager the person is not signed in to is named in
- * `needsSignIn`: its allow list cannot be read without them.
+ * `needsSignIn`: its allow list cannot be read without them. One that could
+ * not be read at any of these is in each chart's `failures`, never taken for
+ * one that deploys nothing.
  */
 export function useAppDeploymentOffers(
   charts: DeployableChart[],
@@ -187,6 +199,30 @@ export function useAppDeploymentOffers(
     noteSignIn(installation, probes[index]?.error),
   );
 
+  // What failed before any chart was read: the installation's muster (its
+  // server list, or one the portal cannot reach), or `get_info`.
+  const unreadable: UnreadableInstallation[] = names.flatMap(installation => {
+    if (
+      availability.presenceOf(installation) === 'unknown' &&
+      availability.failedOf(installation)
+    ) {
+      return [
+        {
+          installation,
+          message:
+            availability.errorOf(installation)?.message ??
+            'The portal cannot reach its muster.',
+        },
+      ];
+    }
+    const info = infos[availability.available.indexOf(installation)];
+    return info?.error &&
+      !info.data &&
+      !(info.error instanceof ClusterManagerNotConnectedError)
+      ? [{ installation, message: info.error.message }]
+      : [];
+  });
+
   const chartOffers: ChartOffer[] = charts.map(chart => {
     const answers = pairs.flatMap((pair, index) =>
       pair.chart.url === chart.url
@@ -198,14 +234,18 @@ export function useAppDeploymentOffers(
       chart,
       installations: accepting.map(a => a.installation),
       versions: accepting[0]?.probe.data,
-      failures: answers.flatMap(({ installation, probe }) => {
-        const failure = probe?.error;
-        return failure &&
-          !isRegistryNotAllowed(failure) &&
-          !(failure instanceof ClusterManagerNotConnectedError)
-          ? [{ installation, message: (failure as Error).message }]
-          : [];
-      }),
+      failures: [
+        ...unreadable,
+        ...answers.flatMap(({ installation, probe }) => {
+          const failure = probe?.error;
+          return failure &&
+            !probe.data &&
+            !isRegistryNotAllowed(failure) &&
+            !(failure instanceof ClusterManagerNotConnectedError)
+            ? [{ installation, message: (failure as Error).message }]
+            : [];
+        }),
+      ],
     };
   });
 
@@ -229,12 +269,20 @@ export function useAppDeploymentOffers(
     [queryClient, charts],
   );
 
+  const retry = () => {
+    void availability.recheck();
+    new Set(
+      chartOffers.flatMap(o => o.failures.map(f => f.installation)),
+    ).forEach(refresh);
+  };
+
   return {
     charts: chartOffers,
     needsSignIn,
     mayDeploy:
-      chartOffers.some(o => o.installations.length > 0) ||
-      needsSignIn.length > 0,
+      chartOffers.some(
+        o => o.installations.length > 0 || o.failures.length > 0,
+      ) || needsSignIn.length > 0,
     isLoading:
       Boolean(musterApi) &&
       charts.length > 0 &&
@@ -242,6 +290,7 @@ export function useAppDeploymentOffers(
         infos.some(query => isAwaitingData(query)) ||
         probes.some(query => isAwaitingData(query))),
     refresh,
+    retry,
   };
 }
 

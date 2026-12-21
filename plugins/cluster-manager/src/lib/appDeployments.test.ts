@@ -1,10 +1,10 @@
 import {
+  checkAppValues,
   deployableChartsOf,
   isPrerelease,
   isRegistryNotAllowed,
   namespaceProblem,
   offersAppDeployment,
-  parseAppValues,
   releaseNameProblem,
   versionArgumentsOf,
   versionSettingsProblem,
@@ -94,33 +94,42 @@ describe('versionArgumentsOf', () => {
 });
 
 describe('versionSettingsProblem', () => {
-  it('asks for a version, and refuses a filter on a pinned version or one that is no expression', () => {
+  it('asks for a version, and refuses a filter on a pinned version', () => {
     expect(versionSettingsProblem({ ...SETTINGS, version: '' })).toMatch(
       /Choose a version/,
     );
     expect(versionSettingsProblem({ ...SETTINGS, semverFilter: 'x' })).toMatch(
       /automatic upgrades/,
     );
+    // Go's RE2 has flags JavaScript refuses: the dry run judges the filter.
     expect(
       versionSettingsProblem({
         ...SETTINGS,
         upgradePolicy: 'patch',
-        semverFilter: '(',
+        semverFilter: '(?i)^1\\.4\\.',
       }),
-    ).toMatch(/no regular expression/);
+    ).toBeUndefined();
     expect(
       versionSettingsProblem({ ...SETTINGS, upgradePolicy: 'patch' }),
     ).toBeUndefined();
   });
 });
 
-describe('parseAppValues', () => {
+describe('checkAppValues', () => {
+  it.each([
+    ['an octal number', 'defaultMode: 0644'],
+    ['a YAML 1.1 boolean', 'enabled: no'],
+    ['a merge key', 'base: &base { a: 1 }\nother:\n  <<: *base\n  b: 2'],
+    ['comments', '# why\na: 1 # one\n'],
+  ])('keeps the text as written: %s', (_, text) => {
+    expect(checkAppValues(text)).toEqual({ values: text });
+  });
+
   it('takes a mapping, nothing for empty text, and says why otherwise', () => {
-    expect(parseAppValues('a: 1')).toEqual({ values: { a: 1 } });
-    expect(parseAppValues('  ')).toEqual({});
-    expect(parseAppValues('# only a comment')).toEqual({});
-    expect(parseAppValues('- a').problem).toMatch(/mapping/);
-    expect(parseAppValues('a: [1').problem).toBeDefined();
+    expect(checkAppValues('  ')).toEqual({});
+    expect(checkAppValues('# only a comment')).toEqual({});
+    expect(checkAppValues('- a').problem).toMatch(/mapping/);
+    expect(checkAppValues('a: [1').problem).toBeDefined();
   });
 });
 

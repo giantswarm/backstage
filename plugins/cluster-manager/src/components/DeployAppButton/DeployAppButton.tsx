@@ -13,9 +13,10 @@ import {
  * its charts named). It shows while the environments are asked, where any
  * of the charts is deployed, and where the person is not signed in to an
  * environment's cluster-manager yet (its allow list is read with their
- * sign-in, which the flow offers). It goes once every environment answered
- * that it deploys none of them: its cluster-manager does not deploy apps,
- * or no chart's registry is on its allow list.
+ * sign-in, which the flow offers), or where an environment could not be read
+ * (the flow names it, with Try again). It goes only once every environment
+ * answered that it deploys none of them: its cluster-manager does not deploy
+ * apps, or no chart's registry is on its allow list.
  */
 export function DeployAppButton({
   entity,

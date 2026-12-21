@@ -183,7 +183,6 @@ function providerAppGrantError(
   );
 }
 
-/** Whether calls to a reachable installation fail, as in `error`. */
 /**
  * The server the person has not signed in to in the `sign-in-needed`
  * scenario, and where: its tools fail with muster-backend's 401 until they
@@ -208,6 +207,7 @@ function needsServerSignIn(
   );
 }
 
+/** Whether calls to a reachable installation fail, as in `error`. */
 function failsInScenario(installation: string): boolean {
   return fixtureScenario() === 'error' && !isUnreachable(installation);
 }

@@ -23,7 +23,7 @@ import {
 import {
   defaultReleaseName,
   namespaceProblem,
-  parseAppValues,
+  checkAppValues,
   releaseNameProblem,
   versionArgumentsOf,
   versionSettingsProblem,
@@ -77,14 +77,20 @@ type Write = {
 export function useDeployAppForm({
   charts,
 }: {
-  /** The charts the entity deploys; the first one deployed is preselected. */
+  /** The charts the entity deploys; the first one found deployed is preselected. */
   charts: DeployableChart[];
 }) {
   const [chartUrl, setChartUrlState] = useState<string>();
   const offers = useAppDeploymentOffers(charts);
+  // Preselected once: the first chart an environment is found to deploy. The
+  // environments answer one by one, and a later answer must not change what
+  // the person sees; from here on only they do.
   const firstOffered = offers.charts.find(
     o => o.installations.length > 0,
   )?.chart;
+  if (!chartUrl && firstOffered) {
+    setChartUrlState(firstOffered.url);
+  }
   const chart =
     charts.find(c => c.url === chartUrl) ?? firstOffered ?? charts[0];
   const offer = chartOfferOf(offers, chart);
@@ -96,7 +102,17 @@ export function useDeployAppForm({
   const [includePrereleases, setIncludePrereleases] = useState(false);
   const [range, setRange] = useState('');
   const [semverFilter, setSemverFilter] = useState('');
-  const versionsInstallation = offer.installations[0];
+  // The environment the versions are read from, kept while it deploys the
+  // chart: they are the same everywhere, and another one answering later
+  // would only read them again.
+  const [versionsFrom, setVersionsFrom] = useState<string>();
+  const versionsInstallation =
+    versionsFrom && offer.installations.includes(versionsFrom)
+      ? versionsFrom
+      : offer.installations[0];
+  if (versionsInstallation !== versionsFrom) {
+    setVersionsFrom(versionsInstallation);
+  }
   const versions = useChartVersions(
     versionsInstallation,
     chart,
@@ -115,12 +131,15 @@ export function useDeployAppForm({
   const [targetNamespace, setTargetNamespaceState] = useState<string>();
   const [registryUsername, setRegistryUsername] = useState('');
   const [registryPassword, setRegistryPassword] = useState('');
-  // The one offered is preselected; of several, the person picks one.
-  let target: string | undefined;
-  if (installation && offer.installations.includes(installation)) {
-    target = installation;
-  } else if (offer.installations.length === 1) {
-    target = offer.installations[0];
+  // The only environment that deploys the chart is preselected, once all
+  // have answered; of several, the person picks one. A choice stays, whatever
+  // answers later.
+  const target =
+    installation && offer.installations.includes(installation)
+      ? installation
+      : undefined;
+  if (!target && !offers.isLoading && offer.installations.length === 1) {
+    setInstallationState(offer.installations[0]);
   }
   const managed = useManagedClusters(target, 'environment');
   const workloadClusters = useMemo(
@@ -137,7 +156,7 @@ export function useDeployAppForm({
 
   // Configuration
   const [valuesText, setValuesText] = useState('');
-  const parsedValues = parseAppValues(valuesText);
+  const checkedValues = checkAppValues(valuesText);
 
   // Review
   const { info } = useClusterManagerInfo(target);
@@ -199,11 +218,24 @@ export function useDeployAppForm({
       ? namespaceProblem(namespace)
       : 'Enter the namespace in the cluster the app installs into.',
     registry: credentialsProblem,
-    values: parsedValues.problem,
+    values: checkedValues.problem,
   };
 
   const scope = useRef<HTMLDivElement>(null);
   const validation = useFieldValidation(scope, { isOpen: true });
+  // How often Next opened each folded section, as its field blocked it.
+  const [opened, setOpened] = useState({ advanced: 0, registry: 0 });
+  /**
+   * For the blocked button: every problem shown and the first one focused,
+   * the folded section that holds one opened for it.
+   */
+  const reveal = () => {
+    setOpened(({ advanced, registry }) => ({
+      advanced: errors.semverFilter ? advanced + 1 : advanced,
+      registry: errors.registry ? registry + 1 : registry,
+    }));
+    validation.reveal();
+  };
   const installationError = useSelectFieldError(
     validation.errorFor('installation', errors.installation),
   );
@@ -241,7 +273,7 @@ export function useDeployAppForm({
           chart: chart.url,
           ...versionArgumentsOf(settings),
           targetNamespace: namespace,
-          values: parsedValues.values,
+          values: checkedValues.values,
           ...(registryUsername &&
             registryPassword && { registryUsername, registryPassword }),
         }
@@ -277,6 +309,7 @@ export function useDeployAppForm({
   const setChartUrl = (next: string) => {
     setChartUrlState(next);
     setVersion(undefined);
+    setVersionsFrom(undefined);
     setNameState(undefined);
     setTargetNamespaceState(undefined);
     invalidateReview();
@@ -302,6 +335,7 @@ export function useDeployAppForm({
     cancelChecks();
     const started = generation.current;
     const isCurrent = () => generation.current === started;
+    const approvalPage = checkApproval.startApproval();
     setJudging(true);
     setApplied(undefined);
     setCommitted(undefined);
@@ -315,7 +349,7 @@ export function useDeployAppForm({
           dryRunMode =>
             client.checkAppDeployment(judged, dryRunMode, {
               checkTool,
-              approvalPage: checkApproval.approvalPage,
+              approvalPage,
             }),
           commitOffered,
           {
@@ -379,6 +413,7 @@ export function useDeployAppForm({
     },
   });
   const { mutateAsync } = write;
+  const { startApproval: startWriteApproval } = writeApproval;
 
   /** Review: every field's problem shown, or the dry runs asked. */
   const review = async (): Promise<boolean> => {
@@ -387,7 +422,7 @@ export function useDeployAppForm({
       return false;
     }
     if (!input) {
-      validation.reveal();
+      reveal();
       return false;
     }
     return judge(input);
@@ -406,7 +441,7 @@ export function useDeployAppForm({
       const result = await mutateAsync({
         input: reviewed,
         mode,
-        approvalPage: writeApproval.approvalPage,
+        approvalPage: startWriteApproval(),
       });
       if (mode === 'commit') {
         setCommitted(result);
@@ -417,7 +452,7 @@ export function useDeployAppForm({
     } catch {
       return undefined;
     }
-  }, [reviewed, mode, mutateAsync, writeApproval.approvalPage]);
+  }, [reviewed, mode, mutateAsync, startWriteApproval]);
 
   /** Signed in to cluster-manager: refused dry runs ask again. */
   const onSignedIn = () => {
@@ -427,6 +462,11 @@ export function useDeployAppForm({
     }
   };
 
+  const chosen = mode && verdicts?.[mode];
+  /** The dry run of the mode chosen; of either where none can be. */
+  const preview = (
+    chosen?.state === 'ready' ? chosen.result : previewOf(verdicts)
+  ) as AppWriteResult | undefined;
   const notConnected =
     failure?.kind === 'not-connected' ? failure : notConnectedOf(verdicts);
 
@@ -473,6 +513,8 @@ export function useDeployAppForm({
     errors,
     scope,
     validation,
+    reveal,
+    opened,
     installationError,
     clusterError,
     versionError,
@@ -503,7 +545,16 @@ export function useDeployAppForm({
     isBusy: write.isPending || judging,
     isDone: Boolean((applied && !applied.partial) || committed),
     isReviewing: Boolean(verdicts),
-    preview: previewOf(verdicts) as AppWriteResult | undefined,
+    /** A Deploy that stopped partway: Continue finishes it, nothing else. */
+    isPartial: Boolean(applied?.partial),
+    preview,
+    /**
+     * The objects written: Commit's dry run lists files instead, so
+     * Deploy's, the same objects, stand in for it.
+     */
+    objects: preview?.objects?.length
+      ? preview.objects
+      : (previewOf(verdicts)?.objects ?? []),
     commitPreview:
       verdicts?.commit.state === 'ready'
         ? verdicts.commit.result.commit

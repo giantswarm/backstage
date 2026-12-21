@@ -578,7 +578,7 @@ const TEMPLATES: Template[] = [
     lifecycle: 'experimental',
     tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
     pageShows:
-      'No Deploy: no environment’s cluster-manager allows the chart’s registry; /software/apps/deploy?entity=component:default/unlisted-tool says so.',
+      'Deploy of a chart no environment that answers allows: it stays because tarragon cannot be read, and /software/apps/deploy?entity=component:default/unlisted-tool names tarragon on its Version step, with Try again.',
     deploymentsShows: 'A chart no environment runs: Not deployed.',
   },
   {
@@ -599,7 +599,7 @@ const TEMPLATES: Template[] = [
     lifecycle: 'experimental',
     tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
     pageShows:
-      'Deploy of an entity whose first chart no environment deploys: the flow preselects the second, and the Chart picker shows the first off, with the reason.',
+      'Deploy of an entity whose first chart no environment deploys: the flow preselects the second, and the Chart picker says of the first that not every environment could be read.',
     deploymentsShows: 'Two charts no environment runs: Not deployed.',
   },
   {

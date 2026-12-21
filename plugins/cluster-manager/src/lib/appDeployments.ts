@@ -8,7 +8,7 @@
  * person approved it where muster asks (giantswarm/giantswarm#40048).
  */
 
-import { load } from 'js-yaml';
+import { load, YAML11_SCHEMA } from 'js-yaml';
 import { parseChartRef } from '@giantswarm/backstage-plugin-gs-common';
 
 import {
@@ -70,7 +70,12 @@ export type DeployAppInput = {
   includePrereleases?: boolean;
   /** The namespace in the cluster the chart installs into. */
   targetNamespace?: string;
-  values?: Record<string, unknown>;
+  /**
+   * The chart's values as the person's YAML text. cluster-manager parses it
+   * as Helm does (YAML 1.1: `0644` is octal, `no` is false, `<<` merges);
+   * parsed here, those values would arrive changed.
+   */
+  values?: string;
   /** Flux's pull credential for a chart from a private registry: write-only. */
   registryUsername?: string;
   registryPassword?: string;
@@ -276,20 +281,18 @@ export function versionSettingsProblem(
   ) {
     return 'A tag filter narrows automatic upgrades: choose automatic upgrades or a version range, or clear the filter.';
   }
-  if (settings.semverFilter.trim()) {
-    try {
-      // eslint-disable-next-line no-new
-      new RegExp(settings.semverFilter.trim());
-    } catch (error) {
-      return `The tag filter is no regular expression: ${(error as Error).message}`;
-    }
-  }
+  // Whether the filter is an expression is cluster-manager's to say, in the
+  // dry run: Flux reads it as Go's RE2, which JavaScript cannot check.
   return undefined;
 }
 
-/** The values editor's YAML as the object `deploy_app` takes, or why it is not one. */
-export function parseAppValues(text: string): {
-  values?: Record<string, unknown>;
+/**
+ * The values editor's text as `deploy_app` takes it: as written, none where
+ * it holds no value, or why it is no YAML mapping. Only checked here, by the
+ * rules of YAML 1.1 as Helm reads values, never sent parsed.
+ */
+export function checkAppValues(text: string): {
+  values?: string;
   problem?: string;
 } {
   // Comments only, a hint such as `# replicaCount: 2`: no values. js-yaml
@@ -301,14 +304,14 @@ export function parseAppValues(text: string): {
     return {};
   }
   try {
-    const parsed = load(text);
+    const parsed = load(text, { schema: YAML11_SCHEMA });
     if (parsed === null || parsed === undefined) {
       return {};
     }
     if (typeof parsed !== 'object' || Array.isArray(parsed)) {
       return { problem: 'Values are a YAML mapping (key: value).' };
     }
-    return { values: parsed as Record<string, unknown> };
+    return { values: text };
   } catch (error) {
     return { problem: (error as Error).message };
   }
@@ -323,20 +326,9 @@ export function describeVersion(app: AppDeploymentInfo): string {
 }
 
 /**
- * Why no environment deploys a chart: its read failed, or no environment's
- * cluster-manager deploys apps or takes its registry.
+ * Why no environment deploys a chart, once every one of them answered: their
+ * cluster-manager deploys no apps, or does not take the chart's registry.
  */
-export function chartNotOfferedReason({
-  chart,
-  failures,
-}: {
-  chart: DeployableChart;
-  failures: { installation: string; message: string }[];
-}): string {
-  if (failures.length > 0) {
-    return `${chart.ref} could not be read: ${failures
-      .map(f => `${f.installation}: ${f.message}`)
-      .join('; ')}`;
-  }
+export function chartNotOfferedReason(chart: DeployableChart): string {
   return `None of your environments deploys ${chart.ref}: their cluster-manager deploys no apps, or does not allow charts from ${chart.registry}.`;
 }

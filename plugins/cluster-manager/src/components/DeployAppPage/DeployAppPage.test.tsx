@@ -2,7 +2,7 @@ import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { analyticsApiRef } from '@backstage/core-plugin-api';
 import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -63,6 +63,13 @@ const UNLISTED: DeployableChart = {
 /** The entity's charts and where they are offered, set per test. */
 let mockCharts: DeployableChart[] = [CHART];
 let mockOffers: AppDeploymentOffers;
+const mockListeners = new Set<() => void>();
+/** An environment answers later: the page renders with the new offers. */
+const answerOffers = (next: AppDeploymentOffers) =>
+  act(() => {
+    mockOffers = next;
+    mockListeners.forEach(listener => listener());
+  });
 const offered = (
   charts: DeployableChart[],
   installations: (chart: DeployableChart) => string[],
@@ -82,6 +89,7 @@ const offered = (
       needsSignIn.length > 0,
     isLoading: false,
     refresh: jest.fn(),
+    retry: jest.fn(),
   };
 };
 
@@ -96,7 +104,14 @@ jest.mock('../../hooks/useAppDeploymentOffer', () => ({
     isLoading: false,
     error: null,
   }),
-  useAppDeploymentOffers: () => mockOffers,
+  useAppDeploymentOffers: () =>
+    jest.requireActual('react').useSyncExternalStore(
+      (listener: () => void) => {
+        mockListeners.add(listener);
+        return () => mockListeners.delete(listener);
+      },
+      () => mockOffers,
+    ),
   useChartVersions: () => ({
     versions: {
       chart: CHART.url,
@@ -132,6 +147,13 @@ const mockRequests = new Map<
   { args: Record<string, unknown>; action?: string }
 >();
 
+function pullSecretOf(args: Record<string, unknown>) {
+  if (!args.registryPassword) {
+    return 'none';
+  }
+  return args.mode === 'commit' ? 'pull-request' : 'written';
+}
+
 function result(args: Record<string, unknown>): AppWriteResult {
   return {
     cluster: 'wc1',
@@ -158,7 +180,7 @@ function result(args: Record<string, unknown>): AppWriteResult {
       resolves: '1.1.0',
       targetNamespace: String(args.targetNamespace),
       valuesSecret: 'none',
-      pullSecret: 'none',
+      pullSecret: pullSecretOf(args),
       schemaChecked: false,
     },
   };
@@ -168,6 +190,10 @@ function result(args: Record<string, unknown>): AppWriteResult {
 let mockInfo: { checkTool: boolean; commit: boolean };
 /** Holds the check tool's answer until the test lets it go, when set. */
 let mockCheckGate: Promise<void> | undefined;
+/** Holds muster's answer that a write needs approval, when set. */
+let mockAskGate: Promise<void> | undefined;
+/** The first Deploy stops partway, when set. */
+let mockPartial = false;
 
 function makeMusterApi() {
   const callTool = jest.fn(
@@ -207,6 +233,7 @@ function makeMusterApi() {
           // call whose approval was withheld so.
           const url = `${APPROVAL_URL}-${String(args.mode)}-${mockRequests.size + 1}`;
           mockRequests.set(url, { args });
+          await mockAskGate;
           const action = await options?.approvalPage?.({ url });
           mockRequests.get(url)!.action = action;
           if (action !== 'accept') {
@@ -215,6 +242,16 @@ function makeMusterApi() {
                 'declined: the person declined x_cluster-manager_deploy_app. It did not run.',
               ),
             });
+          }
+          if (mockPartial && args.dryRun !== true) {
+            mockPartial = false;
+            const partial = result(args);
+            return {
+              ...partial,
+              dryRun: false,
+              partial: true,
+              objects: partial.objects.map(o => ({ ...o, action: 'pending' })),
+            };
           }
           return { ...result(args), dryRun: args.dryRun === true };
         }
@@ -348,6 +385,8 @@ beforeEach(() => {
   mockOffers = offered([CHART], () => ['inst-1']);
   mockInfo = { checkTool: true, commit: false };
   mockCheckGate = undefined;
+  mockAskGate = undefined;
+  mockPartial = false;
   mockRequests.clear();
 });
 
@@ -368,7 +407,7 @@ describe('DeployAppPage', () => {
       version: '1.1.0',
       upgradePolicy: 'none',
       targetNamespace: 'loki',
-      values: { replicaCount: 2 },
+      values: 'replicaCount: 2',
       mode: 'apply',
     });
     expect(screen.getByTestId('app-notes')).toHaveTextContent(
@@ -538,7 +577,7 @@ describe('DeployAppPage', () => {
       ([name, args]) =>
         name === 'x_cluster-manager_deploy_app' && args.dryRun !== true,
     )!;
-    expect(write[1].values).toEqual({ replicaCount: 3 });
+    expect(write[1].values).toBe('replicaCount: 3');
   });
 
   it('preselects the first chart an environment deploys, the others off with the reason', async () => {
@@ -694,5 +733,200 @@ describe('DeployAppPage', () => {
       callTool.mock.calls.filter(([n]) => n === 'x_cluster-manager_deploy_app'),
     ).toHaveLength(1);
     expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
+  });
+
+  it('cancels a write whose approval arrives after Review was left', async () => {
+    let ask!: () => void;
+    mockAskGate = new Promise(resolve => {
+      ask = resolve;
+    });
+    const user = userEvent.setup();
+    const { decideApproval, analyticsApi } = await renderPage();
+    await toReview(user);
+    await user.click(screen.getByRole('button', { name: 'Deploy' }));
+    await waitFor(() => expect(mockRequests.size).toBe(1));
+    // Left before muster asked: no card was on screen to cancel.
+    await user.click(screen.getByRole('button', { name: 'Browser back' }));
+    await screen.findByRole('heading', { name: 'Configure the app' });
+    expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
+    await act(async () => ask());
+
+    await waitFor(() =>
+      expect([...mockRequests.values()][0].action).toBe('cancel'),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled(),
+    );
+    expect(screen.queryByText('Approve this action')).toBeNull();
+    expect(decideApproval).not.toHaveBeenCalled();
+    expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
+  });
+
+  it('keeps the chart preselected when an environment that deploys an earlier one answers', async () => {
+    mockCharts = [UNLISTED, CHART];
+    mockOffers = {
+      ...offered(mockCharts, chart => (chart === CHART ? ['inst-1'] : [])),
+      isLoading: true,
+    };
+    await renderPage();
+    await screen.findByRole('heading', { name: 'Choose the version' });
+    expect(screen.getByRole('button', { name: /Chart/ })).toHaveTextContent(
+      CHART.ref,
+    );
+    answerOffers(offered(mockCharts, () => ['inst-1', 'inst-2']));
+    expect(screen.getByRole('button', { name: /Chart/ })).toHaveTextContent(
+      CHART.ref,
+    );
+  });
+
+  it('keeps the environment and the cluster when another environment answers later', async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await toConfiguration(user);
+    answerOffers(offered([CHART], () => ['inst-0', 'inst-1']));
+    expect(
+      screen.getByRole('heading', { name: 'Configure the app' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(
+      await screen.findByRole('button', { name: /inst-1.*Environment/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /wc1.*Workload cluster/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('names the environments that could not be read on Cluster, with Try again', async () => {
+    mockOffers = offered([CHART], () => ['inst-1']);
+    mockOffers.charts[0].failures = [
+      { installation: 'inst-2', message: 'timed out' },
+    ];
+    const user = userEvent.setup();
+    await renderPage();
+    await screen.findByRole('heading', { name: 'Choose the version' });
+    expect(screen.queryByTestId('unreadable-environments')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(
+      await screen.findByTestId('unreadable-environments'),
+    ).toHaveTextContent(/inst-2 could not be read.*timed out/);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(mockOffers.retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('names them on Version where no environment deploys the chart yet', async () => {
+    mockOffers = offered([CHART], () => []);
+    mockOffers.charts[0].failures = [
+      { installation: 'inst-2', message: 'timed out' },
+    ];
+    mockOffers.mayDeploy = true;
+    await renderPage();
+    expect(
+      await screen.findByTestId('unreadable-environments'),
+    ).toHaveTextContent(/inst-2 could not be read.*timed out/);
+    expect(screen.queryByText('This app cannot be deployed here')).toBeNull();
+  });
+
+  it('says the versions are read while the environments are, not that there is none', async () => {
+    mockOffers = {
+      ...offered([CHART], () => []),
+      mayDeploy: true,
+      isLoading: true,
+    };
+    await renderPage();
+    await screen.findByRole('heading', { name: 'Choose the version' });
+    expect(
+      await screen.findByText("Reading the chart's versions…"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('The chart has no version')).toBeNull();
+  });
+
+  it('opens the closed section whose field blocks Next, and focuses the field', async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await screen.findByRole('heading', { name: 'Choose the version' });
+    const advanced = () => screen.getByRole('button', { name: /^Advanced/ });
+    await user.click(screen.getByRole('radio', { name: 'Patch upgrades' }));
+    await user.click(advanced());
+    await user.type(screen.getByRole('textbox', { name: 'Tag filter' }), '^1');
+    await user.click(advanced());
+    expect(advanced()).toHaveAttribute('aria-expanded', 'false');
+    await user.click(
+      screen.getByRole('radio', { name: 'No automatic upgrades' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(advanced()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('textbox', { name: 'Tag filter' })).toHaveFocus();
+    expect(
+      screen.getByRole('textbox', { name: 'Tag filter' }),
+    ).toHaveAccessibleDescription(/A tag filter narrows automatic upgrades/);
+
+    // The same for Registry credentials, on Cluster.
+    await user.clear(screen.getByRole('textbox', { name: 'Tag filter' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    const registry = () =>
+      screen.getByRole('button', { name: 'Registry credentials' });
+    await screen.findByRole('textbox', { name: 'Name' });
+    await user.click(registry());
+    await user.type(screen.getByRole('textbox', { name: 'Username' }), 'bot');
+    await user.click(registry());
+    await user.click(
+      await screen.findByRole('button', {
+        name: /Choose a workload cluster\s*Workload cluster/,
+      }),
+    );
+    await user.click(await screen.findByRole('option', { name: /wc1/ }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(registry()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByLabelText('Password or token')).toHaveFocus();
+  });
+
+  it('says of the mode chosen what becomes of the registry credentials', async () => {
+    mockInfo = { checkTool: true, commit: true };
+    const user = userEvent.setup();
+    await renderPage();
+    await toConfiguration(user);
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Registry credentials' }),
+    );
+    await user.type(screen.getByRole('textbox', { name: 'Username' }), 'bot');
+    await user.type(screen.getByLabelText('Password or token'), 'x');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByRole('textbox', { name: 'Values' });
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+
+    // Both passed: Commit is preselected.
+    expect(await screen.findByTestId('app-notes')).toHaveTextContent(
+      'The pull request carries the registry credentials as a Secret, encrypted',
+    );
+    await user.click(screen.getByRole('radio', { name: /^Deploy/ }));
+    expect(screen.getByTestId('app-notes')).toHaveTextContent(
+      'The registry credentials go into a Secret next to the deployment.',
+    );
+  });
+
+  it('finishes a Deploy that stopped partway with Continue, the mode fixed until then', async () => {
+    mockInfo = { checkTool: true, commit: true };
+    mockPartial = true;
+    const user = userEvent.setup();
+    const { callTool } = await renderPage();
+    await toReview(user);
+    await user.click(screen.getByRole('radio', { name: /^Deploy/ }));
+    await user.click(screen.getByRole('button', { name: 'Deploy' }));
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    await screen.findByTestId('partial-write');
+    expect(screen.getByRole('radio', { name: /^Commit/ })).toBeDisabled();
+    await user.click(screen.getByRole('radio', { name: /^Commit/ }));
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    await screen.findByRole('heading', {
+      name: 'App inst-1/helmrelease/org-acme/wc1-loki',
+    });
+    expect(
+      callTool.mock.calls
+        .filter(([name]) => name === 'x_cluster-manager_deploy_app')
+        .map(([, args]) => args.mode),
+    ).toEqual(['apply', 'apply']);
   });
 });

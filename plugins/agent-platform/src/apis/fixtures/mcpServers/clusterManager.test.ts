@@ -435,7 +435,15 @@ describe('the fixture cluster-manager’s app deployments', () => {
       version: '2.4.0',
       upgradePolicy: 'minor' as const,
       targetNamespace: 'monitoring',
-      values: { replicaCount: 2 },
+      // As written: cluster-manager reads it as YAML 1.1, as Helm does.
+      values: [
+        'defaultMode: 0644',
+        'enabled: no',
+        'base: &base { cpu: 1 }',
+        'worker:',
+        '  <<: *base',
+        '  memory: 2',
+      ].join('\n'),
     };
     const check = await client.checkAppDeployment(input, 'apply', {
       checkTool: true,
@@ -445,8 +453,14 @@ describe('the fixture cluster-manager’s app deployments', () => {
     expect(check.objects.map(o => o.kind)).toEqual([
       'OCIRepository',
       'HelmRelease',
-      'Secret',
     ]);
+    const release = check.manifests?.find(m => m.kind === 'HelmRelease');
+    expect((release?.spec as { values?: unknown }).values).toEqual({
+      defaultMode: 420,
+      enabled: false,
+      base: { cpu: 1 },
+      worker: { cpu: 1, memory: 2 },
+    });
     const committed = await client.deployApp(input, 'commit');
     expect(committed.commit?.pullRequest).toMatch(/\/pull\/501$/);
     // The name is taken now.
@@ -468,7 +482,7 @@ describe('the fixture cluster-manager’s app deployments', () => {
     );
     expect(commit.message).toMatch(/commit mode needs the repository/);
     const values = await failureOf(
-      client.checkAppDeployment({ ...input, values: { fail: true } }, 'apply', {
+      client.checkAppDeployment({ ...input, values: 'fail: true' }, 'apply', {
         checkTool: true,
       }),
     );

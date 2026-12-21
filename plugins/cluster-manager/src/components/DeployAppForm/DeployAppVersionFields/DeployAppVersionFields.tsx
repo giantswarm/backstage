@@ -77,6 +77,8 @@ export function DeployAppVersionFields({ form }: { form: DeployAppForm }) {
         ))}
       </RadioGroup>
       <SimpleAccordion
+        // Open is read on mount: a new key opens it for a field that blocks Next.
+        key={form.opened.advanced}
         title="Advanced: version range, tag filter"
         headingLevel={3}
         outlined
@@ -91,7 +93,7 @@ export function DeployAppVersionFields({ form }: { form: DeployAppForm }) {
           />
           <TextField
             label="Tag filter"
-            description="A regular expression the tags must match for an automatic upgrade, such as ^1\.4\. Only with automatic upgrades or a version range."
+            description="A regular expression (Go's RE2) the tags must match for an automatic upgrade, such as ^1\.4\. Only with automatic upgrades or a version range."
             value={form.semverFilter}
             onChange={form.setSemverFilter}
             {...validation.textFieldProps('semverFilter', errors.semverFilter)}
@@ -105,43 +107,52 @@ export function DeployAppVersionFields({ form }: { form: DeployAppForm }) {
 /**
  * The charts to pick from: one no environment deploys is off, with the
  * reason. Whether one is deployed is unknown while the environments are
- * asked, and while the person is not signed in to one of them: it stays on.
+ * asked, while the person is not signed in to one of them, and where one
+ * could not be read: it stays on.
  */
 function chartOptions(form: DeployAppForm) {
   const { offers } = form;
   const settled = !offers.isLoading && offers.needsSignIn.length === 0;
   return offers.charts.map(offer => {
-    const off = settled && offer.installations.length === 0;
-    return {
-      id: offer.chart.url,
-      label: offer.chart.ref,
-      // One line under the option: the full reason is the empty state's.
-      ...(off && {
-        disabled: true,
-        description:
-          offer.failures.length > 0
-            ? 'Could not be read'
-            : `No environment allows ${offer.chart.registry}`,
-      }),
-    };
+    const option = { id: offer.chart.url, label: offer.chart.ref };
+    if (!settled || offer.installations.length > 0) {
+      return option;
+    }
+    // One line under the option: the full reason is the step's or the empty
+    // state's.
+    return offer.failures.length > 0
+      ? { ...option, description: 'Not every environment could be read' }
+      : {
+          ...option,
+          disabled: true,
+          description: `No environment allows ${offer.chart.registry}`,
+        };
   });
 }
 
 /**
- * The version picker: while the versions are read, a progress line in its
- * place; where the read failed, the error with Try again.
+ * The version picker: while the versions are read, or the environment to
+ * read them from is still looked for, a progress line in its place; where
+ * the read failed, the error with Try again. With no environment to read
+ * them from, what is missing.
  */
 function VersionPicker({ form }: { form: DeployAppForm }) {
   const { versions, versionList } = form;
   const hasRange = Boolean(form.range.trim());
-  if (versions.isLoading) {
+  const isOffered = form.offer.installations.length > 0;
+  if (versions.isLoading || (!isOffered && form.offers.isLoading)) {
     return <LoadingIndicator label="Reading the chart's versions…" />;
   }
-  if (form.offer.installations.length === 0 && form.offers.needsSignIn.length) {
+  if (!isOffered) {
     return (
-      <Text variant="body-medium" color="secondary">
-        The versions are listed once you are signed in to cluster-manager above.
-      </Text>
+      <div>
+        <Text as="p" variant="body-medium" color="secondary">
+          {form.offers.needsSignIn.length > 0
+            ? 'The versions are listed once you are signed in to cluster-manager above.'
+            : 'The versions are listed once an environment that deploys this chart can be read.'}
+        </Text>
+        {form.versionError.message}
+      </div>
     );
   }
   if (versions.error) {

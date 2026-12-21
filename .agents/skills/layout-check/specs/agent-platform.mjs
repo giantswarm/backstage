@@ -1316,13 +1316,14 @@ export default [
     },
   },
   {
-    // No environment allows the chart's registry: the page says so.
-    name: 'Deploy app · not offered',
+    // No environment that answers allows the chart's registry, and tarragon
+    // cannot be read: Version names it, with Try again.
+    name: 'Deploy app · unreadable environment',
     path: '/software/apps/deploy?entity=component%3Adefault%2Funlisted-tool',
   },
   {
-    // The first chart no environment deploys: the second preselected, the
-    // first off in the picker with its reason.
+    // The first chart no environment is known to deploy: the second
+    // preselected, the reason under the first in the picker.
     name: 'Deploy app · two charts',
     path: '/software/apps/deploy?entity=component%3Adefault%2Ftoolbox-charts',
     setup: async ({ scenario, skip }) => {

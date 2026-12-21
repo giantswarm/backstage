@@ -35,6 +35,7 @@ export {
   type AppDeploymentOffers,
   type ChartOffer,
   type ClusterManagerSignInNeeded,
+  type UnreadableInstallation,
   useDeployableEntity,
 } from './hooks/useAppDeploymentOffer';
 export { DeployAppButton } from './components/DeployAppButton';

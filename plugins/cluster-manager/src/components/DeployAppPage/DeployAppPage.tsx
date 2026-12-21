@@ -13,7 +13,7 @@ import {
   useNavigate,
   useSearchParams,
 } from 'react-router-dom';
-import { Alert, Button, ButtonLink, Flex } from '@backstage/ui';
+import { Alert, Button, ButtonLink, Flex, Text } from '@backstage/ui';
 import {
   ToolCallApproval,
   type PendingToolCallApproval,
@@ -46,6 +46,7 @@ import {
   DeployAppOutcome,
   DeployAppReview,
   DeployAppVersionFields,
+  UnreadableEnvironments,
 } from '../DeployAppForm';
 
 /** An app's page in the Software section, by the route ref's parameters. */
@@ -187,8 +188,8 @@ function DeployAppFlow(props: FlowProps) {
   );
   const { offers } = form;
 
-  // Steps once a chart is deployed somewhere, or may be after a sign-in;
-  // the reason only when no chart is.
+  // Steps once a chart is deployed somewhere, or may be (after a sign-in, or
+  // where an environment could not be read); the reason only when none is.
   if (!offers.mayDeploy) {
     return (
       <Frame {...props} form={form} step="version" hrefOf={hrefOf}>
@@ -207,10 +208,6 @@ function DeployAppFlow(props: FlowProps) {
   const guard = (step: DeployAppStep, element: ReactNode) => {
     const at = DEPLOY_APP_STEPS.indexOf(step);
     const first = DEPLOY_APP_STEPS.indexOf(form.firstIncomplete);
-    // A write keeps the review on screen until it settles.
-    if (step === 'review' && (form.isReviewing || form.isWriting)) {
-      return element;
-    }
     return first < at ? (
       <Navigate to={hrefOf(DEPLOY_APP_STEPS[first])} replace />
     ) : (
@@ -241,7 +238,7 @@ function DeployAppFlow(props: FlowProps) {
       <Route
         path="review"
         element={
-          form.isReviewing || form.isWriting ? (
+          form.isReviewing ? (
             <ReviewStep {...props} form={form} hrefOf={hrefOf} />
           ) : (
             <Navigate
@@ -262,7 +259,7 @@ function DeployAppFlow(props: FlowProps) {
 
 /** Why no environment deploys any of the charts: none deploys apps, or none takes their registries. */
 function noOfferReason(form: DeployAppForm): string {
-  const reasons = form.offers.charts.map(o => chartNotOfferedReason(o));
+  const reasons = form.offers.charts.map(o => chartNotOfferedReason(o.chart));
   return reasons.length === 1
     ? reasons[0]
     : `None of your environments deploys this app's charts. ${reasons.join(' ')}`;
@@ -333,14 +330,14 @@ function useNextAction(
   label = 'Next',
 ) {
   const complete = form.stepComplete[step];
-  const { validation } = form;
+  const { reveal } = form;
   const onNext = useCallback(() => {
     if (complete) {
       next();
     } else {
-      validation.reveal();
+      reveal();
     }
-  }, [complete, next, validation]);
+  }, [complete, next, reveal]);
   const actions = useMemo(
     () => (
       <Button variant="primary" onPress={onNext}>
@@ -376,6 +373,11 @@ function VersionStep(props: StepProps) {
           onSignedIn={() => form.offers.refresh(needed.installation)}
         />
       ))}
+      {/* No environment to read the versions from: the reason is needed here.
+          Otherwise it shows on Cluster, where the environment is chosen. */}
+      {!form.offers.isLoading && form.offer.installations.length === 0 && (
+        <UnreadableEnvironments form={form} />
+      )}
       <form
         onSubmit={event => {
           event.preventDefault();
@@ -415,7 +417,7 @@ function ClusterStep(props: StepProps) {
 function ConfigurationStep(props: StepProps) {
   const { form, hrefOf } = props;
   const navigate = useNavigate();
-  const { review, judging, stepComplete, validation } = form;
+  const { review, judging, isWriting, stepComplete, reveal } = form;
 
   // On to Review once its answers are in this state: Review without them
   // goes back here.
@@ -434,21 +436,25 @@ function ConfigurationStep(props: StepProps) {
 
   const onReview = useCallback(async () => {
     if (!stepComplete.configuration) {
-      validation.reveal();
+      reveal();
       return;
     }
     if (await review()) {
       setToReview(true);
     }
-  }, [review, stepComplete.configuration, validation]);
+  }, [review, stepComplete.configuration, reveal]);
 
   const actions = useMemo(
     () => (
-      <Button variant="primary" onPress={onReview} isDisabled={judging}>
+      <Button
+        variant="primary"
+        onPress={onReview}
+        isDisabled={judging || isWriting}
+      >
         {judging ? 'Checking…' : 'Review'}
       </Button>
     ),
-    [onReview, judging],
+    [onReview, judging, isWriting],
   );
   useProvidePageHeaderActions(actions);
 
@@ -464,6 +470,12 @@ function ConfigurationStep(props: StepProps) {
       </WizardStepHeading>
       <Flex direction="column" gap="4">
         <DeployAppConfigurationFields form={form} />
+        {isWriting && (
+          <Text variant="body-small" color="secondary">
+            The write started on Review is still ending. Review opens once it
+            has.
+          </Text>
+        )}
         {form.checkDeclined && (
           <Alert
             status="warning"

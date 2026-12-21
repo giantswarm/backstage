@@ -1,4 +1,4 @@
-import { dump } from 'js-yaml';
+import { load, YAML11_SCHEMA } from 'js-yaml';
 import {
   fixtureClusterNamespaceOf,
   fixtureDataSet,
@@ -212,7 +212,7 @@ export class AppDeploymentFixtureState {
         'semverFilter and includePrereleases need an upgrade policy other than none: a pinned version does not follow tags',
       );
     }
-    const values = (args.values as Record<string, unknown> | undefined) ?? {};
+    const values = valuesOf(args.values);
     if (FAILING_VALUES_KEY in values) {
       throw refusal(
         `values do not match the chart's schema: additional property ${FAILING_VALUES_KEY} is not allowed`,
@@ -240,7 +240,6 @@ export class AppDeploymentFixtureState {
           v => args.includePrereleases === true || !isPrerelease(v),
         ) ?? version)
       : version;
-    const hasValues = Object.keys(values).length > 0;
     // A Secret goes into the pull request in mode commit, encrypted.
     const secretAction = mode === 'commit' ? 'pull-request' : 'written';
     const app: AppDeploymentInfo = {
@@ -255,7 +254,8 @@ export class AppDeploymentFixtureState {
       }),
       resolves,
       targetNamespace,
-      valuesSecret: hasValues ? secretAction : 'none',
+      // Only for secret values, which the portal does not send yet.
+      valuesSecret: 'none',
       pullSecret: credentials ? secretAction : 'none',
       schemaChecked: !WITHOUT_SCHEMA.has(chartName),
     };
@@ -444,21 +444,10 @@ export class AppDeploymentFixtureState {
           kubeConfig: {
             secretRef: { name: `${clusterName}-kubeconfig` },
           },
-          ...(hasValues && {
-            valuesFrom: [{ kind: 'Secret', name: `${release}-values` }],
-          }),
+          ...(hasValues && { values }),
         },
       },
     ];
-    if (hasValues) {
-      // The values go into a Secret, its content never shown.
-      manifests.push({
-        apiVersion: 'v1',
-        kind: 'Secret',
-        metadata: { name: `${release}-values`, namespace },
-        stringData: { 'values.yaml': `<${dump(values).length} characters>` },
-      });
-    }
     if (credentials) {
       manifests.push({
         apiVersion: 'v1',
@@ -470,6 +459,13 @@ export class AppDeploymentFixtureState {
     }
     return manifests;
   }
+}
+
+/** The values given as an object or as YAML text, which is read as YAML 1.1, as cluster-manager does. */
+function valuesOf(given: unknown): Record<string, unknown> {
+  const values =
+    typeof given === 'string' ? load(given, { schema: YAML11_SCHEMA }) : given;
+  return (values as Record<string, unknown> | null | undefined) ?? {};
 }
 
 /** The range an upgrade policy follows from a version, as cluster-manager writes it. */

@@ -13,10 +13,12 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import type { DeployAppForm } from '../../../hooks/useDeployAppForm';
+import { UnreadableEnvironments } from '../UnreadableEnvironments';
 
 /**
- * The Cluster step's fields: the environment (only those whose
- * cluster-manager deploys the chart; a picker only where there are several),
+ * The Cluster step's fields: the environments that could not be read, with
+ * Try again; the environment (only those whose cluster-manager deploys the
+ * chart; a picker unless it is the only one),
  * the workload cluster (`list_clusters`, the environment's own cluster left
  * out), the deployment's name (`<cluster>-<chart>` preselected), the
  * namespace in the cluster, and, collapsed, the pull credentials for a
@@ -26,12 +28,14 @@ export function DeployAppClusterFields({ form }: { form: DeployAppForm }) {
   const { offer, target, managed, workloadClusters, errors, validation } = form;
   return (
     <Flex direction="column" gap="5" ref={form.scope}>
-      {offer.installations.length > 1 ? (
+      <UnreadableEnvironments form={form} />
+      {offer.installations.length > 1 || !target ? (
         <div>
           <Select
             label="Environment"
             isRequired
-            placeholder="Choose an environment"
+            placeholder={environmentPlaceholder(form)}
+            isDisabled={offer.installations.length === 0}
             description="The environments whose cluster-manager deploys this chart."
             options={offer.installations.map(id => ({ id, label: id }))}
             selectedKey={target ?? null}
@@ -71,10 +75,14 @@ export function DeployAppClusterFields({ form }: { form: DeployAppForm }) {
         </Text>
       )}
       <SimpleAccordion
+        // Open is read on mount: a new key opens it for a field that blocks Next.
+        key={form.opened.registry}
         title="Registry credentials"
         headingLevel={3}
         outlined
-        defaultExpanded={Boolean(form.registryUsername)}
+        defaultExpanded={Boolean(
+          form.registryUsername || form.registryPassword,
+        )}
       >
         <Flex direction="column" gap="4">
           <Text variant="body-medium" color="secondary">
@@ -106,6 +114,15 @@ export function DeployAppClusterFields({ form }: { form: DeployAppForm }) {
       </SimpleAccordion>
     </Flex>
   );
+}
+
+function environmentPlaceholder({ offer, offers }: DeployAppForm): string {
+  if (offer.installations.length > 0) {
+    return 'Choose an environment';
+  }
+  return offers.isLoading
+    ? 'Reading the environments…'
+    : 'No environment could be read';
 }
 
 /**
