@@ -195,7 +195,7 @@ export function NewConnectorConnectPage() {
       ...(organization.namespace
         ? [
             {
-              id: 'organization/' + organization.name,
+              id: `organization/${organization.name}`,
               label: organization.name,
               target: { organization: organization.name },
             },
@@ -204,8 +204,8 @@ export function NewConnectorConnectPage() {
       ...(organization.publicNamespace
         ? [
             {
-              id: 'public/' + organization.name,
-              label: organization.name + ' (public)',
+              id: `public/${organization.name}`,
+              label: `${organization.name} (public)`,
               target: {
                 organization: organization.name,
                 public: true as const,
@@ -216,8 +216,7 @@ export function NewConnectorConnectPage() {
     ]),
   ];
   const selectedTarget = state.connectorTarget
-    ? (state.connectorTarget.public ? 'public/' : 'organization/') +
-      state.connectorTarget.organization
+    ? `${state.connectorTarget.public ? 'public' : 'organization'}/${state.connectorTarget.organization}`
     : 'platform';
   const updateTakesDisplayName =
     managerUsed === false && musterUpdateTakesDisplayName;
