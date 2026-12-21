@@ -45,6 +45,24 @@ describe('catalogEntityTabsOf', () => {
     }
   });
 
+  it('gives an entity tagged helmchart its Deployments tab, second', () => {
+    const chart = entity(
+      'Component',
+      { type: 'helm-chart' },
+      { metadata: { name: 'thing', tags: ['helm', 'helmchart'] } },
+    );
+    expect(tabs(chart)).toEqual(['Overview', 'Deployments', 'Dependencies']);
+    expect(
+      tabs(
+        entity(
+          'Resource',
+          {},
+          { metadata: { name: 'thing', tags: ['helmchart'] } },
+        ),
+      ),
+    ).toEqual(['Overview', 'Deployments']);
+  });
+
   it('gives no Dependencies to a component of type customer or template', () => {
     expect(tabs(entity('Component', { type: 'customer' }))).toEqual([
       'Overview',

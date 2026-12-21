@@ -579,6 +579,43 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
     ],
   },
   {
+    // The Deployments tab of an entity tagged `helmchart`: the rows of the
+    // Software Apps list that deploy one of its charts.
+    title: 'Software catalog entity: Deployments',
+    route: '/software/catalog/:kind/:namespace/:name/deployments',
+    rows: data => [
+      ...data.catalogEntities.flatMap(entity =>
+        entity.deploymentsShows
+          ? [
+              {
+                name: entity.name,
+                shows: entity.deploymentsShows,
+                path: `/software/catalog/${entity.kind.toLowerCase()}/${entity.namespace}/${entity.name}/deployments`,
+              },
+            ]
+          : [],
+      ),
+      {
+        name: 'kubernetes-partial',
+        shows:
+          'Partly read: tarragon’s apps cannot be read, so a warning names it above the rows meadow and fennel have.',
+        path: '/software/catalog/component/default/observability-charts/deployments?fixtures=kubernetes-partial',
+      },
+      {
+        name: 'kubernetes-partial',
+        shows:
+          'Nothing found, but tarragon did not answer: the warning naming it, then Not found in what could be read, and no count on the tab.',
+        path: '/software/catalog/component/platform/metrics-exporter/deployments?fixtures=kubernetes-partial',
+      },
+      {
+        name: 'kubernetes-error',
+        shows:
+          'No environment’s apps can be read: Could not read your apps, naming every environment, with Try again.',
+        path: '/software/catalog/component/default/ingress-chart/deployments?fixtures=kubernetes-error',
+      },
+    ],
+  },
+  {
     // What the person may do on the list, by scenario: Create organization
     // follows their right to create an `Organization`.
     title: 'Organizations',

@@ -80,6 +80,8 @@ any page with `?fixtures=<scenario>`.
 | `long-names`          | Every name as long as a Kubernetes name may be (63 characters), display names as long in whole words. Except: GPU clusters 40, so their pools' names, which start with them, stay apart; the mounted cache claim, `hf-cache` as the serving slice names it; executions, named by their id; model backends, which model-manager names by their kind and the pages read as it; and the installations, which the config names. |
 | `loading`             | No call ever answers.                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `error`               | Every call fails (below).                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `kubernetes-error`    | The base data set, but every read of objects from the installations' Kubernetes APIs fails with a 500, as in `error`; discovery, the catalog, Mimir and the other fixture APIs answer. The Software section's apps and an entity's Deployments tab say the environments could not be read.                                                                                                                                  |
+| `kubernetes-partial`  | The same as `kubernetes-error`, but only `tarragon`'s reads fail: the Software section lists the apps of `meadow` and `fennel` and names `tarragon` in a warning.                                                                                                                                                                                                                                                           |
 | `mixed-fleet`         | The base data set, but the installations do not all run the same: `fennel` runs no muster, and `tarragon`'s API groups cannot be read (below).                                                                                                                                                                                                                                                                              |
 | `no-org-create`       | The base data set, but the person may create no organization, as one without the agent-platform:organizations-admin role: the fixture Kubernetes API answers no to `create` on Organizations, and agent-manager's `create_organization` refuses.                                                                                                                                                                            |
 | `send-not-accepted`   | The base data set, but kagent does not take a message or an answer until its fourth try (`KAGENT_SEND_NOT_ACCEPTED`, the backend's 503), as while a session's runtime is resumed: the page sends it again meanwhile.                                                                                                                                                                                                        |
@@ -1100,7 +1102,14 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   processing error in `status.items`. Some entities have links, a source
   location, an edit URL and a GitHub project slug, an API a definition, a
   template its steps; a template's `pageShows` puts its page in the index
-  of seeded states. The client expands a filter of several values into
+  of seeded states. The components tagged `helmchart` have the Software
+  entity page's Deployments tab, matched by the charts their
+  `giantswarm.io/helmcharts` annotation names: `ingress-chart` (an App's
+  chart), `payments-api` (workloads only Mimir reports), `metrics-exporter`
+  (a chart nothing runs) and `observability-charts` (three charts);
+  `deploymentsShows` puts their tab in the index. The tag stays as it is
+  in `long-names`, and only the first of each template names its charts,
+  so in `many` the copies say they name no chart. The client expands a filter of several values into
   one per value, which `InMemoryCatalogClient` does not, so the Ownership
   counts differ per owner. Each management cluster has
   RBAC bindings (`rbacBuilders.ts`, from a seed of each installation's own),

@@ -258,6 +258,21 @@ const failedApps = {
   },
 };
 
+/**
+ * Waits for an entity's Deployments tab to have its answer: where an
+ * environment fails (`kubernetes-partial`, `kubernetes-error`), the reads
+ * are tried again for a few seconds, longer than the check's quiet window.
+ * Not in `loading`, where no answer comes.
+ */
+const deploymentsRead = async ({ page, scenario }) => {
+  if (scenario === 'loading') return;
+  await page
+    .getByText('Reading deployments…')
+    .first()
+    .waitFor({ state: 'hidden', timeout: 15000 })
+    .catch(() => undefined);
+};
+
 /** A wizard footer's button, by its exact name. */
 const footerButton = (page, name) =>
   page.locator('footer').getByRole('button', { name, exact: true }).first();
@@ -1072,6 +1087,30 @@ export default [
     // The catalog's error above the tabs, Troubleshoot with AI.
     name: 'Catalog entity · processing error',
     path: indexedPath('the catalog reports an error for'),
+  },
+  {
+    // The Deployments tab of an entity of several charts: the Apps list's
+    // table with its Chart column, then every column the picker offers. In
+    // `kubernetes-partial` the warning naming tarragon above the rows; in
+    // `kubernetes-error` the danger card in the table's place.
+    name: 'Catalog entity · deployments',
+    setup: deploymentsRead,
+    path: indexedPath('Three charts, deployed in every environment'),
+    states: [everyColumn('deployments')],
+  },
+  {
+    // One chart an App installs: no Chart column, the rows linking to
+    // their apps.
+    name: 'Catalog entity · deployments · one chart',
+    setup: deploymentsRead,
+    path: indexedPath('One chart an App installs'),
+  },
+  {
+    // A chart nothing runs: the empty card under the tabs; in
+    // `kubernetes-partial` under the warning.
+    name: 'Catalog entity · deployments · not deployed',
+    setup: deploymentsRead,
+    path: indexedPath('A chart no environment runs'),
   },
   {
     // api-docs draws an OpenAPI definition with swagger-ui, whose own
