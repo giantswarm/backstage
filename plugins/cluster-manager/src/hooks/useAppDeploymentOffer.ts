@@ -142,7 +142,8 @@ export function useAppDeploymentOffers(
 ): AppDeploymentOffers {
   const musterApi = useMusterPluginApi();
   const queryClient = useQueryClient();
-  const { installations } = useInstallations();
+  const { installations, isLoading: isLoadingInstallations } =
+    useInstallations();
   const names = useMemo(
     () => installations.map(installation => installation.name),
     [installations],
@@ -286,7 +287,8 @@ export function useAppDeploymentOffers(
     isLoading:
       Boolean(musterApi) &&
       charts.length > 0 &&
-      (availability.isLoading ||
+      (isLoadingInstallations ||
+        availability.isLoading ||
         infos.some(query => isAwaitingData(query)) ||
         probes.some(query => isAwaitingData(query))),
     refresh,

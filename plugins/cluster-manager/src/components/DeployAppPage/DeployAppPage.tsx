@@ -13,7 +13,7 @@ import {
   useNavigate,
   useSearchParams,
 } from 'react-router-dom';
-import { Alert, Button, ButtonLink, Flex, Text } from '@backstage/ui';
+import { Alert, Button, ButtonLink, Flex } from '@backstage/ui';
 import {
   ToolCallApproval,
   type PendingToolCallApproval,
@@ -206,6 +206,11 @@ function DeployAppFlow(props: FlowProps) {
   }
 
   const guard = (step: DeployAppStep, element: ReactNode) => {
+    // A write stays on Review until its outcome shows there, the browser's
+    // Back included: every other step leads back to it.
+    if (form.isWriting) {
+      return <Navigate to={hrefOf('review')} replace />;
+    }
     const at = DEPLOY_APP_STEPS.indexOf(step);
     const first = DEPLOY_APP_STEPS.indexOf(form.firstIncomplete);
     return first < at ? (
@@ -219,7 +224,10 @@ function DeployAppFlow(props: FlowProps) {
     <Routes>
       <Route
         index
-        element={<VersionStep {...props} form={form} hrefOf={hrefOf} />}
+        element={guard(
+          'version',
+          <VersionStep {...props} form={form} hrefOf={hrefOf} />,
+        )}
       />
       <Route
         path="cluster"
@@ -311,6 +319,7 @@ function Frame({
       currentStep={step}
       closeHref={closeHref}
       confirmDiscard={isDirty}
+      isLocked={form.isWriting}
       onBack={onBack}
       width="medium"
     >
@@ -417,7 +426,7 @@ function ClusterStep(props: StepProps) {
 function ConfigurationStep(props: StepProps) {
   const { form, hrefOf } = props;
   const navigate = useNavigate();
-  const { review, judging, isWriting, stepComplete, reveal } = form;
+  const { review, judging, stepComplete, reveal } = form;
 
   // On to Review once its answers are in this state: Review without them
   // goes back here.
@@ -429,10 +438,7 @@ function ConfigurationStep(props: StepProps) {
     }
   }, [toReview, form.isReviewing, navigate, hrefOf]);
 
-  // Leaving the step while its dry runs run drops them and their approvals.
-  const leave = useRef(form.cancelChecks);
-  leave.current = form.judging ? form.cancelChecks : () => {};
-  useEffect(() => () => leave.current(), []);
+  useCancelChecksOnLeave(form);
 
   const onReview = useCallback(async () => {
     if (!stepComplete.configuration) {
@@ -446,15 +452,11 @@ function ConfigurationStep(props: StepProps) {
 
   const actions = useMemo(
     () => (
-      <Button
-        variant="primary"
-        onPress={onReview}
-        isDisabled={judging || isWriting}
-      >
+      <Button variant="primary" onPress={onReview} isDisabled={judging}>
         {judging ? 'Checking…' : 'Review'}
       </Button>
     ),
-    [onReview, judging, isWriting],
+    [onReview, judging],
   );
   useProvidePageHeaderActions(actions);
 
@@ -470,37 +472,53 @@ function ConfigurationStep(props: StepProps) {
       </WizardStepHeading>
       <Flex direction="column" gap="4">
         <DeployAppConfigurationFields form={form} />
-        {isWriting && (
-          <Text variant="body-small" color="secondary">
-            The write started on Review is still ending. Review opens once it
-            has.
-          </Text>
-        )}
-        {form.checkDeclined && (
-          <Alert
-            status="warning"
-            title="Not checked: the check was not approved"
-            description="cluster-manager checks a deployment here only through deploy_app, which asks for approval even for its dry run. Nothing was checked or written."
-            customActions={
-              <Button
-                size="small"
-                variant="secondary"
-                onPress={() => void onReview()}
-              >
-                Check again
-              </Button>
-            }
-          />
-        )}
-        {form.checkApproval.pending && (
-          <ToolCallApproval
-            pending={form.checkApproval.pending}
-            onSettled={form.checkApproval.settle}
-            summary={approvalSummary(form, form.checkApproval.pending)}
-          />
-        )}
+        <CheckApproval form={form} onCheckAgain={() => void onReview()} />
       </Flex>
     </Frame>
+  );
+}
+
+/** Leaving a step while its dry runs run drops them and their approvals. */
+function useCancelChecksOnLeave(form: DeployAppForm) {
+  const leave = useRef(form.cancelChecks);
+  leave.current = form.judging ? form.cancelChecks : () => {};
+  useEffect(() => () => leave.current(), []);
+}
+
+/**
+ * The approval of a dry run that goes through `deploy_app`, and what a
+ * withheld one means, on the step that asked for it.
+ */
+function CheckApproval({
+  form,
+  onCheckAgain,
+}: {
+  form: DeployAppForm;
+  onCheckAgain: () => void;
+}) {
+  const { pending, settle } = form.checkApproval;
+  return (
+    <>
+      {form.checkDeclined && (
+        <Alert
+          status="warning"
+          title="Not checked: the check was not approved"
+          description="cluster-manager checks a deployment here only through deploy_app, which asks for approval even for its dry run. Nothing was checked or written."
+          customActions={
+            <Button size="small" variant="secondary" onPress={onCheckAgain}>
+              Check again
+            </Button>
+          }
+        />
+      )}
+      {pending && (
+        <ToolCallApproval
+          pending={pending}
+          onSettled={settle}
+          summary={approvalSummary(form, pending)}
+        />
+      )}
+    </>
   );
 }
 
@@ -509,39 +527,16 @@ function ReviewStep(props: StepProps) {
   const navigate = useNavigate();
   const { mode, isBusy, isDone, applied, committed, isWriting, submit } = form;
 
-  const onWrite = useCallback(async () => {
-    const sent = mode;
-    const result = await submit();
-    // Applied whole: the release's page follows it as it comes up.
-    if (result && sent === 'apply' && !result.partial && form.target) {
-      navigate(
-        links.app({
-          installationName: form.target,
-          kind: 'helmrelease',
-          namespace: result.app?.namespace ?? result.namespace,
-          name: result.app?.release ?? form.releaseName,
-        }),
-      );
-    }
-  }, [mode, submit, navigate, links, form.target, form.releaseName]);
+  useCancelChecksOnLeave(form);
 
-  const onBack = useCallback(
-    () => navigate(hrefOf('configuration')),
-    [navigate, hrefOf],
-  );
-
-  // The write's approval is this step's: leaving it (the browser's Back
-  // too) cancels the request, and nothing is written.
-  const { cancelAll: cancelWrite } = form.writeApproval;
-  const leave = useRef(form.cancelChecks);
-  leave.current = form.judging ? form.cancelChecks : () => {};
-  useEffect(
-    () => () => {
-      cancelWrite();
-      leave.current();
-    },
-    [cancelWrite],
-  );
+  // The one way out of a write is before its approval: Back withdraws the
+  // request, and Review says that nothing was written.
+  let onBack: (() => void) | undefined;
+  if (form.writeApproval.pending) {
+    onBack = form.writeApproval.cancelAll;
+  } else if (!isDone && !isBusy) {
+    onBack = () => navigate(hrefOf('configuration'));
+  }
 
   const actions = useMemo(() => {
     if (committed) {
@@ -554,22 +549,33 @@ function ReviewStep(props: StepProps) {
     return (
       <Button
         variant="primary"
-        onPress={onWrite}
+        onPress={() => void submit()}
         isDisabled={!mode || isBusy || Boolean(applied?.partial)}
       >
         {writeLabel(mode, isWriting)}
       </Button>
     );
-  }, [committed, closeHref, onWrite, mode, isBusy, applied, isWriting]);
+  }, [committed, closeHref, submit, mode, isBusy, applied, isWriting]);
   useProvidePageHeaderActions(actions);
+
+  // Applied whole: the release's page follows it as it comes up. Only from
+  // here, so a person who left the flow is not pulled back.
+  if (applied && !applied.partial && form.target) {
+    return (
+      <Navigate
+        to={links.app({
+          installationName: form.target,
+          kind: 'helmrelease',
+          namespace: applied.app?.namespace ?? applied.namespace,
+          name: applied.app?.release ?? form.releaseName,
+        })}
+      />
+    );
+  }
 
   const refusal = refusalOf(form);
   return (
-    <Frame
-      {...props}
-      step="review"
-      onBack={isDone || isBusy ? undefined : onBack}
-    >
+    <Frame {...props} step="review" onBack={onBack}>
       <WizardStepHeading title="Review and deploy">
         {form.verdicts?.commit.state === 'unavailable'
           ? 'cluster-manager checked the deployment. Deploy applies it on the environment as you.'
@@ -584,13 +590,7 @@ function ReviewStep(props: StepProps) {
           />
         )}
         <DeployAppReview form={form} />
-        {form.checkApproval.pending && (
-          <ToolCallApproval
-            pending={form.checkApproval.pending}
-            onSettled={form.checkApproval.settle}
-            summary={approvalSummary(form, form.checkApproval.pending)}
-          />
-        )}
+        <CheckApproval form={form} onCheckAgain={form.checkAgain} />
         {form.writeApproval.pending && (
           <ToolCallApproval
             pending={form.writeApproval.pending}
@@ -598,7 +598,7 @@ function ReviewStep(props: StepProps) {
             summary={approvalSummary(form, form.writeApproval.pending)}
           />
         )}
-        <DeployAppOutcome form={form} onContinue={onWrite} />
+        <DeployAppOutcome form={form} onContinue={() => void submit()} />
       </Flex>
     </Frame>
   );

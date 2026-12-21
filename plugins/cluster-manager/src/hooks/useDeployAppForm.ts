@@ -72,7 +72,8 @@ type Write = {
  * between them: the chart and its version settings (Version), where it goes
  * (Cluster), its values (Configuration), and the dry runs of both modes and
  * the write (Review). The write waits for the person's approval where muster
- * asks for `deploy_app`: the approval shows inline (`approval`).
+ * asks for `deploy_app`: the approval shows inline (`writeApproval`), and
+ * the flow stays on Review until the write ended (`isWriting`).
  */
 export function useDeployAppForm({
   charts,
@@ -80,7 +81,34 @@ export function useDeployAppForm({
   /** The charts the entity deploys; the first one found deployed is preselected. */
   charts: DeployableChart[];
 }) {
-  const [chartUrl, setChartUrlState] = useState<string>();
+  const [chartUrl, setChartUrl] = useState<string>();
+  // What belongs to the chart: chooseChart resets it.
+  const [version, setVersion] = useState<string>();
+  // The environment the versions are read from, kept while it deploys the
+  // chart: they are the same everywhere, and another one answering later
+  // would only read them again.
+  const [versionsFrom, setVersionsFrom] = useState<string>();
+  const [name, setNameState] = useState<string>();
+  const [targetNamespace, setTargetNamespaceState] = useState<string>();
+  const [registryUsername, setRegistryUsername] = useState('');
+  const [registryPassword, setRegistryPassword] = useState('');
+  /**
+   * The chart, chosen by the person or preselected. What belongs to the one
+   * shown before goes with it, the registry credentials above all: they must
+   * never be sent to another chart's registry.
+   */
+  const chooseChart = (next: string) => {
+    setChartUrl(next);
+    if (next === (chartUrl ?? charts[0]?.url)) {
+      return;
+    }
+    setVersion(undefined);
+    setVersionsFrom(undefined);
+    setNameState(undefined);
+    setTargetNamespaceState(undefined);
+    setRegistryUsername('');
+    setRegistryPassword('');
+  };
   const offers = useAppDeploymentOffers(charts);
   // Preselected once: the first chart an environment is found to deploy. The
   // environments answer one by one, and a later answer must not change what
@@ -89,23 +117,18 @@ export function useDeployAppForm({
     o => o.installations.length > 0,
   )?.chart;
   if (!chartUrl && firstOffered) {
-    setChartUrlState(firstOffered.url);
+    chooseChart(firstOffered.url);
   }
   const chart =
     charts.find(c => c.url === chartUrl) ?? firstOffered ?? charts[0];
   const offer = chartOfferOf(offers, chart);
 
   // Version
-  const [version, setVersion] = useState<string>();
   const [upgradePolicy, setUpgradePolicy] =
     useState<VersionSettings['upgradePolicy']>('none');
   const [includePrereleases, setIncludePrereleases] = useState(false);
   const [range, setRange] = useState('');
   const [semverFilter, setSemverFilter] = useState('');
-  // The environment the versions are read from, kept while it deploys the
-  // chart: they are the same everywhere, and another one answering later
-  // would only read them again.
-  const [versionsFrom, setVersionsFrom] = useState<string>();
   const versionsInstallation =
     versionsFrom && offer.installations.includes(versionsFrom)
       ? versionsFrom
@@ -125,12 +148,13 @@ export function useDeployAppForm({
       : (versions.versions?.latestStable ?? versionList[0] ?? '');
 
   // Cluster
-  const [installation, setInstallationState] = useState<string>();
+  const [installation, setInstallation] = useState<string>();
   const [clusterName, setClusterName] = useState<string>();
-  const [name, setNameState] = useState<string>();
-  const [targetNamespace, setTargetNamespaceState] = useState<string>();
-  const [registryUsername, setRegistryUsername] = useState('');
-  const [registryPassword, setRegistryPassword] = useState('');
+  /** The environment, chosen or preselected: a cluster belongs to one. */
+  const chooseInstallation = (next: string) => {
+    setInstallation(next);
+    setClusterName(undefined);
+  };
   // The only environment that deploys the chart is preselected, once all
   // have answered; of several, the person picks one. A choice stays, whatever
   // answers later.
@@ -139,7 +163,7 @@ export function useDeployAppForm({
       ? installation
       : undefined;
   if (!target && !offers.isLoading && offer.installations.length === 1) {
-    setInstallationState(offer.installations[0]);
+    chooseInstallation(offer.installations[0]);
   }
   const managed = useManagedClusters(target, 'environment');
   const workloadClusters = useMemo(
@@ -162,8 +186,8 @@ export function useDeployAppForm({
   const { info } = useClusterManagerInfo(target);
   const client = useClusterManagerClient(target);
   const queryClient = useQueryClient();
-  // The dry runs' approvals (Configuration) and the write's (Review): each
-  // shows on its own step, and goes with it.
+  // The dry runs' approvals and the write's, each with its own queue: leaving
+  // the step cancels the first, and the second keeps the flow on Review.
   const checkApproval = useToolCallApproval(target);
   const writeApproval = useToolCallApproval(target);
   const [verdicts, setVerdicts] = useState<ModeVerdicts>();
@@ -306,20 +330,6 @@ export function useDeployAppForm({
       invalidateReview();
     };
 
-  const setChartUrl = (next: string) => {
-    setChartUrlState(next);
-    setVersion(undefined);
-    setVersionsFrom(undefined);
-    setNameState(undefined);
-    setTargetNamespaceState(undefined);
-    invalidateReview();
-  };
-  const setInstallation = (next: string) => {
-    setInstallationState(next);
-    setClusterName(undefined);
-    invalidateReview();
-  };
-
   const checkTool = offersTool(info, CLUSTER_MANAGER_TOOLS.checkAppDeployment);
   const commitOffered = offersCommit(info, CLUSTER_MANAGER_TOOLS.deployApp);
 
@@ -417,8 +427,7 @@ export function useDeployAppForm({
 
   /** Review: every field's problem shown, or the dry runs asked. */
   const review = async (): Promise<boolean> => {
-    // A write waiting for its approval keeps the review as it is.
-    if (judging || write.isPending) {
+    if (judging) {
       return false;
     }
     if (!input) {
@@ -454,11 +463,18 @@ export function useDeployAppForm({
     }
   }, [reviewed, mode, mutateAsync, startWriteApproval]);
 
+  /** The dry runs of the review on screen, asked again. */
+  const checkAgain = () => {
+    if (reviewed) {
+      void judge(reviewed);
+    }
+  };
+
   /** Signed in to cluster-manager: refused dry runs ask again. */
   const onSignedIn = () => {
     setFailure(undefined);
-    if (reviewed && notConnectedOf(verdicts)) {
-      void judge(reviewed);
+    if (notConnectedOf(verdicts)) {
+      checkAgain();
     }
   };
 
@@ -473,7 +489,7 @@ export function useDeployAppForm({
   return {
     charts,
     chart,
-    setChartUrl,
+    setChartUrl: changed(chooseChart),
     offers,
     offer,
     // Version
@@ -491,7 +507,7 @@ export function useDeployAppForm({
     setSemverFilter: changed(setSemverFilter),
     // Cluster
     target,
-    setInstallation,
+    setInstallation: changed(chooseInstallation),
     managed,
     workloadClusters,
     cluster,
@@ -530,6 +546,7 @@ export function useDeployAppForm({
     setMode,
     judging,
     review,
+    checkAgain,
     submit,
     applied,
     committed,

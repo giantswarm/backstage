@@ -36,8 +36,8 @@ export function DeployAppReview({ form }: { form: DeployAppForm }) {
                 at <strong>{describeVersion(app)}</strong>
               </>
             ) : null}{' '}
-            to cluster <strong>{reviewed?.cluster ?? preview.cluster}</strong>,
-            namespace{' '}
+            to cluster <strong>{reviewed?.cluster ?? preview.cluster}</strong>{' '}
+            on <strong>{form.target}</strong>, namespace{' '}
             <strong>{app?.targetNamespace ?? reviewed?.targetNamespace}</strong>
             .
           </Text>

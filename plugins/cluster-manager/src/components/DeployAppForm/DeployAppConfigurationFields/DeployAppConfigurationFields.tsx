@@ -37,9 +37,7 @@ export function DeployAppConfigurationFields({
         />
       </div>
       {error ? (
-        <FieldErrorText id="deploy-values-error">
-          {`The values are no valid YAML: ${error}`}
-        </FieldErrorText>
+        <FieldErrorText id="deploy-values-error">{error}</FieldErrorText>
       ) : (
         <Text variant="body-small" color="secondary">
           For example <code>replicaCount: 2</code>. Empty: the chart&apos;s

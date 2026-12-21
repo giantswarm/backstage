@@ -128,8 +128,11 @@ describe('checkAppValues', () => {
   it('takes a mapping, nothing for empty text, and says why otherwise', () => {
     expect(checkAppValues('  ')).toEqual({});
     expect(checkAppValues('# only a comment')).toEqual({});
-    expect(checkAppValues('- a').problem).toMatch(/mapping/);
-    expect(checkAppValues('a: [1').problem).toBeDefined();
+    // YAML all the same, so it is not called invalid.
+    expect(checkAppValues('- a').problem).toBe(
+      'The values must be a mapping (key: value).',
+    );
+    expect(checkAppValues('a: [1').problem).toMatch(/no valid YAML/);
   });
 });
 

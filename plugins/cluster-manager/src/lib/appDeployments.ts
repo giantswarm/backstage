@@ -309,11 +309,13 @@ export function checkAppValues(text: string): {
       return {};
     }
     if (typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { problem: 'Values are a YAML mapping (key: value).' };
+      return { problem: 'The values must be a mapping (key: value).' };
     }
     return { values: text };
   } catch (error) {
-    return { problem: (error as Error).message };
+    return {
+      problem: `The values are no valid YAML: ${(error as Error).message}`,
+    };
   }
 }
 

@@ -20,6 +20,8 @@ const ENTITY = {
 let mockAnswers: Record<string, { info?: Error; chart?: Error }>;
 /** The environments whose muster could not be read. */
 let mockUnreachable: string[];
+/** The installations' own list is still read. */
+let mockLoadingInstallations: boolean;
 const mockRecheck = jest.fn(async () => {});
 const mockCallTool = jest.fn(
   async (name: string, _args: unknown, installation: string) => {
@@ -43,6 +45,7 @@ jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
     installations: [...Object.keys(mockAnswers), ...mockUnreachable].map(
       name => ({ name }),
     ),
+    isLoading: mockLoadingInstallations,
   }),
 }));
 const mockMusterApi = { callTool: mockCallTool };
@@ -78,6 +81,7 @@ const NOT_ALLOWED = new Error('registry x is not on the allow list');
 beforeEach(() => {
   mockAnswers = {};
   mockUnreachable = [];
+  mockLoadingInstallations = false;
   mockCallTool.mockClear();
   mockRecheck.mockClear();
 });
@@ -124,6 +128,14 @@ describe('useAppDeploymentOffers', () => {
     );
     expect(result.current.charts[0].failures).toEqual([]);
     expect(mockRecheck).toHaveBeenCalledTimes(1);
+  });
+
+  it('is loading while the installations themselves are', () => {
+    mockLoadingInstallations = true;
+    const { result } = renderHook(() => useAppDeploymentOffers(CHARTS), {
+      wrapper,
+    });
+    expect(result.current.isLoading).toBe(true);
   });
 
   it('may not deploy once every environment answered that it does not', async () => {

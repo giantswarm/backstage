@@ -12,8 +12,11 @@ import { useMusterPluginApi } from '../../hooks/useMusterPluginApi';
 
 export type ToolCallApprovalProps = {
   pending: PendingToolCallApproval;
-  /** The person decided (`accept` once approved), or gave up (`cancel`). */
-  onSettled: (action: MusterElicitationAction) => void;
+  /**
+   * The person decided the request at `url` (`accept` once approved), or
+   * gave up (`cancel`).
+   */
+  onSettled: (action: MusterElicitationAction, url: string) => void;
   /** What the call does, in the page's words, e.g. "Deploy hello-world to demo01". */
   summary?: string;
 };
@@ -54,7 +57,10 @@ function ApprovalCard({ pending, onSettled, summary }: ToolCallApprovalProps) {
         setRefusal(result.refusal.message);
         return;
       }
-      onSettled(result.status === 'approved' ? 'accept' : 'decline');
+      onSettled(
+        result.status === 'approved' ? 'accept' : 'decline',
+        pending.url,
+      );
     } catch (error) {
       setRefusal((error as Error).message);
     } finally {
@@ -71,7 +77,10 @@ function ApprovalCard({ pending, onSettled, summary }: ToolCallApprovalProps) {
       footerActions={
         <Flex gap="2">
           {refusal ? (
-            <Button variant="secondary" onPress={() => onSettled('cancel')}>
+            <Button
+              variant="secondary"
+              onPress={() => onSettled('cancel', pending.url)}
+            >
               Cancel
             </Button>
           ) : (

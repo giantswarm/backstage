@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import {
   MusterInputNotAcceptedError,
+  MusterUnauthorizedError,
   musterApiRef,
   type MusterApi,
   type MusterCallOptions,
@@ -190,8 +191,10 @@ function result(args: Record<string, unknown>): AppWriteResult {
 let mockInfo: { checkTool: boolean; commit: boolean };
 /** Holds the check tool's answer until the test lets it go, when set. */
 let mockCheckGate: Promise<void> | undefined;
-/** Holds muster's answer that a write needs approval, when set. */
-let mockAskGate: Promise<void> | undefined;
+/** Holds the answer of an approved write, when set. */
+let mockWriteGate: Promise<void> | undefined;
+/** The next dry run needs a sign-in to cluster-manager first, when set. */
+let mockNotConnected = false;
 /** The first Deploy stops partway, when set. */
 let mockPartial = false;
 
@@ -229,11 +232,18 @@ function makeMusterApi() {
           await mockCheckGate;
           return result({ ...args, dryRun: true });
         case 'x_cluster-manager_deploy_app': {
+          if (mockNotConnected) {
+            mockNotConnected = false;
+            throw new MusterUnauthorizedError(
+              'Sign in to cluster-manager.',
+              'server_sign_in_required',
+              'cluster-manager',
+            );
+          }
           // muster asks for every call, a dry run too; the client ends a
           // call whose approval was withheld so.
           const url = `${APPROVAL_URL}-${String(args.mode)}-${mockRequests.size + 1}`;
           mockRequests.set(url, { args });
-          await mockAskGate;
           const action = await options?.approvalPage?.({ url });
           mockRequests.get(url)!.action = action;
           if (action !== 'accept') {
@@ -242,6 +252,9 @@ function makeMusterApi() {
                 'declined: the person declined x_cluster-manager_deploy_app. It did not run.',
               ),
             });
+          }
+          if (args.dryRun !== true) {
+            await mockWriteGate;
           }
           if (mockPartial && args.dryRun !== true) {
             mockPartial = false;
@@ -293,13 +306,18 @@ function makeMusterApi() {
   };
 }
 
-/** The browser's Back, which the wizard's own Back buttons do not stop. */
-function BrowserBack() {
+/** The ways out the wizard cannot stop: the browser's Back, the shell's nav. */
+function OutsideNavigation() {
   const navigate = useNavigate();
   return (
-    <button type="button" onClick={() => navigate(-1)}>
-      Browser back
-    </button>
+    <>
+      <button type="button" onClick={() => navigate(-1)}>
+        Browser back
+      </button>
+      <button type="button" onClick={() => navigate('/elsewhere')}>
+        Shell link
+      </button>
+    </>
   );
 }
 
@@ -329,7 +347,7 @@ async function renderPage() {
         }
       >
         <PageHeaderActionsProvider>
-          <BrowserBack />
+          <OutsideNavigation />
           <Routes>
             <Route
               path="/software/apps/deploy/*"
@@ -339,6 +357,7 @@ async function renderPage() {
               path="/software/apps/:installationName/:kind/:namespace/:name"
               element={<AppPageStub />}
             />
+            <Route path="/elsewhere" element={<p>Another page</p>} />
           </Routes>
         </PageHeaderActionsProvider>
       </QueryClientProvider>
@@ -385,7 +404,8 @@ beforeEach(() => {
   mockOffers = offered([CHART], () => ['inst-1']);
   mockInfo = { checkTool: true, commit: false };
   mockCheckGate = undefined;
-  mockAskGate = undefined;
+  mockWriteGate = undefined;
+  mockNotConnected = false;
   mockPartial = false;
   mockRequests.clear();
 });
@@ -412,6 +432,9 @@ describe('DeployAppPage', () => {
     });
     expect(screen.getByTestId('app-notes')).toHaveTextContent(
       'checked the values as YAML only',
+    );
+    expect(screen.getByTestId('app-summary')).toHaveTextContent(
+      'to cluster wc1 on inst-1, namespace loki.',
     );
 
     await user.click(screen.getByRole('button', { name: 'Deploy' }));
@@ -643,6 +666,15 @@ describe('DeployAppPage', () => {
     return screen.findByRole('textbox', { name: 'Values' });
   }
 
+  /** On Cluster: the folded section opened and filled in. */
+  async function typeCredentials(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(
+      await screen.findByRole('button', { name: 'Registry credentials' }),
+    );
+    await user.type(screen.getByRole('textbox', { name: 'Username' }), 'bot');
+    await user.type(screen.getByLabelText('Password or token'), 'x');
+  }
+
   it('cancels the approval of a dry run left behind, so only the current ones are asked', async () => {
     mockInfo = { checkTool: false, commit: true };
     const user = userEvent.setup();
@@ -708,7 +740,7 @@ describe('DeployAppPage', () => {
     expect(mockRequests.size).toBe(2);
   });
 
-  it('cancels the write’s approval when Review is left, and never shows it on Configuration', async () => {
+  it('stays on Review while a write waits for its approval, and Back withdraws it', async () => {
     const user = userEvent.setup();
     const { callTool, analyticsApi } = await renderPage();
     await toReview(user);
@@ -717,49 +749,198 @@ describe('DeployAppPage', () => {
       await screen.findByText('Deploy wc1-loki to cluster wc1 on inst-1 now.'),
     ).toBeInTheDocument();
 
+    // No other way out: not Close, Cancel or the steps, nor the browser's Back.
+    for (const name of ['Close', 'Cancel']) {
+      expect(screen.getByRole('link', { name })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    }
+    expect(screen.queryByRole('link', { name: 'Configuration' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Browser back' }));
     expect(
-      await screen.findByRole('heading', { name: 'Configure the app' }),
+      await screen.findByRole('heading', { name: 'Review and deploy' }),
     ).toBeInTheDocument();
-    expect(screen.queryByText('Approve this action')).toBeNull();
-    await waitFor(() =>
-      expect([...mockRequests.values()][0]).toMatchObject({
-        args: { mode: 'apply' },
-        action: 'cancel',
-      }),
-    );
+    expect([...mockRequests.values()][0].action).toBeUndefined();
+
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(
+      await screen.findByText('Not deployed: the approval was not given'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Review and deploy' }),
+    ).toBeInTheDocument();
+    expect([...mockRequests.values()][0].action).toBe('cancel');
     // Nothing written: the only deploy_app call never got past its approval.
     expect(
       callTool.mock.calls.filter(([n]) => n === 'x_cluster-manager_deploy_app'),
     ).toHaveLength(1);
     expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
+
+    // Unlocked again.
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Configure the app' }),
+    ).toBeInTheDocument();
   });
 
-  it('cancels a write whose approval arrives after Review was left', async () => {
-    let ask!: () => void;
-    mockAskGate = new Promise(resolve => {
-      ask = resolve;
+  it('shows the outcome of a running write on Review, whatever the person tried', async () => {
+    let finish!: () => void;
+    mockWriteGate = new Promise(resolve => {
+      finish = resolve;
     });
+    mockPartial = true;
     const user = userEvent.setup();
-    const { decideApproval, analyticsApi } = await renderPage();
+    await renderPage();
     await toReview(user);
     await user.click(screen.getByRole('button', { name: 'Deploy' }));
-    await waitFor(() => expect(mockRequests.size).toBe(1));
-    // Left before muster asked: no card was on screen to cancel.
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Approve this action')).toBeNull(),
+    );
+    // Approved: it runs, and nothing takes it back.
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Browser back' }));
-    await screen.findByRole('heading', { name: 'Configure the app' });
-    expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
-    await act(async () => ask());
+    expect(
+      await screen.findByRole('heading', { name: 'Review and deploy' }),
+    ).toBeInTheDocument();
 
+    await act(async () => finish());
+    expect(await screen.findByTestId('partial-write')).toBeInTheDocument();
+  });
+
+  it('does not pull a person who left the flow to the page of the finished Deploy', async () => {
+    let finish!: () => void;
+    mockWriteGate = new Promise(resolve => {
+      finish = resolve;
+    });
+    const user = userEvent.setup();
+    const { analyticsApi } = await renderPage();
+    await toReview(user);
+    await user.click(screen.getByRole('button', { name: 'Deploy' }));
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
     await waitFor(() =>
-      expect([...mockRequests.values()][0].action).toBe('cancel'),
+      expect(screen.queryByText('Approve this action')).toBeNull(),
     );
+    await user.click(screen.getByRole('button', { name: 'Shell link' }));
+    await screen.findByText('Another page');
+
+    await act(async () => finish());
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled(),
+      expect(analyticsApi.captureEvent).toHaveBeenCalledTimes(1),
     );
-    expect(screen.queryByText('Approve this action')).toBeNull();
-    expect(decideApproval).not.toHaveBeenCalled();
-    expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
+    expect(screen.getByText('Another page')).toBeInTheDocument();
+  });
+
+  it('never sends the registry credentials to the registry of another chart', async () => {
+    mockCharts = [CHART, UNLISTED];
+    mockOffers = offered(mockCharts, () => ['inst-1']);
+    const user = userEvent.setup();
+    const { callTool } = await renderPage();
+    await toConfiguration(user);
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await typeCredentials(user);
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(await screen.findByRole('button', { name: /Chart/ }));
+    await user.click(
+      await screen.findByRole('option', { name: /charts\.example\.org/ }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Registry credentials' }),
+    );
+    expect(screen.getByRole('textbox', { name: 'Username' })).toHaveValue('');
+    expect(screen.getByLabelText('Password or token')).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByRole('textbox', { name: 'Values' });
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await screen.findByRole('heading', { name: 'Review and deploy' });
+
+    const check = callTool.mock.calls.find(
+      ([name]) => name === 'x_cluster-manager_check_app_deployment',
+    )!;
+    expect(check[1]).toMatchObject({ chart: UNLISTED.url });
+    expect(check[1]).not.toHaveProperty('registryUsername');
+    expect(check[1]).not.toHaveProperty('registryPassword');
+  });
+
+  it('drops credentials typed for the chart shown before another one is preselected', async () => {
+    mockCharts = [UNLISTED, CHART];
+    // No environment deploys either yet; one could not be read.
+    mockOffers = { ...offered(mockCharts, () => []), mayDeploy: true };
+    const user = userEvent.setup();
+    await renderPage();
+    await screen.findByRole('heading', { name: 'Choose the version' });
+    await user.click(screen.getByRole('button', { name: /^Advanced/ }));
+    await user.type(
+      screen.getByRole('textbox', { name: /Version range/ }),
+      '>=1.0.0',
+    );
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await typeCredentials(user);
+
+    answerOffers(
+      offered(mockCharts, chart => (chart === CHART ? ['inst-1'] : [])),
+    );
+    expect(screen.getByRole('textbox', { name: 'Username' })).toHaveValue('');
+    expect(screen.getByLabelText('Password or token')).toHaveValue('');
+  });
+
+  it('clears the cluster when another environment is preselected', async () => {
+    const user = userEvent.setup();
+    await renderPage();
+    await toConfiguration(user);
+    // inst-1 answers no longer; inst-2, the only one left, is preselected.
+    answerOffers(offered([CHART], () => ['inst-2']));
+    expect(
+      await screen.findByRole('button', {
+        name: /Choose a workload cluster\s*Workload cluster/,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('reports on Review a dry run whose approval was withheld there', async () => {
+    mockInfo = { checkTool: false, commit: false };
+    mockNotConnected = true;
+    const user = userEvent.setup();
+    await renderPage();
+    await toReview(user);
+    await user.click(screen.getByRole('button', { name: 'Sign-in lands' }));
+    await user.click(await screen.findByRole('button', { name: 'Decline' }));
+
+    expect(
+      await screen.findByText('Not checked: the check was not approved'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Review and deploy' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Check again' }));
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Deploy' })).toBeEnabled(),
+    );
+    expect(
+      screen.queryByText('Not checked: the check was not approved'),
+    ).toBeNull();
+  });
+
+  it('says that nothing more was written when Continue is not approved', async () => {
+    mockPartial = true;
+    const user = userEvent.setup();
+    await renderPage();
+    await toReview(user);
+    await user.click(screen.getByRole('button', { name: 'Deploy' }));
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    await screen.findByTestId('partial-write');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(await screen.findByRole('button', { name: 'Decline' }));
+
+    expect(
+      await screen.findByText('Not continued: the approval was not given'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Nothing more was written/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing was written/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
   });
 
   it('keeps the chart preselected when an environment that deploys an earlier one answers', async () => {
@@ -886,11 +1067,7 @@ describe('DeployAppPage', () => {
     await renderPage();
     await toConfiguration(user);
     await user.click(screen.getByRole('button', { name: 'Back' }));
-    await user.click(
-      await screen.findByRole('button', { name: 'Registry credentials' }),
-    );
-    await user.type(screen.getByRole('textbox', { name: 'Username' }), 'bot');
-    await user.type(screen.getByLabelText('Password or token'), 'x');
+    await typeCredentials(user);
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await screen.findByRole('textbox', { name: 'Values' });
     await user.click(screen.getByRole('button', { name: 'Review' }));

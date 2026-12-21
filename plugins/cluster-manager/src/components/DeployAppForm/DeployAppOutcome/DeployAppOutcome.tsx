@@ -8,7 +8,7 @@ import { PartialWriteOutcome } from '../../PartialWriteOutcome';
 
 /**
  * What became of the write: an approval the person declined or left
- * undecided (nothing was written), cluster-manager's refusal, the sign-in it
+ * undecided (nothing was written, or nothing more after a partial Deploy), cluster-manager's refusal, the sign-in it
  * needs, a Deploy that stopped partway (with
  * Continue), or the pull request of a Commit. A Deploy applied whole leaves
  * the page for the release's own.
@@ -27,8 +27,16 @@ export function DeployAppOutcome({
       {form.withheld && (
         <Alert
           status="warning"
-          title="Not deployed: the approval was not given"
-          description={`Nothing was written. ${form.mode === 'commit' ? 'Commit' : 'Deploy'} asks for approval again.`}
+          title={
+            form.isPartial
+              ? 'Not continued: the approval was not given'
+              : 'Not deployed: the approval was not given'
+          }
+          description={
+            form.isPartial
+              ? 'Nothing more was written: the objects below are still pending. Continue asks for approval again.'
+              : `Nothing was written. ${form.mode === 'commit' ? 'Commit' : 'Deploy'} asks for approval again.`
+          }
         />
       )}
       {failure && failure.kind !== 'not-connected' && (

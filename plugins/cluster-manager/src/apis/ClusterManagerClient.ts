@@ -48,6 +48,15 @@ export type ListClustersAnswer = {
 };
 
 /**
+ * A call muster asks approval for. `approvalPage` shows the request where the
+ * person started the call; where the portal cannot read it, the consent
+ * dialog opens muster's page instead and waits there: muster answers with the
+ * same link until the request is decided, `accept` only saying that the
+ * person went to the page.
+ */
+const ASKS_FOR_APPROVAL = { urlElicitation: true, waitForPage: true } as const;
+
+/**
  * cluster-manager's tools on one installation, called as the signed-in person.
  *
  * The seam is the muster plugin's own client: `musterApi.callTool()` sends the
@@ -280,7 +289,7 @@ export class ClusterManagerClient {
     return this.call<AppWriteResult>(
       CLUSTER_MANAGER_TOOLS.deployApp,
       { ...args, dryRun: true },
-      { urlElicitation: true, approvalPage },
+      { ...ASKS_FOR_APPROVAL, approvalPage },
     );
   }
 
@@ -298,7 +307,7 @@ export class ClusterManagerClient {
     return this.call<AppWriteResult>(
       CLUSTER_MANAGER_TOOLS.deployApp,
       { ...compact(input), mode },
-      { urlElicitation: true, approvalPage },
+      { ...ASKS_FOR_APPROVAL, approvalPage },
     );
   }
 

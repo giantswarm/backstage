@@ -26,8 +26,12 @@ export type ToolCallApprovalState = {
    * action that muster makes later is answered `cancel` and never shows.
    */
   startApproval: () => NonNullable<MusterCallOptions['approvalPage']>;
-  /** Ends the wait with the person's answer: the call goes on, or fails. */
-  settle: (action: MusterElicitationAction) => void;
+  /**
+   * Ends the wait of the request at `url` with the person's answer: its call
+   * goes on, or fails. Ignored for a request that is not on screen any more:
+   * a decision that comes back late never answers the request after it.
+   */
+  settle: (action: MusterElicitationAction, url: string) => void;
   /**
    * Answers `cancel` to every request of the actions started so far: those
    * waiting, the one on screen, and those still on their way. The calls are
@@ -71,7 +75,10 @@ export function useToolCallApproval(installation: string | undefined) {
   }, []);
 
   const settle = useCallback(
-    (action: MusterElicitationAction) => {
+    (action: MusterElicitationAction, url: string) => {
+      if (queue.current[0]?.url !== url) {
+        return;
+      }
       const decided = queue.current.shift();
       show();
       decided?.resolve(action);

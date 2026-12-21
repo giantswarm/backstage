@@ -1498,6 +1498,58 @@ describe('MusterApiClient URL elicitations', () => {
       expect(callBodies(fetchMock)).toHaveLength(2);
     });
 
+    it('waits on muster’s own page for a request the portal cannot read', async () => {
+      const consentApi = consent('accept', 'accept');
+      const { client, fetchMock } = setup({ consent: consentApi });
+      // Still pending when the person has only opened the page: muster
+      // answers with the same link (approval_gate.go, ask).
+      answerCalls(
+        fetchMock,
+        approvalRequired(),
+        approvalRequired(),
+        okResponse({ ok: true }),
+      );
+
+      await expect(
+        client.callTool('x_cluster-manager_deploy_app', {}, 'open', {
+          ...ELICIT,
+          waitForPage: true,
+          approvalPage: async () => undefined,
+        }),
+      ).resolves.toEqual({ ok: true });
+      expect(consentApi.open).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ url: APPROVAL_URL, target: 'popup' }),
+      );
+      expect(consentApi.open).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ url: APPROVAL_URL, waiting: true }),
+      );
+    });
+
+    it('ends in MusterInputNotAcceptedError when the person declines that dialog', async () => {
+      const { client, fetchMock } = setup({ consent: consent('decline') });
+      answerCalls(
+        fetchMock,
+        approvalRequired(),
+        errorResponse(422, {
+          error: {
+            name: 'MusterToolError',
+            message:
+              'The tool did not run: the approval prompt was answered decline.',
+          },
+        }),
+      );
+
+      await expect(
+        client.callTool('x_cluster-manager_deploy_app', {}, 'open', {
+          ...ELICIT,
+          waitForPage: true,
+          approvalPage: async () => undefined,
+        }),
+      ).rejects.toBeInstanceOf(MusterInputNotAcceptedError);
+    });
+
     it('runs the call the person approved', async () => {
       const { client, fetchMock } = setup({ consent: consent() });
       answerCalls(fetchMock, approvalRequired(), okResponse({ ok: true }));

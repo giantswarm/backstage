@@ -31,13 +31,13 @@ describe('useToolCallApproval', () => {
       expect(result.current.pending?.url).toBe(page('A').url),
     );
 
-    act(() => result.current.settle('accept'));
+    act(() => result.current.settle('accept', page('A').url));
     await expect(first).resolves.toBe('accept');
     await waitFor(() =>
       expect(result.current.pending?.url).toBe(page('B').url),
     );
 
-    act(() => result.current.settle('decline'));
+    act(() => result.current.settle('decline', page('B').url));
     await expect(second).resolves.toBe('decline');
     expect(result.current.pending).toBeUndefined();
   });
@@ -116,6 +116,36 @@ describe('useToolCallApproval cancelAll', () => {
     await act(async () => answer());
 
     await expect(asked).resolves.toBe('cancel');
+    expect(result.current.pending).toBeUndefined();
+  });
+
+  it('ignores the late answer to a cancelled request, not settling the next one', async () => {
+    const { result } = renderHook(() => useToolCallApproval('meadow'));
+    const settled = jest.fn();
+    act(() => {
+      void result.current.startApproval()(page('A'));
+    });
+    await waitFor(() => expect(result.current.pending).toBeDefined());
+    act(() => {
+      result.current.cancelAll();
+      void result.current.startApproval()(page('B')).then(settled);
+    });
+    await waitFor(() =>
+      expect(result.current.pending?.url).toBe(page('B').url),
+    );
+
+    // The decision on A comes back only now.
+    await act(async () => result.current.settle('accept', page('A').url));
+    expect(settled).not.toHaveBeenCalled();
+    expect(result.current.pending?.url).toBe(page('B').url);
+  });
+
+  it('leaves a request it cannot read to the consent dialog', async () => {
+    getApproval.mockRejectedValueOnce(new Error('no workload token'));
+    const { result } = renderHook(() => useToolCallApproval('meadow'));
+    await expect(
+      result.current.startApproval()(page('A')),
+    ).resolves.toBeUndefined();
     expect(result.current.pending).toBeUndefined();
   });
 });

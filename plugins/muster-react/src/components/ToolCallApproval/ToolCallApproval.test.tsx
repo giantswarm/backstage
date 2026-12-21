@@ -37,7 +37,7 @@ describe('ToolCallApproval', () => {
     await user.click(screen.getByRole('button', { name: 'Approve' }));
     expect(await screen.findByText('The request expired.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(onSettled).toHaveBeenCalledWith('cancel');
+    expect(onSettled).toHaveBeenCalledWith('cancel', pendingOf('A').url);
 
     // The queue moves on to B without the card leaving the page.
     rerender(
