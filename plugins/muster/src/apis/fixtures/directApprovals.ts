@@ -2,7 +2,10 @@ import type {
   ApprovalValue,
   ApprovalView,
 } from '@giantswarm/backstage-plugin-gs-common';
-import type { MusterCallOptions } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  MusterInputNotAcceptedError,
+  type MusterCallOptions,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /** The guest fixture mode signs in as, as muster names who a call acts for. */
 const FIXTURE_USER_EMAIL = 'guest@example.com';
@@ -79,8 +82,9 @@ export class DirectApprovals {
 
   /**
    * Asks the person about a call as muster does, and resolves once they
-   * approved it; fails in muster's words when they did not, or when the
-   * call gives no way to ask.
+   * approved it. A decline, or leaving it undecided, ends the call in
+   * {@link MusterInputNotAcceptedError}, as the portal's client ends it; a
+   * call that gives no way to ask fails in muster's words.
    */
   async ask(request: {
     origin: string;
@@ -143,10 +147,18 @@ export class DirectApprovals {
     if (action === 'accept' && decision === 'approved') {
       return;
     }
-    throw new Error(
-      decision === 'declined'
-        ? `approval_declined: you declined ${request.exposed}; it did not run`
-        : `approval_not_given: ${request.exposed} was not approved; it did not run`,
+    // As the portal's client ends such a call: muster answers the retry of a
+    // declined call with its declined result (approval_gate.go,
+    // declinedResult), and one still pending with its link again.
+    throw new MusterInputNotAcceptedError(
+      decision === 'declined' ? 'decline' : 'cancel',
+      {
+        cause: new Error(
+          decision === 'declined'
+            ? `declined: the person declined ${request.exposed}. It did not run.`
+            : `approval_required: ${title} is waiting for a decision. Approve or decline at ${url} then run the tool again.`,
+        ),
+      },
     );
   }
 }

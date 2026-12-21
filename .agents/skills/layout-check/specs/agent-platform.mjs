@@ -1321,6 +1321,40 @@ export default [
     path: '/software/apps/deploy?entity=component%3Adefault%2Funlisted-tool',
   },
   {
+    // The first chart no environment deploys: the second preselected, the
+    // first off in the picker with its reason.
+    name: 'Deploy app · two charts',
+    path: '/software/apps/deploy?entity=component%3Adefault%2Ftoolbox-charts',
+    setup: async ({ scenario, skip }) => {
+      if (scenario && scenario !== 'base') {
+        skip("the charts' offers are the base data set's");
+      }
+    },
+    states: [
+      {
+        name: 'chart picker open',
+        run: async ({ page }) => {
+          await page.locator('.bui-SelectTrigger').first().click();
+          await page.getByRole('listbox').waitFor();
+        },
+      },
+    ],
+  },
+  {
+    // Not signed in to cluster-manager on meadow: its sign-in on Version.
+    name: 'Deploy app · sign-in needed',
+    path: '/software/apps/deploy?entity=component%3Aplatform%2Fmetrics-exporter',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario && scenario !== 'base') {
+        skip('the state is the sign-in-needed scenario, from base');
+      }
+      const url = new URL(page.url());
+      url.searchParams.set('fixtures', 'sign-in-needed');
+      await page.goto(url.toString());
+      await page.getByText(/You have not signed in to it on meadow/).waitFor();
+    },
+  },
+  {
     name: 'Platform cluster',
     path: '/platform/clusters',
     setup: openCluster('workload'),

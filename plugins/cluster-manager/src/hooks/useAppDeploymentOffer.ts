@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useCallback, useMemo } from 'react';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '@backstage/core-plugin-api';
 import { catalogApiRef } from '@backstage/plugin-catalog-react';
 import { useInstallations } from '@giantswarm/backstage-plugin-gs-react';
@@ -15,6 +15,7 @@ import {
   type DeployableChart,
   type DeployableEntity,
 } from '../lib/appDeployments';
+import { ClusterManagerNotConnectedError } from '../lib/clusterManager';
 import {
   musterChartVersionsQueryKey,
   musterClusterManagerInfoQueryKey,
@@ -64,25 +65,71 @@ export type AppDeploymentOffer = {
    * are the same for every installation, only the allow list differs.
    */
   versions: ChartVersions | undefined;
-  /** Still asking muster and cluster-manager. */
-  isLoading: boolean;
   /**
    * The installations whose chart read failed for another reason than the
-   * allow list, with the reason: not offered, and named.
+   * allow list or a sign-in, with the reason: not offered, and named.
    */
   failures: { installation: string; message: string }[];
 };
 
+/** One chart of the entity and where it can be deployed. */
+export type ChartOffer = AppDeploymentOffer & { chart: DeployableChart };
+
 /**
- * Where a chart can be deployed: the installations whose muster registers a
- * cluster-manager with the app deployment tools (`get_info`), and whose
- * cluster-manager reads the chart, its registry on the allow list
- * (`list_chart_versions`, refused otherwise). No installation, no Deploy.
+ * An installation whose cluster-manager the person is not signed in to (or
+ * not connected to otherwise): whether it deploys a chart is unknown until
+ * they are, since its allow list is read with their sign-in.
  */
-export function useAppDeploymentOffer(
+export type ClusterManagerSignInNeeded = {
+  installation: string;
+  message: string;
+  /** muster asked for the person's sign-in, rather than some other refusal. */
+  signInRequired: boolean;
+};
+
+export type AppDeploymentOffers = {
+  /** Each chart of the entity, in its order, with where it is deployed. */
+  charts: ChartOffer[];
+  /** The installations that may deploy a chart once the person signs in. */
+  needsSignIn: ClusterManagerSignInNeeded[];
+  /**
+   * A chart is deployed somewhere, or may be once the person signs in: the
+   * Deploy button shows, and the flow opens on its steps.
+   */
+  mayDeploy: boolean;
+  /** Still asking muster and cluster-manager. */
+  isLoading: boolean;
+  /** The person signed in to an installation's cluster-manager: ask it again. */
+  refresh: (installation: string) => void;
+};
+
+const EMPTY_OFFER: AppDeploymentOffer = {
+  installations: [],
+  versions: undefined,
+  failures: [],
+};
+
+/** A chart's offer among `offers`, or none for a chart they do not name. */
+export function chartOfferOf(
+  offers: AppDeploymentOffers,
   chart: DeployableChart | undefined,
 ): AppDeploymentOffer {
+  return offers.charts.find(o => o.chart.url === chart?.url) ?? EMPTY_OFFER;
+}
+
+/**
+ * Where each of an entity's charts can be deployed: the installations whose
+ * muster registers a cluster-manager with the app deployment tools
+ * (`get_info`), and whose cluster-manager reads the chart, its registry on
+ * the allow list (`list_chart_versions`, refused otherwise). An installation
+ * whose cluster-manager the person is not signed in to is named in
+ * `needsSignIn`: its allow list cannot be read without them.
+ */
+export function useAppDeploymentOffers(
+  charts: DeployableChart[],
+): AppDeploymentOffers {
   const musterApi = useMusterPluginApi();
+  const queryClient = useQueryClient();
   const { installations } = useInstallations();
   const names = useMemo(
     () => installations.map(installation => installation.name),
@@ -103,45 +150,98 @@ export function useAppDeploymentOffer(
   const deploying = availability.available.filter((_, index) =>
     offersAppDeployment(infos[index]?.data),
   );
+  const pairs = charts.flatMap(chart =>
+    deploying.map(installation => ({ chart, installation })),
+  );
   const probes = useQueries({
-    queries: deploying.map(installation => ({
-      queryKey: musterChartVersionsQueryKey(
-        installation,
-        chart?.url ?? '',
-        false,
-      ),
+    queries: pairs.map(({ chart, installation }) => ({
+      queryKey: musterChartVersionsQueryKey(installation, chart.url, false),
       meta: NOT_PERSISTED,
-      enabled: Boolean(musterApi && chart),
+      enabled: Boolean(musterApi),
       queryFn: () =>
         new ClusterManagerClient(musterApi!, installation).listChartVersions(
-          chart!.url,
+          chart.url,
         ),
       staleTime: 5 * 60_000,
       retry: false,
     })),
   });
-  const accepting = deploying.filter((_, index) => probes[index]?.data);
-  const signature = accepting.join('|');
-  const offered = useMemo(
-    () => (signature ? signature.split('|') : []),
-    [signature],
+
+  const needsSignIn: ClusterManagerSignInNeeded[] = [];
+  const noteSignIn = (installation: string, error: unknown) => {
+    if (
+      error instanceof ClusterManagerNotConnectedError &&
+      !needsSignIn.some(n => n.installation === installation)
+    ) {
+      needsSignIn.push({
+        installation,
+        message: error.message,
+        signInRequired: error.signInRequired,
+      });
+    }
+  };
+  availability.available.forEach((installation, index) =>
+    noteSignIn(installation, infos[index]?.error),
   );
-  const failures = deploying.flatMap((installation, index) => {
-    const failure = probes[index]?.error;
-    return failure && !isRegistryNotAllowed(failure)
-      ? [{ installation, message: (failure as Error).message }]
-      : [];
+  pairs.forEach(({ installation }, index) =>
+    noteSignIn(installation, probes[index]?.error),
+  );
+
+  const chartOffers: ChartOffer[] = charts.map(chart => {
+    const answers = pairs.flatMap((pair, index) =>
+      pair.chart.url === chart.url
+        ? [{ installation: pair.installation, probe: probes[index] }]
+        : [],
+    );
+    const accepting = answers.filter(a => a.probe?.data);
+    return {
+      chart,
+      installations: accepting.map(a => a.installation),
+      versions: accepting[0]?.probe.data,
+      failures: answers.flatMap(({ installation, probe }) => {
+        const failure = probe?.error;
+        return failure &&
+          !isRegistryNotAllowed(failure) &&
+          !(failure instanceof ClusterManagerNotConnectedError)
+          ? [{ installation, message: (failure as Error).message }]
+          : [];
+      }),
+    };
   });
-  const first = deploying.findIndex((_, index) => probes[index]?.data);
+
+  const refresh = useCallback(
+    (installation: string) => {
+      void queryClient.invalidateQueries({
+        queryKey: musterClusterManagerInfoQueryKey(installation),
+      });
+      for (const chart of charts) {
+        for (const prereleases of [false, true]) {
+          void queryClient.invalidateQueries({
+            queryKey: musterChartVersionsQueryKey(
+              installation,
+              chart.url,
+              prereleases,
+            ),
+          });
+        }
+      }
+    },
+    [queryClient, charts],
+  );
+
   return {
-    installations: offered,
-    versions: first >= 0 ? probes[first].data : undefined,
-    failures,
+    charts: chartOffers,
+    needsSignIn,
+    mayDeploy:
+      chartOffers.some(o => o.installations.length > 0) ||
+      needsSignIn.length > 0,
     isLoading:
-      Boolean(musterApi && chart) &&
+      Boolean(musterApi) &&
+      charts.length > 0 &&
       (availability.isLoading ||
         infos.some(query => isAwaitingData(query)) ||
         probes.some(query => isAwaitingData(query))),
+    refresh,
   };
 }
 

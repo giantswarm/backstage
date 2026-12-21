@@ -95,6 +95,14 @@ export function notAcceptedAction(
 export class UrlElicitationAnswers {
   private readonly asked = new Set<string>();
 
+  /**
+   * How the person answered muster's approval page shown inline
+   * (`approvalPage`), when not `accept`: they declined the call, or left it
+   * undecided. The call then ends in {@link MusterInputNotAcceptedError},
+   * whatever muster words its answer to the retry as.
+   */
+  approvalNotAccepted: Exclude<MusterElicitationAction, 'accept'> | undefined;
+
   constructor(
     private readonly consentApi: ExternalUrlConsentApi,
     private readonly options: {
@@ -139,6 +147,9 @@ export class UrlElicitationAnswers {
         message: elicitation.message,
       });
       if (action) {
+        if (action !== 'accept') {
+          this.approvalNotAccepted = action;
+        }
         return action;
       }
     }

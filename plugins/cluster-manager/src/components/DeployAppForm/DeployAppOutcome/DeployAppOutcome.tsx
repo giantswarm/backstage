@@ -7,8 +7,9 @@ import { NotConnectedAlert } from '../../NotConnectedAlert';
 import { PartialWriteOutcome } from '../../PartialWriteOutcome';
 
 /**
- * What became of the write: cluster-manager's refusal (a declined approval
- * among them), the sign-in it needs, a Deploy that stopped partway (with
+ * What became of the write: an approval the person declined or left
+ * undecided (nothing was written), cluster-manager's refusal, the sign-in it
+ * needs, a Deploy that stopped partway (with
  * Continue), or the pull request of a Commit. A Deploy applied whole leaves
  * the page for the release's own.
  */
@@ -23,21 +24,20 @@ export function DeployAppOutcome({
   const { failure, notConnected, target, applied, committed } = form;
   return (
     <>
-      {failure &&
-        failure.kind !== 'not-connected' &&
-        (isApprovalWithheld(failure.message) ? (
-          <Alert
-            status="warning"
-            title="Not deployed: the approval was not given"
-            description={`Nothing was written. ${form.mode === 'commit' ? 'Commit' : 'Deploy'} asks for approval again.`}
-          />
-        ) : (
-          <Alert
-            status="danger"
-            title="cluster-manager refused"
-            description={failure.message}
-          />
-        ))}
+      {form.withheld && (
+        <Alert
+          status="warning"
+          title="Not deployed: the approval was not given"
+          description={`Nothing was written. ${form.mode === 'commit' ? 'Commit' : 'Deploy'} asks for approval again.`}
+        />
+      )}
+      {failure && failure.kind !== 'not-connected' && (
+        <Alert
+          status="danger"
+          title="cluster-manager refused"
+          description={failure.message}
+        />
+      )}
       {notConnected && target && (
         <NotConnectedAlert
           installation={target}
@@ -61,9 +61,4 @@ export function DeployAppOutcome({
       )}
     </>
   );
-}
-
-/** Whether muster did not run the write because the person withheld the approval. */
-function isApprovalWithheld(message: string): boolean {
-  return /approval_(declined|not_given)/.test(message);
 }

@@ -581,6 +581,13 @@ export class MusterApiClient implements MusterApi {
             installation,
           );
         }
+        // An approval the person declined or left undecided inline ends the
+        // call: muster answers the retry with its declined result, or asks
+        // again for a request still pending.
+        const withheld = input ? answers?.approvalNotAccepted : undefined;
+        if (withheld) {
+          throw new MusterInputNotAcceptedError(withheld, { cause: error });
+        }
         // With waitForPage every answer is the person's own: a decline or
         // cancel ends the call, whatever the server words it as.
         const notAccepted = waitForPage ? notAcceptedAction(input) : undefined;

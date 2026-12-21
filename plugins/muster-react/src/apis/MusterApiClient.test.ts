@@ -1429,6 +1429,88 @@ describe('MusterApiClient URL elicitations', () => {
     },
   );
 
+  describe('an approval shown inline', () => {
+    const APPROVAL_URL = 'https://muster.open.example/approvals/ABC';
+    const approvalRequired = () =>
+      errorResponse(428, {
+        error: {
+          name: 'MusterInputRequiredError',
+          message: 'Approve x_cluster-manager_deploy_app.',
+          elicitations: [
+            {
+              key: 'muster_approval',
+              url: APPROVAL_URL,
+              message: 'Approve x_cluster-manager_deploy_app.',
+            },
+          ],
+          requestState: 'approval-state',
+        },
+      });
+
+    it("ends in MusterInputNotAcceptedError on muster's declined result", async () => {
+      const consentApi = consent();
+      const { client, fetchMock } = setup({ consent: consentApi });
+      // muster's answer to the retry of a call the person declined
+      // (approval_gate.go, declinedResult).
+      const declined = errorResponse(422, {
+        error: {
+          name: 'MusterToolError',
+          message:
+            'declined: the person declined x_cluster-manager_deploy_app. It did not run.',
+        },
+      });
+      answerCalls(fetchMock, approvalRequired(), declined);
+      const approvalPage = jest.fn().mockResolvedValue('decline');
+
+      const error: unknown = await client
+        .callTool('x_cluster-manager_deploy_app', {}, 'open', {
+          ...ELICIT,
+          approvalPage,
+        })
+        .catch(e => e);
+
+      expect(error).toBeInstanceOf(MusterInputNotAcceptedError);
+      expect(error).toMatchObject({ action: 'decline' });
+      expect(approvalPage).toHaveBeenCalledWith({
+        url: APPROVAL_URL,
+        message: 'Approve x_cluster-manager_deploy_app.',
+      });
+      expect(consentApi.open).not.toHaveBeenCalled();
+      expect(callBodies(fetchMock)).toHaveLength(2);
+      expect(callBodies(fetchMock)[1].input.inputResponses).toEqual({
+        muster_approval: { action: 'decline' },
+      });
+    });
+
+    it('ends in MusterInputNotAcceptedError when muster asks again for an approval left undecided', async () => {
+      const { client, fetchMock } = setup({ consent: consent() });
+      answerCalls(fetchMock, approvalRequired(), approvalRequired());
+
+      const error: unknown = await client
+        .callTool('x_cluster-manager_deploy_app', {}, 'open', {
+          ...ELICIT,
+          approvalPage: async () => 'cancel' as const,
+        })
+        .catch(e => e);
+
+      expect(error).toBeInstanceOf(MusterInputNotAcceptedError);
+      expect(error).toMatchObject({ action: 'cancel' });
+      expect(callBodies(fetchMock)).toHaveLength(2);
+    });
+
+    it('runs the call the person approved', async () => {
+      const { client, fetchMock } = setup({ consent: consent() });
+      answerCalls(fetchMock, approvalRequired(), okResponse({ ok: true }));
+
+      await expect(
+        client.callTool('x_cluster-manager_deploy_app', {}, 'open', {
+          ...ELICIT,
+          approvalPage: async () => 'accept' as const,
+        }),
+      ).resolves.toEqual({ ok: true });
+    });
+  });
+
   it("keeps muster's answer to a declined sign-in on a tool no connector owns", async () => {
     const consentApi = consent('decline');
     const { client, fetchMock } = setup({ consent: consentApi });

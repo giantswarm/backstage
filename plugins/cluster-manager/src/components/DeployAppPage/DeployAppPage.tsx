@@ -29,8 +29,13 @@ import {
   type DeployAppStep,
 } from '../../hooks/useDeployAppForm';
 import { useDeployableEntity } from '../../hooks/useAppDeploymentOffer';
-import type { DeployableChart } from '../../lib/appDeployments';
+import {
+  chartNotOfferedReason,
+  type DeployableChart,
+} from '../../lib/appDeployments';
+import { CLUSTER_MANAGER_SERVER } from '../../lib/clusterManager';
 import { writeLabel } from '../CreateClusterForm';
+import { NotConnectedAlert } from '../NotConnectedAlert';
 import {
   DeployAppClusterFields,
   DeployAppConfigurationFields,
@@ -176,12 +181,14 @@ function DeployAppFlow(props: FlowProps) {
     (step: DeployAppStep) => `${links.step(step)}${search}`,
     [links, search],
   );
-  const { offer } = form;
+  const { offers } = form;
 
-  if (offer.installations.length === 0) {
+  // Steps once a chart is deployed somewhere, or may be after a sign-in;
+  // the reason only when no chart is.
+  if (!offers.mayDeploy) {
     return (
       <Frame {...props} form={form} step="version" hrefOf={hrefOf}>
-        {offer.isLoading ? (
+        {offers.isLoading ? (
           <LoadingIndicator label="Reading where the app can be deployed…" />
         ) : (
           <EmptyStateCard
@@ -249,15 +256,12 @@ function DeployAppFlow(props: FlowProps) {
   );
 }
 
-/** Why no environment deploys the chart: none deploys apps, or none takes the chart's registry. */
+/** Why no environment deploys any of the charts: none deploys apps, or none takes their registries. */
 function noOfferReason(form: DeployAppForm): string {
-  const { offer, chart } = form;
-  if (offer.failures.length > 0) {
-    return `The chart could not be read: ${offer.failures
-      .map(f => `${f.installation}: ${f.message}`)
-      .join('; ')}`;
-  }
-  return `None of your environments deploys ${chart?.ref ?? 'this chart'}: their cluster-manager deploys no apps, or does not allow charts from ${chart?.registry ?? 'its registry'}.`;
+  const reasons = form.offers.charts.map(o => chartNotOfferedReason(o));
+  return reasons.length === 1
+    ? reasons[0]
+    : `None of your environments deploys this app's charts. ${reasons.join(' ')}`;
 }
 
 type StepProps = FlowProps & {
@@ -357,6 +361,17 @@ function VersionStep(props: StepProps) {
         The chart and the version to deploy, and whether the deployment follows
         newer versions on its own.
       </WizardStepHeading>
+      {form.offers.needsSignIn.map(needed => (
+        <NotConnectedAlert
+          key={needed.installation}
+          installation={needed.installation}
+          message={needed.message}
+          signInRequired={needed.signInRequired}
+          action="Apps are deployed"
+          server={CLUSTER_MANAGER_SERVER}
+          onSignedIn={() => form.offers.refresh(needed.installation)}
+        />
+      ))}
       <form
         onSubmit={event => {
           event.preventDefault();

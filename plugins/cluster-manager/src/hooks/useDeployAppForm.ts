@@ -2,12 +2,12 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
 import {
+  MusterInputNotAcceptedError,
   useToolCallApproval,
   type MusterCallOptions,
 } from '@giantswarm/backstage-plugin-muster-react';
 import {
   useFieldValidation,
-  useOpenGeneration,
   useSelectFieldError,
 } from '@giantswarm/backstage-plugin-ui-react';
 
@@ -47,7 +47,8 @@ import {
   useManagedClusters,
 } from './useClusterManager';
 import {
-  useAppDeploymentOffer,
+  chartOfferOf,
+  useAppDeploymentOffers,
   useChartVersions,
 } from './useAppDeploymentOffer';
 
@@ -76,12 +77,17 @@ type Write = {
 export function useDeployAppForm({
   charts,
 }: {
-  /** The charts the entity deploys; the first is preselected. */
+  /** The charts the entity deploys; the first one deployed is preselected. */
   charts: DeployableChart[];
 }) {
   const [chartUrl, setChartUrlState] = useState<string>();
-  const chart = charts.find(c => c.url === chartUrl) ?? charts[0];
-  const offer = useAppDeploymentOffer(chart);
+  const offers = useAppDeploymentOffers(charts);
+  const firstOffered = offers.charts.find(
+    o => o.installations.length > 0,
+  )?.chart;
+  const chart =
+    charts.find(c => c.url === chartUrl) ?? firstOffered ?? charts[0];
+  const offer = chartOfferOf(offers, chart);
 
   // Version
   const [version, setVersion] = useState<string>();
@@ -145,7 +151,11 @@ export function useDeployAppForm({
   const [applied, setApplied] = useState<AppWriteResult>();
   const [committed, setCommitted] = useState<AppWriteResult>();
   const [failure, setFailure] = useState<NodePoolWriteFailure>();
-  const startAnswer = useOpenGeneration(true);
+  /** The person withheld muster's approval of the write: nothing was written. */
+  const [withheld, setWithheld] = useState(false);
+  // Moves on with every change to the form: a dry run answered for an
+  // earlier state of it is dropped.
+  const generation = useRef(0);
 
   const settings: VersionSettings = {
     version: chosenVersion,
@@ -231,10 +241,13 @@ export function useDeployAppForm({
 
   /** Anything chosen since the review: it is no longer about the form. */
   const invalidateReview = () => {
+    generation.current += 1;
+    setJudging(false);
     setVerdicts(undefined);
     setReviewed(undefined);
     setMode(undefined);
     setFailure(undefined);
+    setWithheld(false);
   };
   const changed =
     <T>(set: (value: T) => void) =>
@@ -259,16 +272,23 @@ export function useDeployAppForm({
   const checkTool = offersTool(info, CLUSTER_MANAGER_TOOLS.checkAppDeployment);
   const commitOffered = offersCommit(info, CLUSTER_MANAGER_TOOLS.deployApp);
 
-  /** The dry runs of the form as it stands, one per mode offered. */
+  /**
+   * The dry runs of the form as it stands, one per mode offered. Through
+   * `deploy_app` (no check tool) muster asks for each, so they run one after
+   * the other, Commit's first, and the person decides one request at a time.
+   */
   const judge = async (judged: DeployAppInput): Promise<boolean> => {
     if (!client) {
       return false;
     }
+    generation.current += 1;
+    const started = generation.current;
+    const isCurrent = () => generation.current === started;
     setJudging(true);
     setApplied(undefined);
     setCommitted(undefined);
     setFailure(undefined);
-    const isCurrent = startAnswer();
+    setWithheld(false);
     try {
       const answers = await judgeModes(
         dryRunMode =>
@@ -277,6 +297,7 @@ export function useDeployAppForm({
             approvalPage: approval.approvalPage,
           }),
         commitOffered,
+        { sequential: !checkTool },
       );
       if (!isCurrent()) {
         return false;
@@ -319,7 +340,10 @@ export function useDeployAppForm({
       }
       return client.deployApp(sent, sentMode, approvalPage);
     },
-    onMutate: () => setFailure(undefined),
+    onMutate: () => {
+      setFailure(undefined);
+      setWithheld(false);
+    },
     onSuccess: async () => {
       if (target) {
         await queryClient.invalidateQueries({
@@ -327,7 +351,13 @@ export function useDeployAppForm({
         });
       }
     },
-    onError: (error: Error) => setFailure(classifyNodePoolWriteFailure(error)),
+    onError: (error: Error) => {
+      if (error instanceof MusterInputNotAcceptedError) {
+        setWithheld(true);
+      } else {
+        setFailure(classifyNodePoolWriteFailure(error));
+      }
+    },
   });
   const { mutateAsync } = write;
 
@@ -372,6 +402,7 @@ export function useDeployAppForm({
     charts,
     chart,
     setChartUrl,
+    offers,
     offer,
     // Version
     versions,
@@ -429,6 +460,7 @@ export function useDeployAppForm({
     applied,
     committed,
     failure,
+    withheld,
     notConnected,
     onSignedIn,
     approval,

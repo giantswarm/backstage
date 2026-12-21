@@ -583,6 +583,27 @@ const TEMPLATES: Template[] = [
   },
   {
     kind: 'Component',
+    name: 'toolbox-charts',
+    title: 'Toolbox charts',
+    description:
+      'Two charts: one from a registry cluster-manager does not allow, one it does.',
+    type: 'helm-chart',
+    // The first chart cannot be deployed anywhere, the second can.
+    annotations: {
+      'giantswarm.io/helmcharts': [
+        'charts.example.org/tools/toolbox',
+        'gsoci.azurecr.io/charts/giantswarm/toolbox-agent',
+      ].join(','),
+    },
+    owner: 'team-cedar',
+    lifecycle: 'experimental',
+    tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
+    pageShows:
+      'Deploy of an entity whose first chart no environment deploys: the flow preselects the second, and the Chart picker shows the first off, with the reason.',
+    deploymentsShows: 'Two charts no environment runs: Not deployed.',
+  },
+  {
+    kind: 'Component',
     name: 'search',
     description: 'Full-text search over the shop’s products.',
     type: 'service',

@@ -6,6 +6,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useParams } from 'react-router-dom';
 import {
+  MusterInputNotAcceptedError,
   musterApiRef,
   type MusterApi,
   type MusterCallOptions,
@@ -17,6 +18,7 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import type { AppWriteResult, DeployableChart } from '../../lib/appDeployments';
+import type { AppDeploymentOffers } from '../../hooks/useAppDeploymentOffer';
 import { DeployAppPage, type DeployAppLinks } from './DeployAppPage';
 
 jest.mock('@giantswarm/backstage-plugin-muster-react', () =>
@@ -51,22 +53,50 @@ const CHART: DeployableChart = {
   name: 'loki',
 };
 
-// Where the chart is offered and its versions are the hooks' own rules,
-// tested with the fixture cluster-manager: here, one environment.
+const UNLISTED: DeployableChart = {
+  ref: 'charts.example.org/tools/toolbox',
+  url: 'oci://charts.example.org/tools/toolbox',
+  registry: 'charts.example.org',
+  name: 'toolbox',
+};
+
+/** The entity's charts and where they are offered, set per test. */
+let mockCharts: DeployableChart[] = [CHART];
+let mockOffers: AppDeploymentOffers;
+const offered = (
+  charts: DeployableChart[],
+  installations: (chart: DeployableChart) => string[],
+  needsSignIn: AppDeploymentOffers['needsSignIn'] = [],
+): AppDeploymentOffers => {
+  const chartOffers = charts.map(chart => ({
+    chart,
+    installations: installations(chart),
+    versions: undefined,
+    failures: [],
+  }));
+  return {
+    charts: chartOffers,
+    needsSignIn,
+    mayDeploy:
+      chartOffers.some(o => o.installations.length > 0) ||
+      needsSignIn.length > 0,
+    isLoading: false,
+    refresh: jest.fn(),
+  };
+};
+
+// Where the charts are offered and their versions are the hooks' own rules,
+// tested with the fixture cluster-manager: here, set per test.
 jest.mock('../../hooks/useAppDeploymentOffer', () => ({
+  ...jest.requireActual('../../hooks/useAppDeploymentOffer'),
   useDeployableEntity: (ref: string | undefined) => ({
     entity: ref ? { metadata: { name: 'loki', title: 'Loki' } } : undefined,
     notFound: !ref,
-    charts: ref ? [CHART] : [],
+    charts: ref ? mockCharts : [],
     isLoading: false,
     error: null,
   }),
-  useAppDeploymentOffer: () => ({
-    installations: ['inst-1'],
-    versions: undefined,
-    failures: [],
-    isLoading: false,
-  }),
+  useAppDeploymentOffers: () => mockOffers,
   useChartVersions: () => ({
     versions: {
       chart: CHART.url,
@@ -125,6 +155,11 @@ function result(args: Record<string, unknown>): AppWriteResult {
   };
 }
 
+/** cluster-manager's get_info, set per test: the check tool, commit. */
+let mockInfo: { checkTool: boolean; commit: boolean };
+/** Holds the check tool's answer until the test lets it go, when set. */
+let mockCheckGate: Promise<void> | undefined;
+
 function makeMusterApi() {
   const callTool = jest.fn(
     async (
@@ -137,11 +172,15 @@ function makeMusterApi() {
         case 'x_cluster-manager_get_info':
           return {
             version: '0.41.0',
-            modes: { apply: true, commit: false, commitTools: [] },
+            modes: {
+              apply: true,
+              commit: mockInfo.commit,
+              commitTools: mockInfo.commit ? ['deploy_app'] : [],
+            },
             tools: [
               'list_clusters',
               'list_chart_versions',
-              'check_app_deployment',
+              ...(mockInfo.checkTool ? ['check_app_deployment'] : []),
               'deploy_app',
             ],
           };
@@ -152,15 +191,22 @@ function makeMusterApi() {
             ],
           };
         case 'x_cluster-manager_check_app_deployment':
+          await mockCheckGate;
           return result({ ...args, dryRun: true });
         case 'x_cluster-manager_deploy_app': {
-          const action = await options?.approvalPage?.({ url: APPROVAL_URL });
+          // muster asks for every call, a dry run too; the client ends a
+          // call whose approval was withheld so.
+          const action = await options?.approvalPage?.({
+            url: `${APPROVAL_URL}-${String(args.mode)}`,
+          });
           if (action !== 'accept') {
-            throw new Error(
-              'approval_declined: you declined x_cluster-manager_deploy_app; it did not run',
-            );
+            throw new MusterInputNotAcceptedError(action ?? 'cancel', {
+              cause: new Error(
+                'declined: the person declined x_cluster-manager_deploy_app. It did not run.',
+              ),
+            });
           }
-          return { ...result(args), dryRun: false };
+          return { ...result(args), dryRun: args.dryRun === true };
         }
         default:
           throw new Error(`unexpected tool ${name}`);
@@ -274,6 +320,13 @@ async function toReview(user: ReturnType<typeof userEvent.setup>) {
   ).toBeInTheDocument();
 }
 
+beforeEach(() => {
+  mockCharts = [CHART];
+  mockOffers = offered([CHART], () => ['inst-1']);
+  mockInfo = { checkTool: true, commit: false };
+  mockCheckGate = undefined;
+});
+
 describe('DeployAppPage', () => {
   it('checks the deployment with the check tool and deploys it once approved, landing on its page', async () => {
     const user = userEvent.setup();
@@ -302,7 +355,7 @@ describe('DeployAppPage', () => {
     expect(await screen.findByText('Approve this action')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Approve' }));
     expect(decideApproval).toHaveBeenCalledWith(
-      APPROVAL_URL,
+      `${APPROVAL_URL}-apply`,
       'approve',
       'd',
       'inst-1',
@@ -364,5 +417,152 @@ describe('DeployAppPage', () => {
         ([name]) => name === 'x_cluster-manager_check_app_deployment',
       ),
     ).toBe(false);
+  });
+
+  it('asks for the approval of each dry run in turn where cluster-manager has no check tool, Commit first', async () => {
+    mockInfo = { checkTool: false, commit: true };
+    const user = userEvent.setup();
+    const { callTool, decideApproval } = await renderPage();
+    await screen.findByRole('heading', { name: 'Choose the version' });
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(
+      await screen.findByRole('button', {
+        name: /Choose a workload cluster\s*Workload cluster/,
+      }),
+    );
+    await user.click(await screen.findByRole('option', { name: /wc1/ }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByRole('textbox', { name: 'Values' });
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+
+    // One request on screen: Commit's; Deploy's waits until it is decided.
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    await waitFor(() =>
+      expect(decideApproval).toHaveBeenCalledWith(
+        `${APPROVAL_URL}-commit`,
+        'approve',
+        'd',
+        'inst-1',
+      ),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Review and deploy' }),
+    ).toBeInTheDocument();
+    expect(decideApproval).toHaveBeenLastCalledWith(
+      `${APPROVAL_URL}-apply`,
+      'approve',
+      'd',
+      'inst-1',
+    );
+    const dryRuns = callTool.mock.calls
+      .filter(([name]) => name === 'x_cluster-manager_deploy_app')
+      .map(([, args]) => args.mode);
+    expect(dryRuns).toEqual(['commit', 'apply']);
+    // Both modes passed: neither was cancelled by the other's request.
+    expect(screen.getByRole('radio', { name: /Commit/ })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: /Deploy/ })).toBeEnabled();
+  });
+
+  it('drops a dry run answered for values changed while it ran, and deploys the values as they are', async () => {
+    let release!: () => void;
+    mockCheckGate = new Promise(resolve => {
+      release = resolve;
+    });
+    const user = userEvent.setup();
+    const { callTool } = await renderPage();
+    await screen.findByRole('heading', { name: 'Choose the version' });
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(
+      await screen.findByRole('button', {
+        name: /Choose a workload cluster\s*Workload cluster/,
+      }),
+    );
+    await user.click(await screen.findByRole('option', { name: /wc1/ }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    const values = await screen.findByRole('textbox', { name: 'Values' });
+    await user.type(values, 'replicaCount: 2');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await waitFor(() =>
+      expect(
+        callTool.mock.calls.filter(
+          ([name]) => name === 'x_cluster-manager_check_app_deployment',
+        ),
+      ).toHaveLength(1),
+    );
+
+    // Edited while it says Checking…, then the earlier answer comes in.
+    await user.clear(values);
+    await user.type(values, 'replicaCount: 3');
+    mockCheckGate = undefined;
+    release();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(
+      screen.queryByRole('heading', { name: 'Review and deploy' }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Review and deploy' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Deploy' }));
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    await screen.findByRole('heading', {
+      name: 'App inst-1/helmrelease/org-acme/wc1-loki',
+    });
+    const write = callTool.mock.calls.find(
+      ([name, args]) =>
+        name === 'x_cluster-manager_deploy_app' && args.dryRun !== true,
+    )!;
+    expect(write[1].values).toEqual({ replicaCount: 3 });
+  });
+
+  it('preselects the first chart an environment deploys, the others off with the reason', async () => {
+    mockCharts = [UNLISTED, CHART];
+    mockOffers = offered(mockCharts, chart =>
+      chart === CHART ? ['inst-1'] : [],
+    );
+    const user = userEvent.setup();
+    await renderPage();
+    await screen.findByRole('heading', { name: 'Choose the version' });
+    expect(screen.queryByText('This app cannot be deployed here')).toBeNull();
+    const picker = screen.getByRole('button', { name: /Chart/ });
+    expect(picker).toHaveTextContent(CHART.ref);
+    await user.click(picker);
+    const off = await screen.findByRole('option', {
+      name: new RegExp(UNLISTED.ref.replace(/\./g, '\\.')),
+    });
+    expect(off).toHaveAttribute('aria-disabled', 'true');
+    expect(off).toHaveTextContent('No environment allows charts.example.org');
+  });
+
+  it('says the app cannot be deployed only when no chart is', async () => {
+    mockCharts = [UNLISTED];
+    mockOffers = offered(mockCharts, () => []);
+    await renderPage();
+    expect(
+      await screen.findByText('This app cannot be deployed here'),
+    ).toBeInTheDocument();
+  });
+
+  it('offers the sign-in to cluster-manager on the Version step, and asks again once signed in', async () => {
+    mockOffers = offered([CHART], () => [], [
+      {
+        installation: 'inst-1',
+        message: 'Sign in to cluster-manager to use its tools.',
+        signInRequired: true,
+      },
+    ]);
+    const user = userEvent.setup();
+    await renderPage();
+    await screen.findByRole('heading', { name: 'Choose the version' });
+    expect(
+      screen.getByText(/You have not signed in to it on inst-1/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/The versions are listed once you are signed in/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sign-in lands' }));
+    expect(mockOffers.refresh).toHaveBeenCalledWith('inst-1');
   });
 });

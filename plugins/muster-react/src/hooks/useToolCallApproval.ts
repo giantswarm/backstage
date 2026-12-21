@@ -27,28 +27,52 @@ export type ToolCallApprovalState = {
   settle: (action: MusterElicitationAction) => void;
 };
 
+type QueuedApproval = PendingToolCallApproval & {
+  resolve: (action: MusterElicitationAction) => void;
+};
+
 /**
  * Lets a page decide, inline, the approval muster asks for before a tool call
  * the person started (a tool whose connector is set to Ask): the call's
  * `approvalPage` reads the request (`getApproval`), shows it through
  * `pending` and waits for {@link ToolCallApprovalState.settle}, which
- * {@link ToolCallApproval} calls once the person decided. A request muster
- * does not show the portal goes to the consent dialog instead. Leaving the
- * page answers `cancel`.
+ * {@link ToolCallApproval} calls once the person decided. Requests of calls
+ * that run side by side wait their turn: the person decides one at a time,
+ * in the order muster asked. A request muster does not show the portal goes
+ * to the consent dialog instead. Leaving the page answers `cancel` to every
+ * request waiting.
  */
 export function useToolCallApproval(installation: string | undefined) {
   const musterApi = useMusterPluginApi();
   const [pending, setPending] = useState<PendingToolCallApproval>();
-  const resolver = useRef<(action: MusterElicitationAction) => void>();
+  const queue = useRef<QueuedApproval[]>([]);
 
-  const settle = useCallback((action: MusterElicitationAction) => {
-    const resolve = resolver.current;
-    resolver.current = undefined;
-    setPending(undefined);
-    resolve?.(action);
+  const show = useCallback(() => {
+    const [next] = queue.current;
+    setPending(
+      next
+        ? { url: next.url, installation: next.installation, view: next.view }
+        : undefined,
+    );
   }, []);
 
-  useEffect(() => () => resolver.current?.('cancel'), []);
+  const settle = useCallback(
+    (action: MusterElicitationAction) => {
+      const decided = queue.current.shift();
+      show();
+      decided?.resolve(action);
+    },
+    [show],
+  );
+
+  useEffect(
+    () => () => {
+      const waiting = queue.current;
+      queue.current = [];
+      waiting.forEach(request => request.resolve('cancel'));
+    },
+    [],
+  );
 
   const approvalPage = useCallback(
     async (
@@ -66,14 +90,20 @@ export function useToolCallApproval(installation: string | undefined) {
       if (!('view' in lookup)) {
         return undefined;
       }
-      // One request at a time: an earlier one still on screen is cancelled.
-      resolver.current?.('cancel');
+      // One request on screen at a time: a later one waits its turn.
       return new Promise<MusterElicitationAction>(resolve => {
-        resolver.current = resolve;
-        setPending({ url: page.url, installation, view: lookup.view });
+        queue.current.push({
+          url: page.url,
+          installation,
+          view: lookup.view,
+          resolve,
+        });
+        if (queue.current.length === 1) {
+          show();
+        }
       });
     },
-    [musterApi, installation],
+    [musterApi, installation, show],
   );
 
   return { pending, approvalPage, settle } satisfies ToolCallApprovalState;

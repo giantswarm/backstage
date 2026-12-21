@@ -1,4 +1,5 @@
 import {
+  MusterInputNotAcceptedError,
   MusterUnauthorizedError,
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster-react';
@@ -276,6 +277,19 @@ describe('ClusterManagerClient app deployments', () => {
       urlElicitation: true,
       approvalPage,
     });
+  });
+
+  it('passes on an approval the person withheld, not muster’s answer', async () => {
+    const { api, callTool } = makeMusterApi();
+    const withheld = new MusterInputNotAcceptedError('decline');
+    callTool.mockRejectedValueOnce(withheld);
+    await expect(
+      new ClusterManagerClient(api, 'gazelle').deployApp(
+        INPUT,
+        'apply',
+        jest.fn(),
+      ),
+    ).rejects.toBe(withheld);
   });
 
   it('lists a chart’s versions, pre-releases only when asked', async () => {

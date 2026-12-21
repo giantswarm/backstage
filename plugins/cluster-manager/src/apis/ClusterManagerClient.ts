@@ -3,6 +3,7 @@ import type {
   MusterCallOptions,
 } from '@giantswarm/backstage-plugin-muster-react';
 import {
+  MusterInputNotAcceptedError,
   portalSessionError,
   PortalSessionEndedError,
 } from '@giantswarm/backstage-plugin-muster-react';
@@ -76,6 +77,11 @@ export class ClusterManagerClient {
         ...(options ? [options] : []),
       );
     } catch (error) {
+      // The person withheld muster's approval: the caller says so, not
+      // muster's answer to the retry.
+      if (error instanceof MusterInputNotAcceptedError) {
+        throw error;
+      }
       // The portal refusing the session token is said as that, never in its
       // words: nothing reached muster (`lib/portalSession.ts`).
       const ended = portalSessionError(error);

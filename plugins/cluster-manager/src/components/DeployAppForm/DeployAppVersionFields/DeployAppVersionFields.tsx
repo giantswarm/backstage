@@ -39,7 +39,7 @@ export function DeployAppVersionFields({ form }: { form: DeployAppForm }) {
         <Select
           label="Chart"
           isRequired
-          options={charts.map(c => ({ id: c.url, label: c.ref }))}
+          options={chartOptions(form)}
           selectedKey={chart?.url ?? null}
           onSelectionChange={key => key && form.setChartUrl(String(key))}
         />
@@ -103,6 +103,31 @@ export function DeployAppVersionFields({ form }: { form: DeployAppForm }) {
 }
 
 /**
+ * The charts to pick from: one no environment deploys is off, with the
+ * reason. Whether one is deployed is unknown while the environments are
+ * asked, and while the person is not signed in to one of them: it stays on.
+ */
+function chartOptions(form: DeployAppForm) {
+  const { offers } = form;
+  const settled = !offers.isLoading && offers.needsSignIn.length === 0;
+  return offers.charts.map(offer => {
+    const off = settled && offer.installations.length === 0;
+    return {
+      id: offer.chart.url,
+      label: offer.chart.ref,
+      // One line under the option: the full reason is the empty state's.
+      ...(off && {
+        disabled: true,
+        description:
+          offer.failures.length > 0
+            ? 'Could not be read'
+            : `No environment allows ${offer.chart.registry}`,
+      }),
+    };
+  });
+}
+
+/**
  * The version picker: while the versions are read, a progress line in its
  * place; where the read failed, the error with Try again.
  */
@@ -111,6 +136,13 @@ function VersionPicker({ form }: { form: DeployAppForm }) {
   const hasRange = Boolean(form.range.trim());
   if (versions.isLoading) {
     return <LoadingIndicator label="Reading the chart's versions…" />;
+  }
+  if (form.offer.installations.length === 0 && form.offers.needsSignIn.length) {
+    return (
+      <Text variant="body-medium" color="secondary">
+        The versions are listed once you are signed in to cluster-manager above.
+      </Text>
+    );
   }
   if (versions.error) {
     return (

@@ -321,3 +321,22 @@ export function describeVersion(app: AppDeploymentInfo): string {
   }
   return app.resolves || app.tag || app.version || '';
 }
+
+/**
+ * Why no environment deploys a chart: its read failed, or no environment's
+ * cluster-manager deploys apps or takes its registry.
+ */
+export function chartNotOfferedReason({
+  chart,
+  failures,
+}: {
+  chart: DeployableChart;
+  failures: { installation: string; message: string }[];
+}): string {
+  if (failures.length > 0) {
+    return `${chart.ref} could not be read: ${failures
+      .map(f => `${f.installation}: ${f.message}`)
+      .join('; ')}`;
+  }
+  return `None of your environments deploys ${chart.ref}: their cluster-manager deploys no apps, or does not allow charts from ${chart.registry}.`;
+}

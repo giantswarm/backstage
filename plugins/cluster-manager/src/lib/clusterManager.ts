@@ -1097,7 +1097,9 @@ export function classifyClusterManagerError(error: unknown): Error {
     return error;
   }
   const message = error instanceof Error ? error.message : String(error);
-  if (looksNotConnected(message)) {
+  // muster's 401 asking for the sign-in to the server is one, whatever its
+  // words.
+  if (looksNotConnected(message) || musterSignInRequiredOf(error)) {
     return new ClusterManagerNotConnectedError(message, { cause: error });
   }
   const details = toolErrorDetails(error);

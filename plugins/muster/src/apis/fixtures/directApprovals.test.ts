@@ -1,3 +1,5 @@
+import { MusterInputNotAcceptedError } from '@giantswarm/backstage-plugin-muster-react';
+
 import { DirectApprovals, fixtureMusterOrigin } from './directApprovals';
 
 const REQUEST = {
@@ -37,10 +39,10 @@ describe('DirectApprovals', () => {
     );
   });
 
-  it('fails in muster’s words when the person declined, or left the page', async () => {
+  it('ends the call as the portal client does when the person declined, or left the page', async () => {
     const approvals = new DirectApprovals();
-    await expect(
-      approvals.ask({
+    const declined: unknown = await approvals
+      .ask({
         ...REQUEST,
         options: {
           approvalPage: async ({ url }) => {
@@ -48,13 +50,20 @@ describe('DirectApprovals', () => {
             return 'decline';
           },
         },
-      }),
-    ).rejects.toThrow(/approval_declined/);
-    await expect(
-      approvals.ask({
-        ...REQUEST,
-        options: { approvalPage: async () => 'cancel' },
-      }),
-    ).rejects.toThrow(/approval_not_given/);
+      })
+      .catch(e => e);
+    expect(declined).toBeInstanceOf(MusterInputNotAcceptedError);
+    expect(declined).toMatchObject({
+      action: 'decline',
+      cause: {
+        message:
+          'declined: the person declined x_cluster-manager_deploy_app. It did not run.',
+      },
+    });
+    const left: unknown = await approvals
+      .ask({ ...REQUEST, options: { approvalPage: async () => 'cancel' } })
+      .catch(e => e);
+    expect(left).toBeInstanceOf(MusterInputNotAcceptedError);
+    expect(left).toMatchObject({ action: 'cancel' });
   });
 });

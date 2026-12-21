@@ -29,7 +29,12 @@ export {
 } from './components/DeployAppPage';
 export * from './lib/appDeployments';
 export {
-  useAppDeploymentOffer,
+  chartOfferOf,
+  useAppDeploymentOffers,
+  type AppDeploymentOffer,
+  type AppDeploymentOffers,
+  type ChartOffer,
+  type ClusterManagerSignInNeeded,
   useDeployableEntity,
 } from './hooks/useAppDeploymentOffer';
 export { DeployAppButton } from './components/DeployAppButton';

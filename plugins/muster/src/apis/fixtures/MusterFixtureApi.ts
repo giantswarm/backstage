@@ -184,6 +184,30 @@ function providerAppGrantError(
 }
 
 /** Whether calls to a reachable installation fail, as in `error`. */
+/**
+ * The server the person has not signed in to in the `sign-in-needed`
+ * scenario, and where: its tools fail with muster-backend's 401 until they
+ * sign in (`signInServer`), until the page reloads.
+ */
+const SIGN_IN_NEEDED = {
+  server: 'cluster-manager',
+  installation: FIXTURE_INSTALLATION,
+} as const;
+
+/** Whether the person still has to sign in to `server` on `installation`. */
+function needsServerSignIn(
+  installation: string,
+  server: string,
+  signedIn: ReadonlySet<string>,
+): boolean {
+  return (
+    fixtureScenario() === 'sign-in-needed' &&
+    installation === SIGN_IN_NEEDED.installation &&
+    server === SIGN_IN_NEEDED.server &&
+    !signedIn.has(`${installation}/${server}`)
+  );
+}
+
 function failsInScenario(installation: string): boolean {
   return fixtureScenario() === 'error' && !isUnreachable(installation);
 }
@@ -393,6 +417,14 @@ export class MusterFixtureApi implements MusterApi {
       registered?.servedOn?.(target) === false ? undefined : registered;
     if (registered && !tool) {
       throw new Error(`Tool not found: ${name}`);
+    }
+    if (tool && needsServerSignIn(target, tool.server, this.serverSignIns)) {
+      throw new MusterUnauthorizedError(
+        `Sign in to ${tool.server} to use its tools.`,
+        'server_sign_in_required',
+        tool.server,
+        target,
+      );
     }
     const handler = tool?.handler ?? coreToolHandlers.get(name);
     if (!handler) {
@@ -832,7 +864,9 @@ export class MusterFixtureApi implements MusterApi {
         ...connectors.map(authStatusOf),
         ...this.servers.map(name => ({
           name,
-          status: 'connected' as const,
+          status: needsServerSignIn(target, name, this.serverSignIns)
+            ? ('auth_required' as const)
+            : ('connected' as const),
         })),
       ],
       // The person's ChatGPT login, which the agent of the data set's
@@ -852,6 +886,7 @@ export class MusterFixtureApi implements MusterApi {
     const target = this.reachable(installation);
     const name = typeof server === 'string' ? server : server.app;
     musterFixtureState().signIn(target, name);
+    this.serverSignIns.add(`${target}/${name}`);
     return { status: 'connected', message: `${name} is connected.` };
   }
 
@@ -862,6 +897,7 @@ export class MusterFixtureApi implements MusterApi {
     const target = this.reachable(installation);
     const name = typeof server === 'string' ? server : server.app;
     musterFixtureState().signOut(target, name);
+    this.serverSignIns.delete(`${target}/${name}`);
     return { status: 'signed_out', message: `Signed out of ${name}.` };
   }
 
@@ -875,6 +911,12 @@ export class MusterFixtureApi implements MusterApi {
    * or decided on muster's approval page, for this page load.
    */
   private readonly directApprovals = new DirectApprovals();
+
+  /**
+   * The servers the person signed in to in this page load
+   * (`installation/server`): in `sign-in-needed`, their tools answer.
+   */
+  private readonly serverSignIns = new Set<string>();
 
   /** Decisions taken on the fixture approvals, by link, for this page load. */
   private readonly approvalDecisions = new Map<
