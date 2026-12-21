@@ -35,7 +35,8 @@ function capitalized(text: string): string {
 
 /**
  * The state of a hostname's certificate at `now`, as the classic card reads
- * it: expired or not ready is danger, expiring within
+ * it, but for one not issued yet (an expiry of 0: "Being issued", neutral):
+ * expired or not ready is danger, expiring within
  * {@link CERTIFICATE_EXPIRY_WARNING_DAYS} a warning, ready success. The
  * expiry is in the words, so it shows without a tooltip.
  */
@@ -43,6 +44,11 @@ export function certificateStateOf(
   cert: HostnameCertInfo,
   now: number,
 ): CertificateState {
+  // cert-manager exports an expiry of 0 while a Certificate has no
+  // `notAfter`: it has not been issued yet, which is not an expiry.
+  if (cert.expirationSeconds !== undefined && cert.expirationSeconds <= 0) {
+    return { tone: 'neutral', label: 'Being issued' };
+  }
   const expiresMs =
     cert.expirationSeconds !== undefined
       ? cert.expirationSeconds * 1000

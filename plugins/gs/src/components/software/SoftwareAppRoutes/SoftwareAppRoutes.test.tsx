@@ -54,6 +54,8 @@ function props(
     appName: 'checkout',
     matching: 'backends',
     backendsError: null,
+    workloadsErrors: [],
+    releasesErrors: [],
     clusterName: 'thyme-juniper',
     namespace: 'shop',
     hostnames: HOSTNAMES,
@@ -171,6 +173,65 @@ describe('SoftwareAppRoutesContent', () => {
     expect(screen.getByText(/every Gateway API HTTPRoute/)).toHaveTextContent(
       'the routes’ backends could not be read',
     );
+  });
+
+  it('lists every route of the namespace where the workloads could not be read, with the error', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent
+        {...props({
+          matching: 'namespace',
+          workloadsErrors: [new Error('query timed out')],
+        })}
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not read the workloads of thyme-juniper',
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('query timed out');
+    expect(screen.getByText(/every Gateway API HTTPRoute/)).toHaveTextContent(
+      'the workloads of thyme-juniper could not be read, so another app',
+    );
+    expect(
+      screen.queryByText(/send traffic to a Service/),
+    ).not.toBeInTheDocument();
+  });
+
+  it('lists every route of the namespace where the other apps could not be listed (403), with the Overview’s warning', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent
+        {...props({
+          matching: 'namespace',
+          releasesErrors: [new Error('HelmReleases: 403 Forbidden')],
+        })}
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not read the other apps of meadow',
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'HelmReleases: 403 Forbidden',
+    );
+    expect(screen.getByText(/every Gateway API HTTPRoute/)).toHaveTextContent(
+      'the other apps of meadow could not be read',
+    );
+  });
+
+  it('claims nothing either way while the backends are read', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent
+        {...props({ matching: 'pending', hostnames: [], isLoading: true })}
+      />,
+    );
+    expect(
+      screen.queryByText(/every Gateway API HTTPRoute/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/metrics name no route backends/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/that send traffic to checkout, from meadow/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('shows a pending table while the routes are read', async () => {

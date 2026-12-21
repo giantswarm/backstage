@@ -45,7 +45,9 @@ export function expiryPhrase(
  * or expire soon. Only where the tab exists (`enabled`, where the
  * environment has Mimir) and once the routes were read: nothing while
  * they are read, nothing when there are none, and a muted "Routes could
- * not be read" where they could not (the tab says why). Its reads run
+ * not be read" where they could not (the tab says why). Where the routes
+ * are every route of the namespace (not matched to the app), it says "In
+ * namespace <ns>:" before the count. Its reads run
  * beside the Overview's and wait for none of them.
  */
 export function useRoutesSummaryFact(enabled: boolean): Fact | undefined {
@@ -83,6 +85,12 @@ export function useRoutesSummaryFact(enabled: boolean): Fact | undefined {
           columnGap: 'var(--bui-space-2)',
         }}
       >
+        {/* Every route of the namespace, not matched to the app: say so. */}
+        {routes.matching === 'namespace' && (
+          <Text variant="body-medium">
+            In namespace {view.workloadNamespace}:
+          </Text>
+        )}
         <Link href={href} variant="body-medium">
           {plural(routes.hostnames.length, 'hostname')}
         </Link>

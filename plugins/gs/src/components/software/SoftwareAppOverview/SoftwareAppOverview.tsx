@@ -55,6 +55,7 @@ import { conditionTone } from '../fluxConditions';
 import { appKindLabel } from '../SoftwareAppsPanel/softwareAppColumns';
 import { SoftwareAppStatusDot } from '../SoftwareAppStatusDot';
 import { useCurrentSoftwareApp } from '../useCurrentSoftwareApp';
+import { OtherAppsReadAlert } from '../OtherAppsReadAlert';
 import { useRoutesSummaryFact } from '../SoftwareAppRoutes/useRoutesSummaryFact';
 import { APP_REFRESH_MS } from '../SoftwareAppPage/useSoftwareAppRead';
 
@@ -351,15 +352,11 @@ function StatusPanel() {
             message={message}
           />
         ))}
-        {workloads.releasesErrors.length > 0 && (
-          <CopyableErrorAlert
-            title={`Could not read the other apps of ${data.installationName}`}
-            message={[
-              'Its workloads may be incomplete: only those labelled for it or named exactly after its release or chart are counted.',
-              ...workloads.releasesErrors.map(error => error.message),
-            ].join('\n')}
-          />
-        )}
+        <OtherAppsReadAlert
+          installationName={data.installationName}
+          errors={workloads.releasesErrors}
+          consequence="Its workloads may be incomplete: only those labelled for it or named exactly after its release or chart are counted."
+        />
         <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
       </Flex>
     </PlatformPanel>

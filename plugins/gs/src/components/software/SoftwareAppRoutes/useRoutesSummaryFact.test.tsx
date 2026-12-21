@@ -49,6 +49,8 @@ const read: SoftwareAppRoutes = {
   hostnames: [],
   matching: 'backends',
   backendsError: null,
+  workloadsErrors: [],
+  releasesErrors: [],
   isLoading: false,
   error: null,
   hasRead: true,
@@ -128,6 +130,37 @@ describe('useRoutesSummaryFact', () => {
     ).toBeInTheDocument();
   });
 
+  it('says the hostnames are the namespace’s where the routes could not be matched to the app', async () => {
+    mockRoutes = {
+      ...read,
+      matching: 'namespace',
+      hostnames: [
+        { hostname: 'a.example.com', labels: {}, cert: cert(soon) },
+        { hostname: 'b.example.com', labels: {}, cert: cert(later, 'x') },
+      ],
+    };
+    await render();
+    expect(screen.getByRole('definition')).toHaveTextContent(
+      'In namespace payments:2 hostnames1 certificate expires in 5 days',
+    );
+    expect(screen.getByRole('link', { name: '2 hostnames' })).toHaveAttribute(
+      'href',
+      '/software/apps/meadow/deployment/thyme-juniper/payments/payments-api/routes',
+    );
+  });
+
+  it('claims no namespace with backend matching', async () => {
+    mockRoutes = {
+      ...read,
+      hostnames: [{ hostname: 'a.example.com', labels: {}, cert: cert(later) }],
+    };
+    await render();
+    expect(screen.queryByText(/In namespace/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: '1 hostname' }),
+    ).toBeInTheDocument();
+  });
+
   it('shows nothing where the app has no routes', async () => {
     await render();
     expect(screen.getByText('No routes line')).toBeInTheDocument();
@@ -178,6 +211,12 @@ describe('expiryPhrase', () => {
   it('names expired and expiring certificates', () => {
     expect(expiryPhrase([])).toBeUndefined();
     expect(expiryPhrase([entry(-1, 'a')])).toBe('1 certificate expired');
+    // Being issued (an expiry of 0) is not expired.
+    const issuing = {
+      ...entry(1, 'i'),
+      state: certificateStateOf({ ...cert(0, 'i'), expirationSeconds: 0 }, now),
+    };
+    expect(expiryPhrase([issuing])).toBeUndefined();
     expect(expiryPhrase([entry(3, 'a'), entry(5, 'b')])).toBe(
       '2 certificates expire within 14 days',
     );

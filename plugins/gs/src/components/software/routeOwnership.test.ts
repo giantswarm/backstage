@@ -114,6 +114,45 @@ describe('servicesOfApp', () => {
     ).toEqual(new Set(['shop', 'shop-web']));
   });
 
+  it('gives a release the Services named after the workloads it installs, as a fullnameOverride chart names them', () => {
+    const storefront = {
+      ...workload('storefront'),
+      kubeLabels: { 'app.kubernetes.io/instance': 'shop-frontend' },
+    };
+    const shopFrontend = release('shop-frontend');
+    const named = [
+      'storefront',
+      'storefront-legacy',
+      'storefront-legacy-admin',
+      'checkout',
+    ];
+    const ofRelease = servicesOfApp({
+      self: shopFrontend,
+      releases: [shopFrontend],
+      workloads: [
+        storefront,
+        workload('checkout'),
+        workload('storefront-legacy-admin'),
+      ],
+      services: named,
+      byPrefix: true,
+    });
+    // storefront-legacy-admin is a workload alone, whose longer name wins.
+    expect(ofRelease).toEqual(new Set(['storefront', 'storefront-legacy']));
+    const ofAdmin = servicesOfApp({
+      self: alone('storefront-legacy-admin'),
+      releases: [shopFrontend],
+      workloads: [
+        storefront,
+        workload('checkout'),
+        workload('storefront-legacy-admin'),
+      ],
+      services: named,
+      byPrefix: true,
+    });
+    expect(ofAdmin).toEqual(new Set(['storefront-legacy-admin']));
+  });
+
   it('claims only an exact name where not every release could be read', () => {
     const shop = release('shop');
     expect(

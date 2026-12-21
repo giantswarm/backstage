@@ -783,7 +783,9 @@ listener (`gateway-<gateway>-<listener>`), ready and valid for 62 days but the
 internal Gateway's, which expires in 5. The apps' namespaces on the workload
 cluster give a Software app's Routes tab its states: in `shop`, routes to
 the Services `checkout` and `checkout-worker`, which the two apps' tabs tell
-apart by backend; in `payments` a route to `payments-api` on the internal
+apart by backend (`checkout-worker`'s callbacks route on the legacy Gateway,
+whose Certificate is not issued yet: an expiry of 0, not ready), and to
+`storefront…`, which `shop-frontend` claims through its Deployment's name; in `payments` a route to `payments-api` on the internal
 Gateway, whose certificate expires soon; `orders` none; the second
 installation's app cluster exports no rule backends (only those series,
 `exportsNoRouteBackends`), so its apps' tabs list every route of their
@@ -1049,7 +1051,7 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   the clusters run and an Organization per organization with a namespace (`gsKubernetesObjectsOf` in
   `@giantswarm/backstage-plugin-gs/fixtures`), which the Clusters pages and the
   Platform section's list and cluster pages read. Each installation with a
-  management cluster has fourteen apps (`appBuilders.ts`, made from the clusters
+  management cluster has fifteen apps (`appBuilders.ts`, made from the clusters
   alone), on its management cluster and its first ready workload cluster
   outside model hosting: Apps deployed (with a friendly Service priority
   label), with a pending upgrade and failed; HelmReleases from a
@@ -1058,7 +1060,8 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   an OCIRepository (failed, its upgrade attempted; and one whose
   OCIRepository is not served, `sourceMissing`), and from a HelmRepository
   stalled (`Stalled=True`) and remediated (`Remediated=True` after a
-  rolled-back upgrade); and Deployments and a
+  rolled-back upgrade), and one whose chart names its Deployment otherwise
+  than the release (`shop-frontend`'s `storefront`, `workloadName`); and Deployments and a
   StatefulSet only Mimir reports, ready, scaled to zero and with no replica
   ready, and a Deployment named like the failing one's pods
   (`checkout-worker` beside `checkout`), and a Deployment with a 50-character

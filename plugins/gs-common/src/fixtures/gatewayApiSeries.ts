@@ -154,7 +154,16 @@ function gatewaysOf(cluster: string, longSuffix?: string): FixtureGateways {
       className: 'giantswarm-default',
       accepted: ok('Accepted'),
       programmed: failed('AddressNotAssigned'),
-      listeners: [{ listener_name: 'http', protocol: 'HTTP', port: '8080' }],
+      listeners: [
+        { listener_name: 'http', protocol: 'HTTP', port: '8080' },
+        {
+          listener_name: 'https',
+          protocol: 'HTTPS',
+          port: '8443',
+          hostname: `*.legacy.${baseDomain}`,
+          tls_mode: 'Terminate',
+        },
+      ],
     },
   };
 }
@@ -372,6 +381,15 @@ function routesOf(baseDomain: string, gw: FixtureGateways): FixtureRoute[] {
       ],
     },
     {
+      namespace: 'shop',
+      name: 'checkout-worker-callbacks',
+      hostnames: [`callbacks.legacy.${baseDomain}`],
+      parents: [onListener(gw.legacy, 'https', ACCEPTED, RESOLVED)],
+      rules: [
+        { path: '/', backends: [{ name: 'checkout-worker', port: 8080 }] },
+      ],
+    },
+    {
       namespace: 'payments',
       name: 'payments-api',
       hostnames: [
@@ -521,7 +539,7 @@ export function gatewayApiSeriesOf(
     }
     clusterSeries(series, cluster, all, routes, olderBundles, noRouteBackends);
     policySeries(series, cluster, gateways, routes, olderBundles);
-    certificateSeries(series, cluster, all, gateways.internal, data.now);
+    certificateSeries(series, cluster, all, gateways, data.now);
   });
   return series;
 }
@@ -657,20 +675,23 @@ const EXPIRING_CERTIFICATE_DAYS = 5;
  * namespace), as cert-manager exports them: ready, and valid for
  * {@link CERTIFICATE_VALID_DAYS} days, but the internal Gateway's, which
  * expires in {@link EXPIRING_CERTIFICATE_DAYS}, so a page shows one
- * certificate close to its expiry. `exported_namespace` is the
+ * certificate close to its expiry, and the Gateway that is not programmed,
+ * whose Certificate is not issued yet (an expiry of 0, not ready). `exported_namespace` is the
  * Certificate's, `namespace` the controller's.
  */
 function certificateSeries(
   series: FixtureCounterSeries[],
   cluster: FixtureCluster,
   gateways: FixtureGateway[],
-  expiring: FixtureGateway,
+  { internal, legacy }: FixtureGateways,
   now: number,
 ) {
   const add = seriesAdder(series, cluster);
   for (const gateway of gateways) {
     const days =
-      gateway === expiring ? EXPIRING_CERTIFICATE_DAYS : CERTIFICATE_VALID_DAYS;
+      gateway === internal ? EXPIRING_CERTIFICATE_DAYS : CERTIFICATE_VALID_DAYS;
+    // Not issued yet: cert-manager exports an expiry of 0 and Ready False.
+    const issuing = gateway === legacy;
     for (const listener of gateway.listeners) {
       if (listener.protocol !== 'HTTPS' || !listener.hostname) continue;
       const id = {
@@ -686,13 +707,14 @@ function certificateSeries(
           issuer_kind: 'ClusterIssuer',
           issuer_group: 'cert-manager.io',
         },
-        Math.round((now + days * DAY) / 1000),
+        issuing ? 0 : Math.round((now + days * DAY) / 1000),
       );
+      const current = issuing ? 'False' : 'True';
       for (const condition of ['True', 'False', 'Unknown']) {
         add(
           CertmanagerCertificateReadyStatus.name,
           { ...id, condition },
-          condition === 'True' ? 1 : 0,
+          condition === current ? 1 : 0,
         );
       }
     }

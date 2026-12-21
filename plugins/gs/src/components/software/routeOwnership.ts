@@ -89,14 +89,33 @@ export function servicesOfApp({
   // The workloads alone are those no App or HelmRelease installs: a
   // workload's own claimant joins only once they are known.
   const isRelease = ['app', 'helmrelease'].includes(self.kind.toLowerCase());
-  const { unclaimed } = attributeWorkloads(
-    isRelease ? [self, ...others] : others,
+  const firstClaimants = isRelease ? [self, ...others] : others;
+  const { byRelease: claimed, unclaimed } = attributeWorkloads(
+    firstClaimants,
     workloads,
     { byPrefix },
   );
   const alone = unclaimed
     .map(claimantOfWorkload)
     .filter(claimant => claimant.key !== self.key);
+  // A release also claims the Services named after the workloads it
+  // installs (by owner or instance label, as Overview counts them): a chart
+  // may name them otherwise than the release (`fullnameOverride`). Each is
+  // a claimant of its own name under the release's key, so the longest
+  // name still wins across apps.
+  const byKey = new Map(firstClaimants.map(release => [release.key, release]));
+  const installed: ReleaseRef[] = [];
+  for (const [key, claimedWorkloads] of claimed) {
+    const release = byKey.get(key);
+    if (!release) continue;
+    for (const workload of claimedWorkloads) {
+      installed.push({
+        ...release,
+        releaseName: workload.name,
+        chartName: undefined,
+      });
+    }
+  }
   const asWorkloads: MimirWorkload[] = services.map(name => ({
     installationName: self.installationName,
     // A Service is told apart by its name only: its kind plays no part.
@@ -111,7 +130,7 @@ export function servicesOfApp({
     rawMetrics: [],
   }));
   const { byRelease } = attributeWorkloads(
-    [self, ...others, ...alone],
+    [self, ...others, ...installed, ...alone],
     asWorkloads,
     { byPrefix },
   );

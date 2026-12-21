@@ -22,6 +22,7 @@ import { resolveHostnameCert } from '../../../components/hooks/resolveHostnameCe
 import { samplesOf } from '../../../components/hooks/mimirSamples';
 import { httpRouteHostnameQueries } from '../../../components/hooks/useMimirHttpRouteHostnames';
 import type { MimirWorkload } from '../../../components/hooks/useMimirWorkloads';
+import type { ReleaseRef } from '../../../components/software/workloadAttribution';
 import {
   routeServicesOf,
   routesToServices,
@@ -228,6 +229,7 @@ describe('the fixture HTTPRoute series, as a Software app’s Routes tab reads t
   it('gives the shop several hostnames and routes, with the main certificate', async () => {
     const routes = await routesIn('shop');
     expect(routes.map(r => r.hostname)).toEqual([
+      `callbacks.legacy.${appCluster}.example.com`,
       `checkout.${appCluster}.example.com`,
       `hooks.${appCluster}.example.com`,
       `legacy.${appCluster}.example.com`,
@@ -236,7 +238,14 @@ describe('the fixture HTTPRoute series, as a Software app’s Routes tab reads t
       `pay.${appCluster}.example.com`,
       `shop.${appCluster}.example.com`,
     ]);
-    const checkout = routes[0].cert!;
+    // On the legacy Gateway, whose Certificate is not issued yet: an
+    // expiry of 0, not ready.
+    expect(routes[0].cert).toMatchObject({
+      certName: 'gateway-legacy-edge-https',
+      ready: 'False',
+      expirationSeconds: 0,
+    });
+    const checkout = routes[1].cert!;
     expect(checkout).toMatchObject({
       certName: 'gateway-giantswarm-default-https',
       namespace: 'envoy-gateway-system',
@@ -245,7 +254,7 @@ describe('the fixture HTTPRoute series, as a Software app’s Routes tab reads t
     });
     expect(checkout.expirationSeconds! * 1000 - NOW).toBe(62 * 86_400_000);
     // On the Gateway's plain HTTP listener: no certificate.
-    expect(routes[2].cert).toBeUndefined();
+    expect(routes[3].cert).toBeUndefined();
   });
 
   it('gives the payments routes a certificate that expires in five days', async () => {
@@ -299,33 +308,61 @@ describe('the fixture HTTPRoute series, as a Software app’s Routes tab reads t
 });
 
 describe('the fixture route backends, as a Software app’s Routes tab matches them', () => {
-  /** The fixture apps no App or HelmRelease installs, as Mimir reports them. */
+  /** The workloads of the fixture apps on a cluster, as Mimir reports them. */
   function workloadsOn(inst: string, cluster: string): MimirWorkload[] {
+    return data.apps
+      .filter(
+        app =>
+          app.installation === inst && app.cluster === cluster && app.workload,
+      )
+      .map((app): MimirWorkload => {
+        const alone = app.source === 'workload';
+        return {
+          installationName: inst,
+          kind: app.workload!.kind,
+          name: alone ? app.name : (app.workloadName ?? app.releaseName),
+          namespace: alone ? app.namespace : app.targetNamespace,
+          clusterName: cluster,
+          desiredReplicas: 1,
+          readyReplicas: 1,
+          createdTimestamp: undefined,
+          // Helm's label for the release that installed it.
+          kubeLabels: alone
+            ? {}
+            : { 'app.kubernetes.io/instance': app.releaseName },
+          rawMetrics: [],
+        };
+      });
+  }
+
+  /** The Apps and HelmReleases installing to a cluster. */
+  function releasesOn(inst: string, cluster: string): ReleaseRef[] {
     return data.apps
       .filter(
         app =>
           app.installation === inst &&
           app.cluster === cluster &&
-          app.source === 'workload' &&
-          app.workload,
+          app.source !== 'workload',
       )
       .map(app => ({
+        key: `${inst}/release/${app.namespace}/${app.name}`,
         installationName: inst,
-        kind: app.workload!.kind,
+        kind: app.source === 'app' ? 'App' : 'HelmRelease',
         name: app.name,
         namespace: app.namespace,
         clusterName: cluster,
-        desiredReplicas: 1,
-        readyReplicas: 1,
-        createdTimestamp: undefined,
-        kubeLabels: {},
-        rawMetrics: [],
+        workloadNamespace: app.targetNamespace,
+        releaseName: app.releaseName,
+        chartName: app.chart,
       }));
   }
 
   async function routesOfApp(inst: string, name: string) {
+    // A release on a workload cluster carries the cluster's prefix.
     const app = data.apps.find(
-      a => a.installation === inst && a.name === name,
+      a =>
+        a.installation === inst &&
+        (a.name === name || a.name === `${a.cluster}-${name}`),
     )!;
     const backendSamples = samplesOf(
       await mimir.query({
@@ -335,35 +372,52 @@ describe('the fixture route backends, as a Software app’s Routes tab matches t
     );
     if (backendSamples.length === 0) return undefined;
     const workloads = workloadsOn(inst, app.cluster);
-    const self = workloads.find(w => w.name === name)!;
+    const releases = releasesOn(inst, app.cluster);
+    const asRelease = releases.find(r => r.name === app.name);
+    const self: ReleaseRef =
+      asRelease ??
+      (() => {
+        const w = workloads.find(candidate => candidate.name === name)!;
+        return {
+          key: workloadClaimantKey(w),
+          installationName: inst,
+          kind: w.kind,
+          name,
+          namespace: w.namespace,
+          clusterName: w.clusterName,
+          workloadNamespace: w.namespace,
+          releaseName: name,
+        };
+      })();
     const routeServices = routeServicesOf(backendSamples);
     const services = servicesOfApp({
-      self: {
-        key: workloadClaimantKey(self),
-        installationName: inst,
-        kind: self.kind,
-        name,
-        namespace: self.namespace,
-        clusterName: self.clusterName,
-        workloadNamespace: self.namespace,
-        releaseName: name,
-      },
-      releases: [],
+      self,
+      releases,
       workloads,
       services: [...routeServices.values()]
         .flat()
-        .filter(s => s.namespace === self.namespace)
+        .filter(s => s.namespace === self.workloadNamespace)
         .map(s => s.name),
       byPrefix: true,
     });
-    return [...routesToServices(routeServices, self.namespace, services)];
+    return [
+      ...routesToServices(routeServices, self.workloadNamespace, services),
+    ].sort();
   }
+
+  it('gives a release the routes to the Services named after its workload, which its chart names otherwise', async () => {
+    expect(await routesOfApp(installation, 'shop-frontend')).toEqual([
+      'shop/legacy-storefront',
+      'shop/storefront',
+    ]);
+  });
 
   it('gives checkout and checkout-worker each their own route', async () => {
     expect(await routesOfApp(installation, 'checkout')).toEqual([
       'shop/checkout-web',
     ]);
     expect(await routesOfApp(installation, 'checkout-worker')).toEqual([
+      'shop/checkout-worker-callbacks',
       'shop/checkout-worker-hooks',
     ]);
     expect(await routesOfApp(installation, 'payments-api')).toEqual([

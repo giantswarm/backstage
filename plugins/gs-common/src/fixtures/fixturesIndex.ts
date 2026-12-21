@@ -131,13 +131,18 @@ const SOFTWARE_ROUTE_STATES: ReadonlyArray<{
   {
     app: 'checkout-worker',
     shows:
-      "Only its own route (hooks.…), not checkout's, though both run in shop.",
+      "Only its own routes (hooks.…, callbacks.legacy.…), not checkout's, though both run in shop; callbacks' certificate is being issued (neutral, no alert).",
   },
   {
     app: 'checkout',
     installation: FIXTURE_INSTALLATIONS[1],
     shows:
       'A cluster whose metrics name no route backends: every route of shop, with the line above the table saying so; the one on a plain HTTP listener has no certificate.',
+  },
+  {
+    app: 'shop-frontend',
+    shows:
+      'A chart that names its Deployment storefront, not after the release: the routes to the Services storefront, storefront-next and storefront-legacy.',
   },
   {
     app: 'payments-api',

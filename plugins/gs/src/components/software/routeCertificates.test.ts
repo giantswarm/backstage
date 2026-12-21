@@ -49,6 +49,20 @@ describe('certificateStateOf', () => {
     },
   );
 
+  it('says a certificate not issued yet (an expiry of 0) is being issued, not expired', () => {
+    const issuing = { ...cert(undefined, 'False'), expirationSeconds: 0 };
+    expect(certificateStateOf(issuing, NOW)).toEqual({
+      tone: 'neutral',
+      label: 'Being issued',
+    });
+    expect(
+      expiringCertificatesOf(
+        [{ hostname: 'new.example.com', labels: {}, cert: issuing }],
+        NOW,
+      ),
+    ).toEqual([]);
+  });
+
   it('says a certificate expiring within the day expires today', () => {
     expect(certificateStateOf(cert(0.2, 'True'), NOW).label).toBe(
       'Expires today',

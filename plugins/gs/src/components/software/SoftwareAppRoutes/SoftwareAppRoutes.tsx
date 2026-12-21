@@ -30,6 +30,7 @@ import {
   isLinkableHostname,
   routeGroupVersion,
 } from '../routeCertificates';
+import { OtherAppsReadAlert } from '../OtherAppsReadAlert';
 import { useCurrentSoftwareApp } from '../useCurrentSoftwareApp';
 
 const WRAP = { overflowWrap: 'anywhere', minWidth: 0 } as const;
@@ -249,14 +250,42 @@ function ExpiryAlerts({
   );
 }
 
+/** Why the routes are those of the namespace, not matched to the app. */
+function fallbackReason({
+  backendsError,
+  workloadsErrors,
+  releasesErrors,
+  clusterName,
+  installationName,
+}: {
+  backendsError: Error | null;
+  workloadsErrors: readonly Error[];
+  releasesErrors: readonly Error[];
+  clusterName: string;
+  installationName: string;
+}): string {
+  if (backendsError) return 'the routes’ backends could not be read';
+  if (workloadsErrors.length > 0) {
+    return `the workloads of ${clusterName} could not be read`;
+  }
+  if (releasesErrors.length > 0) {
+    return `the other apps of ${installationName} could not be read`;
+  }
+  return `${clusterName}’s metrics name no route backends`;
+}
+
 export type SoftwareAppRoutesContentProps = {
   installationName: string;
   /** The app's name, which the routes are matched to. */
   appName: string;
-  /** By the routes' backend Services, or every route of the namespace. */
+  /** By the routes' backend Services, every route of the namespace, or not yet. */
   matching: RouteMatching;
   /** The routes' backends could not be read. */
   backendsError: Error | null;
+  /** The cluster's workloads could not be read. */
+  workloadsErrors: readonly Error[];
+  /** The installation's Apps or HelmReleases could not be listed. */
+  releasesErrors: readonly Error[];
   clusterName: string | undefined;
   namespace: string;
   hostnames: HttpRouteHostname[];
@@ -282,6 +311,8 @@ export function SoftwareAppRoutesContent({
   appName,
   matching,
   backendsError,
+  workloadsErrors,
+  releasesErrors,
   clusterName,
   namespace,
   hostnames,
@@ -311,19 +342,31 @@ export function SoftwareAppRoutesContent({
 
   return (
     <Flex direction="column" gap="4">
-      {matching === 'backends' ? (
-        <Text variant="body-small" color="secondary">
+      {matching === 'backends' && (
+        <Text variant="body-medium" color="secondary">
           The hostnames of the Gateway API HTTPRoutes in {where} that send
           traffic to a Service of {appName}, from {installationName}&apos;s
           metrics.
         </Text>
-      ) : (
-        <Text variant="body-small" color="secondary">
+      )}
+      {/* While the match is read, no claim either way: the table is pending. */}
+      {matching === 'pending' && (
+        <Text variant="body-medium" color="secondary">
+          The hostnames of the Gateway API HTTPRoutes in {where} that send
+          traffic to {appName}, from {installationName}&apos;s metrics.
+        </Text>
+      )}
+      {matching === 'namespace' && (
+        <Text variant="body-medium" color="secondary">
           The hostnames of every Gateway API HTTPRoute in {where}, from{' '}
           {installationName}&apos;s metrics:{' '}
-          {backendsError
-            ? 'the routes’ backends could not be read'
-            : `${clusterName}’s metrics name no route backends`}
+          {fallbackReason({
+            backendsError,
+            workloadsErrors,
+            releasesErrors,
+            clusterName,
+            installationName,
+          })}
           , so another app&apos;s routes in {namespace} show here too.
         </Text>
       )}
@@ -333,6 +376,20 @@ export function SoftwareAppRoutesContent({
           message={backendsError.message}
         />
       )}
+      {workloadsErrors.length > 0 && (
+        <CopyableErrorAlert
+          title={`Could not read the workloads of ${clusterName}`}
+          message={[
+            `The routes cannot be told apart by the Services they send traffic to.`,
+            ...workloadsErrors.map(e => e.message),
+          ].join('\n')}
+        />
+      )}
+      <OtherAppsReadAlert
+        installationName={installationName}
+        errors={releasesErrors}
+        consequence="The routes cannot be told apart by the Services they send traffic to."
+      />
       {error && !hasRead ? (
         <CopyableErrorAlert
           title={`Could not read the routes in ${where}`}
@@ -376,7 +433,7 @@ export function SoftwareAppRoutesContent({
           />
           {/* Without a hostname there is no certificate to explain. */}
           {(isLoading || hostnames.length > 0) && (
-            <Text variant="body-small" color="secondary">
+            <Text variant="body-medium" color="secondary">
               A hostname&apos;s certificate is the one cert-manager issues for
               the Gateway listener its route attaches to (
               <code>gateway-&lt;gateway&gt;-&lt;listener&gt;</code>). Changes

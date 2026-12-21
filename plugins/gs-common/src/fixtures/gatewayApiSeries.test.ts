@@ -151,11 +151,15 @@ describe('gatewayApiSeries', () => {
         )
         .map(s => [
           `${s.labels.exported_namespace}/${s.labels.name}`,
-          Math.round((s.points[0][1] * 1000 - data.now) / 86_400_000),
+          s.points[0][1] === 0
+            ? 'not issued'
+            : Math.round((s.points[0][1] * 1000 - data.now) / 86_400_000),
         ]),
     );
     expect(Object.fromEntries(expiry)).toEqual({
       'envoy-gateway-system/gateway-giantswarm-default-https': 62,
+      // Not issued yet: cert-manager exports an expiry of 0.
+      'envoy-gateway-system/gateway-legacy-edge-https': 'not issued',
       'payments/gateway-payments-internal-internal-https': 5,
     });
     const ready = series.filter(
@@ -164,6 +168,12 @@ describe('gatewayApiSeries', () => {
         s.labels.cluster_id === cluster &&
         s.points[0][1] === 1,
     );
-    expect(ready.map(s => s.labels.condition)).toEqual(['True', 'True']);
+    expect(
+      Object.fromEntries(ready.map(s => [s.labels.name, s.labels.condition])),
+    ).toEqual({
+      'gateway-giantswarm-default-https': 'True',
+      'gateway-legacy-edge-https': 'False',
+      'gateway-payments-internal-internal-https': 'True',
+    });
   });
 });
