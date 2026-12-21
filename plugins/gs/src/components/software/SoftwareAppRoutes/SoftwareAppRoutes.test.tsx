@@ -1,0 +1,217 @@
+import { renderInTestApp } from '@backstage/frontend-test-utils';
+import { screen, within } from '@testing-library/react';
+import {
+  mockContainerWidth,
+  mockPhoneLayout,
+} from '@giantswarm/backstage-plugin-ui-react/testUtils';
+import type { HttpRouteHostname } from '../../hooks/useMimirHttpRouteHostnames';
+import {
+  SoftwareAppRoutesContent,
+  type SoftwareAppRoutesContentProps,
+} from './SoftwareAppRoutes';
+
+const NOW = Date.parse('2026-12-21T12:00:00Z');
+const DAY = 86_400_000;
+
+const mainCert = {
+  certName: 'gateway-giantswarm-default-https',
+  namespace: 'envoy-gateway-system',
+  hostnamePattern: '*.thyme-juniper.example.com',
+  ready: 'True' as const,
+  expirationSeconds: (NOW + 62 * DAY) / 1000,
+  issuerName: 'letsencrypt-giantswarm',
+};
+
+const internalCert = {
+  ...mainCert,
+  certName: 'gateway-payments-internal-internal-https',
+  namespace: 'payments',
+  expirationSeconds: (NOW + 5 * DAY) / 1000,
+};
+
+const HOSTNAMES: HttpRouteHostname[] = [
+  {
+    hostname: 'checkout.thyme-juniper.example.com',
+    labels: { name: 'checkout', namespace: 'shop' },
+    cert: mainCert,
+  },
+  {
+    hostname: 'ledger.internal.thyme-juniper.example.com',
+    labels: { name: 'ledger-api', namespace: 'shop' },
+    cert: internalCert,
+  },
+  {
+    hostname: 'legacy.thyme-juniper.example.com',
+    labels: { name: 'legacy-storefront', namespace: 'shop' },
+  },
+];
+
+function props(
+  overrides: Partial<SoftwareAppRoutesContentProps> = {},
+): SoftwareAppRoutesContentProps {
+  return {
+    installationName: 'meadow',
+    clusterName: 'thyme-juniper',
+    namespace: 'shop',
+    hostnames: HOSTNAMES,
+    isLoading: false,
+    error: null,
+    certificatesLoading: false,
+    certificatesError: null,
+    now: NOW,
+    ...overrides,
+  };
+}
+
+function rowOf(hostname: string) {
+  const row = screen.getByRole('rowheader', { name: new RegExp(hostname) });
+  return row.closest('tr') as HTMLElement;
+}
+
+describe('SoftwareAppRoutesContent', () => {
+  let container: { restore: () => void };
+  beforeEach(() => {
+    container = mockContainerWidth(1100);
+  });
+  afterEach(() => container.restore());
+
+  it('lists the hostnames as links opening in a new tab, with their certificates and routes', async () => {
+    await renderInTestApp(<SoftwareAppRoutesContent {...props()} />);
+    const link = screen.getByRole('link', {
+      name: /checkout\.thyme-juniper\.example\.com/,
+    });
+    expect(link).toHaveAttribute(
+      'href',
+      'https://checkout.thyme-juniper.example.com/',
+    );
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveTextContent('(opens in a new tab)');
+
+    const checkout = rowOf('checkout.thyme-juniper.example.com');
+    expect(checkout).toHaveTextContent('Ready · expires in 62 days');
+    expect(checkout).toHaveTextContent(
+      'envoy-gateway-system/gateway-giantswarm-default-https · issued by letsencrypt-giantswarm',
+    );
+    expect(checkout).toHaveTextContent('checkout');
+    expect(rowOf('legacy.thyme-juniper.example.com')).toHaveTextContent(
+      'Not found',
+    );
+    expect(
+      screen.getByText(/HTTPRoutes in namespace shop on thyme-juniper/),
+    ).toHaveTextContent("another app's in shop show here too");
+  });
+
+  it('says a certificate close to its expiry in its row and above the table', async () => {
+    await renderInTestApp(<SoftwareAppRoutesContent {...props()} />);
+    expect(
+      rowOf('ledger.internal.thyme-juniper.example.com'),
+    ).toHaveTextContent('Expires in 5 days');
+    expect(
+      screen.getByText(
+        'Certificate gateway-payments-internal-internal-https: expires in 5 days',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('It serves ledger.internal.thyme-juniper.example.com.'),
+    ).toBeInTheDocument();
+  });
+
+  it('does not link a wildcard hostname', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent
+        {...props({
+          hostnames: [{ hostname: '*.example.com', labels: { name: 'any' } }],
+        })}
+      />,
+    );
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByText('*.example.com')).toBeInTheDocument();
+  });
+
+  it('says there are no routes', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent {...props({ hostnames: [] })} />,
+    );
+    expect(
+      screen.getByText('No routes in namespace shop on thyme-juniper.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows a pending table while the routes are read', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent
+        {...props({ hostnames: [], isLoading: true })}
+      />,
+    );
+    expect(screen.queryByText(/No routes/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('says the routes could not be read, with the error to copy', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent
+        {...props({
+          hostnames: [],
+          error: new Error('execution: query timed out'),
+        })}
+      />,
+    );
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Could not read the routes in namespace shop on thyme-juniper',
+    );
+    expect(alert).toHaveTextContent('execution: query timed out');
+    expect(
+      within(alert).getByRole('button', { name: 'Copy error' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('lists the hostnames when only their certificates could not be read', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent
+        {...props({
+          hostnames: HOSTNAMES.map(({ cert: _, ...rest }) => rest),
+          certificatesError: new Error('execution: query timed out'),
+        })}
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not read the certificates of the routes in namespace shop on thyme-juniper',
+    );
+    const row = rowOf('checkout.thyme-juniper.example.com');
+    expect(row).toHaveTextContent('—');
+    expect(row).not.toHaveTextContent('Not found');
+  });
+
+  it('says the cluster is not known', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent {...props({ clusterName: undefined })} />,
+    );
+    expect(
+      screen.getByText(/The cluster this app runs on is not known/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('SoftwareAppRoutesContent on a phone', () => {
+  let layout: { restore: () => void };
+  beforeEach(() => {
+    layout = mockPhoneLayout();
+  });
+  afterEach(() => layout.restore());
+
+  it('stacks the hostnames with their certificate and route', async () => {
+    await renderInTestApp(<SoftwareAppRoutesContent {...props()} />);
+    const list = screen.getByRole('list', { name: 'Hostnames' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(3);
+    expect(items[1]).toHaveTextContent('Expires in 5 days');
+    expect(items[1]).toHaveTextContent('route ledger-api');
+    expect(
+      within(items[0]).getByRole('link', {
+        name: /checkout\.thyme-juniper\.example\.com/,
+      }),
+    ).toHaveAttribute('target', '_blank');
+  });
+});

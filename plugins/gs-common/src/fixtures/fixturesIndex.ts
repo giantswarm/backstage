@@ -1,6 +1,6 @@
 import { fixturePublicAgentsOf } from './builders';
 import { WITHOUT_EGRESS_POLICIES } from './networkPolicyBuilders';
-import { fixtureAppPath } from './appBuilders';
+import { fixtureAppPath, onClusterName } from './appBuilders';
 import { fixtureClusterNamespaceOf } from './clusterBuilders';
 import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
 import { PLATFORM_OWNER_KEY } from '../organizationNamespace';
@@ -110,6 +110,37 @@ function hostedModelName(data: FixtureDataSet, model: FixtureHostedModel) {
     model.name
   );
 }
+
+/**
+ * The states of a Software app's Routes tab, by the app (its name before a
+ * workload cluster's prefix) whose namespace has them.
+ */
+const SOFTWARE_ROUTE_STATES: ReadonlyArray<{ app: string; shows: string }> = [
+  {
+    app: 'checkout',
+    shows:
+      'Several hostnames of several routes in shop, each a link that opens in a new tab, with its certificate; the one on a plain HTTP listener has none.',
+  },
+  {
+    app: 'payments-api',
+    shows:
+      'Two hostnames whose certificate expires in 5 days: a warning in their rows and above the table.',
+  },
+  {
+    app: 'orders-db',
+    shows: 'No routes in its namespace: a one-line empty state.',
+  },
+  {
+    app: 'redis',
+    shows:
+      'The routes could not be read: a warning with the error and Copy error.',
+  },
+  {
+    app: 'shipping-label-renderer-batch-processor-primary-eu',
+    shows:
+      'The routes were read but not their certificates: a warning with Copy error, the hostnames listed with a dash for the certificate.',
+  },
+];
 
 /**
  * The pages of the index. An area whose items carry notes adds its page
@@ -440,6 +471,26 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         path: '/software/apps/meadow/app/giantswarm/kyverno?fixtures=error',
       },
     ],
+  },
+  {
+    // Each state is an app's Routes tab: the HTTPRoutes of the namespace it
+    // runs in on its cluster (`gatewayApiSeries` in gs-common), the
+    // environment's first.
+    title: 'Software app routes',
+    route:
+      '/software/apps/:installation/:kind/[:cluster/]:namespace/:name/routes',
+    rows: data =>
+      SOFTWARE_ROUTE_STATES.flatMap(({ app: name, shows }) => {
+        const app = data.apps.find(
+          candidate =>
+            candidate.installation === FIXTURE_INSTALLATIONS[0] &&
+            (candidate.name === name ||
+              candidate.name === onClusterName(candidate.cluster, name)),
+        );
+        return app
+          ? [{ name: app.name, shows, path: `${fixtureAppPath(app)}/routes` }]
+          : [];
+      }),
   },
   {
     // Rows do not open a page yet: each state is a row of the list, found

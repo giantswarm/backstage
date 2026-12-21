@@ -1,5 +1,7 @@
 import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
 import {
+  CertmanagerCertificateExpirationTimestampSeconds,
+  CertmanagerCertificateReadyStatus,
   GatewayApiGatewayInfo,
   GatewayApiHttprouteParentInfo,
   GatewayApiHttprouteRuleBackendInfo,
@@ -111,21 +113,57 @@ describe('gatewayApiSeries', () => {
       scenarioDataSet('long-names'),
       installation,
     );
-    const names = long.flatMap(s =>
-      Object.entries(s.labels)
-        .filter(
-          ([key]) =>
-            key === 'name' ||
-            key === 'namespace' ||
-            key.endsWith('_name') ||
-            key.endsWith('_namespace'),
-        )
-        .filter(
-          ([key]) => key !== 'listener_name' && key !== 'gatewayclass_name',
-        )
-        .map(([, value]) => value),
-    );
+    // A cert-manager Certificate's name is a DNS subdomain, up to 253
+    // characters: gateway-shim's `gateway-<gateway>-<listener>` may pass 63.
+    const certificateMetrics: ReadonlySet<string> = new Set([
+      CertmanagerCertificateExpirationTimestampSeconds.name,
+      CertmanagerCertificateReadyStatus.name,
+    ]);
+    const names = long
+      .filter(s => !certificateMetrics.has(s.labels.__name__))
+      .flatMap(s =>
+        Object.entries(s.labels)
+          .filter(
+            ([key]) =>
+              key === 'name' ||
+              key === 'namespace' ||
+              key.endsWith('_name') ||
+              key.endsWith('_namespace'),
+          )
+          .filter(
+            ([key]) => key !== 'listener_name' && key !== 'gatewayclass_name',
+          )
+          .map(([, value]) => value),
+      );
     expect(names.some(name => name.length === MAX_NAME_LENGTH)).toBe(true);
     expect(names.filter(name => name.length > MAX_NAME_LENGTH)).toEqual([]);
+  });
+
+  it('gives each HTTPS listener its Certificate, the internal Gateway one that expires soon', () => {
+    const cluster = workload[0].name;
+    const expiry = new Map(
+      series
+        .filter(
+          s =>
+            s.labels.__name__ ===
+              CertmanagerCertificateExpirationTimestampSeconds.name &&
+            s.labels.cluster_id === cluster,
+        )
+        .map(s => [
+          `${s.labels.exported_namespace}/${s.labels.name}`,
+          Math.round((s.points[0][1] * 1000 - data.now) / 86_400_000),
+        ]),
+    );
+    expect(Object.fromEntries(expiry)).toEqual({
+      'envoy-gateway-system/gateway-giantswarm-default-https': 62,
+      'payments/gateway-payments-internal-internal-https': 5,
+    });
+    const ready = series.filter(
+      s =>
+        s.labels.__name__ === CertmanagerCertificateReadyStatus.name &&
+        s.labels.cluster_id === cluster &&
+        s.points[0][1] === 1,
+    );
+    expect(ready.map(s => s.labels.condition)).toEqual(['True', 'True']);
   });
 });

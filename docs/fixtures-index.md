@@ -220,6 +220,18 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | nowhere                                            | An environment the portal does not know: No environment, with Back to apps.                                                                      | `/software/apps/nowhere/app/giantswarm/kyverno`                                                              |
 | error                                              | Every read fails: Could not read kyverno, with Try again and Back to apps.                                                                       | `/software/apps/meadow/app/giantswarm/kyverno?fixtures=error`                                                |
 
+## Software app routes
+
+`/software/apps/:installation/:kind/[:cluster/]:namespace/:name/routes`
+
+| Name                                               | Shows                                                                                                                                              | Path                                                                                                                |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| checkout                                           | Several hostnames of several routes in shop, each a link that opens in a new tab, with its certificate; the one on a plain HTTP listener has none. | `/software/apps/meadow/deployment/thyme-juniper/shop/checkout/routes`                                               |
+| payments-api                                       | Two hostnames whose certificate expires in 5 days: a warning in their rows and above the table.                                                    | `/software/apps/meadow/deployment/thyme-juniper/payments/payments-api/routes`                                       |
+| orders-db                                          | No routes in its namespace: a one-line empty state.                                                                                                | `/software/apps/meadow/statefulset/thyme-juniper/orders/orders-db/routes`                                           |
+| thyme-juniper-redis                                | The routes could not be read: a warning with the error and Copy error.                                                                             | `/software/apps/meadow/helmrelease/org-bramble-heather/thyme-juniper-redis/routes`                                  |
+| shipping-label-renderer-batch-processor-primary-eu | The routes were read but not their certificates: a warning with Copy error, the hostnames listed with a dash for the certificate.                  | `/software/apps/meadow/deployment/thyme-juniper/shipping/shipping-label-renderer-batch-processor-primary-eu/routes` |
+
 ## Software catalog
 
 `/software/catalog`

@@ -18,6 +18,9 @@ import {
   buildGatewayPolicies,
   policyMetrics,
 } from '../../../components/utils/gatewayPolicies';
+import { resolveHostnameCert } from '../../../components/hooks/resolveHostnameCert';
+import { samplesOf } from '../../../components/hooks/mimirSamples';
+import { httpRouteHostnameQueries } from '../../../components/hooks/useMimirHttpRouteHostnames';
 import { MimirFixtureApi } from './MimirFixtureApi';
 
 const NOW = Date.UTC(2026, 10, 16, 12);
@@ -187,5 +190,100 @@ describe('the fixture Gateway API series, as the Gateways tab reads them', () =>
     const { gateways, routes } = await topologyOf(management!.name);
     expect(gateways).toEqual([]);
     expect(routes).toEqual([]);
+  });
+});
+
+describe('the fixture HTTPRoute series, as a Software app’s Routes tab reads them', () => {
+  const appCluster = data.apps.find(
+    app => app.installation === installation && app.name === 'checkout',
+  )!.cluster;
+
+  /** The tab's reads for one namespace: its hostnames with certificates. */
+  async function routesIn(namespace: string) {
+    const queries = httpRouteHostnameQueries(appCluster, namespace);
+    const read = async (query: string) =>
+      samplesOf(await mimir.query({ installationName: installation, query }));
+    const inputs = {
+      hostnameSamples: await read(queries.hostnamesQuery),
+      parentSamples: await read(queries.parentsQuery),
+      listenerSamples: await read(queries.listenersQuery),
+      expirationSamples: await read(queries.expirationQuery),
+      readySamples: await read(queries.readyQuery),
+    };
+    return [...new Set(inputs.hostnameSamples.map(s => s.metric.hostname))]
+      .sort()
+      .map(hostname => ({
+        hostname,
+        cert: resolveHostnameCert(hostname, inputs),
+      }));
+  }
+
+  it('gives the shop several hostnames and routes, with the main certificate', async () => {
+    const routes = await routesIn('shop');
+    expect(routes.map(r => r.hostname)).toEqual([
+      `checkout.${appCluster}.example.com`,
+      `legacy.${appCluster}.example.com`,
+      `old-shop.${appCluster}.example.com`,
+      `shop.${appCluster}.example.com`,
+    ]);
+    const checkout = routes[0].cert!;
+    expect(checkout).toMatchObject({
+      certName: 'gateway-giantswarm-default-https',
+      namespace: 'envoy-gateway-system',
+      ready: 'True',
+      issuerName: 'letsencrypt-giantswarm',
+    });
+    expect(checkout.expirationSeconds! * 1000 - NOW).toBe(62 * 86_400_000);
+    // On the Gateway's plain HTTP listener: no certificate.
+    expect(routes[1].cert).toBeUndefined();
+  });
+
+  it('gives the payments routes a certificate that expires in five days', async () => {
+    const routes = await routesIn('payments');
+    expect(routes.map(r => r.cert?.certName)).toEqual([
+      'gateway-payments-internal-internal-https',
+      'gateway-payments-internal-internal-https',
+    ]);
+    expect(routes[0].cert!.expirationSeconds! * 1000 - NOW).toBe(
+      5 * 86_400_000,
+    );
+  });
+
+  it('has no routes in the orders namespace', async () => {
+    expect(await routesIn('orders')).toEqual([]);
+  });
+
+  it('fails the routes read in cache, and the parents read in shipping', async () => {
+    const cache = httpRouteHostnameQueries(appCluster, 'cache');
+    await expect(
+      mimir.query({
+        installationName: installation,
+        query: cache.hostnamesQuery,
+      }),
+    ).rejects.toThrow(/query timed out/);
+    await expect(
+      mimir.query({
+        installationName: installation,
+        query: cache.parentsQuery,
+      }),
+    ).resolves.toBeDefined();
+
+    const shipping = httpRouteHostnameQueries(appCluster, 'shipping');
+    const hostnames = samplesOf(
+      await mimir.query({
+        installationName: installation,
+        query: shipping.hostnamesQuery,
+      }),
+    ).map(s => s.metric.hostname);
+    expect(hostnames.sort()).toEqual([
+      `labels-eu.${appCluster}.example.com`,
+      `labels.${appCluster}.example.com`,
+    ]);
+    await expect(
+      mimir.query({
+        installationName: installation,
+        query: shipping.parentsQuery,
+      }),
+    ).rejects.toThrow(/query timed out/);
   });
 });

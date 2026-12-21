@@ -1,4 +1,6 @@
 import {
+  CertmanagerCertificateExpirationTimestampSeconds,
+  CertmanagerCertificateReadyStatus,
   EnvoyGatewayBackendTrafficPolicyCreated,
   EnvoyGatewayBackendTrafficPolicyStatusAncestorAccepted,
   EnvoyGatewayBackendTrafficPolicyTargetInfo,
@@ -24,6 +26,7 @@ import {
   gatewayClustersOf,
   hasOlderGatewayBundles,
 } from './clusterBuilders';
+import { DAY } from './builders';
 import type { FixtureDataSet } from './dataSet';
 import type { FixtureCounterSeries } from './gatewayUsage';
 import { fitName, MAX_NAME_LENGTH } from './names';
@@ -180,8 +183,9 @@ const RESOLVED = ok('ResolvedRefs');
  * two rules and a second Gateway whose listener doesn't take its hostname, a
  * rule with as many backends as the metric exports, a route without status,
  * a route a ListenerSet rejects, a route with only a redirect, the main
- * Gateway's own HTTP to HTTPS redirect, two routes on the internal Gateway
- * and one on the Gateway that is not programmed.
+ * Gateway's own HTTP to HTTPS redirect, two routes on the internal Gateway,
+ * a route with two hostnames for the shipping labels, and one on the
+ * Gateway that is not programmed.
  */
 function routesOf(baseDomain: string, gw: FixtureGateways): FixtureRoute[] {
   const https = (
@@ -322,6 +326,23 @@ function routesOf(baseDomain: string, gw: FixtureGateways): FixtureRoute[] {
       rules: [{ path: '/', backends: [{ name: 'settlement', port: 8080 }] }],
     },
     {
+      namespace: 'shipping',
+      name: 'label-api',
+      hostnames: [`labels.${baseDomain}`, `labels-eu.${baseDomain}`],
+      parents: [https(ACCEPTED, RESOLVED)],
+      rules: [
+        {
+          path: '/',
+          backends: [
+            {
+              name: 'shipping-label-renderer-batch-processor-primary-eu',
+              port: 8080,
+            },
+          ],
+        },
+      ],
+    },
+    {
       namespace: 'shop',
       name: 'legacy-storefront',
       hostnames: [`legacy.${baseDomain}`],
@@ -423,8 +444,10 @@ function teamGateways(baseDomain: string, count: number): FixtureGateway[] {
  * cluster runs older bundles: the routes' conditions, the policies' targets
  * and status, and the rules' backends are missing there, as the metrics are,
  * so the tab shows that they are not available. The management cluster, and
- * a cluster being created or deleted, has no Gateway. Info series and
- * gauges, each a single point from the time the cluster was created.
+ * a cluster being created or deleted, has no Gateway. Each HTTPS listener
+ * has the cert-manager Certificate its gateway-shim names after it
+ * ({@link certificateSeries}). Info series and gauges, each a single point
+ * from the time the cluster was created.
  */
 export function gatewayApiSeriesOf(
   data: FixtureDataSet,
@@ -454,6 +477,7 @@ export function gatewayApiSeriesOf(
     }
     clusterSeries(series, cluster, all, routes, olderBundles);
     policySeries(series, cluster, gateways, routes, olderBundles);
+    certificateSeries(series, cluster, all, gateways.internal, data.now);
   });
   return series;
 }
@@ -574,6 +598,91 @@ function clusterSeries(
       add(GatewayApiHttprouteRuleBackendInfo.name, labels);
     }
   }
+}
+
+/** How long a listener's certificate is valid for from the data set's time. */
+const CERTIFICATE_VALID_DAYS = 62;
+
+/** How long the internal Gateway's certificate has left: under two weeks. */
+const EXPIRING_CERTIFICATE_DAYS = 5;
+
+/**
+ * The cert-manager series of the Certificates gateway-shim makes for the
+ * Gateways' HTTPS listeners (`gateway-<gateway>-<listener>` in the Gateway's
+ * namespace), as cert-manager exports them: ready, and valid for
+ * {@link CERTIFICATE_VALID_DAYS} days, but the internal Gateway's, which
+ * expires in {@link EXPIRING_CERTIFICATE_DAYS}, so a page shows one
+ * certificate close to its expiry. `exported_namespace` is the
+ * Certificate's, `namespace` the controller's.
+ */
+function certificateSeries(
+  series: FixtureCounterSeries[],
+  cluster: FixtureCluster,
+  gateways: FixtureGateway[],
+  expiring: FixtureGateway,
+  now: number,
+) {
+  const add = seriesAdder(series, cluster);
+  for (const gateway of gateways) {
+    const days =
+      gateway === expiring ? EXPIRING_CERTIFICATE_DAYS : CERTIFICATE_VALID_DAYS;
+    for (const listener of gateway.listeners) {
+      if (listener.protocol !== 'HTTPS' || !listener.hostname) continue;
+      const id = {
+        namespace: 'cert-manager',
+        exported_namespace: gateway.namespace,
+        name: `gateway-${gateway.name}-${listener.listener_name}`,
+      };
+      add(
+        CertmanagerCertificateExpirationTimestampSeconds.name,
+        {
+          ...id,
+          issuer_name: 'letsencrypt-giantswarm',
+          issuer_kind: 'ClusterIssuer',
+          issuer_group: 'cert-manager.io',
+        },
+        Math.round((now + days * DAY) / 1000),
+      );
+      for (const condition of ['True', 'False', 'Unknown']) {
+        add(
+          CertmanagerCertificateReadyStatus.name,
+          { ...id, condition },
+          condition === 'True' ? 1 : 0,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * The HTTPRoute reads fixture Mimir fails, by the namespace they select, so
+ * a Software app's Routes tab can show a read that failed and one that
+ * failed in part: in `cache` (redis's) the routes themselves, in `shipping`
+ * (the shipping label renderer's) their parents, so their certificates
+ * cannot be found. The Gateways tabs select by cluster only, and read on.
+ */
+const FAILING_ROUTE_READS: ReadonlyArray<{
+  metric: string;
+  namespace: string;
+}> = [
+  { metric: GatewayApiHttprouteHostnameInfo.name, namespace: 'cache' },
+  { metric: GatewayApiHttprouteParentInfo.name, namespace: 'shipping' },
+];
+
+/**
+ * Why fixture Mimir fails a query, as Mimir words a query that ran out of
+ * time, or undefined where it answers it: the reads of
+ * {@link FAILING_ROUTE_READS}.
+ */
+export function fixtureMimirQueryFailure(query: string): string | undefined {
+  const failing = FAILING_ROUTE_READS.find(
+    ({ metric, namespace }) =>
+      query.startsWith(`${metric}{`) &&
+      query.includes(`namespace="${namespace}"`),
+  );
+  return failing
+    ? `execution: query timed out in expression evaluation: ${failing.metric} in namespace ${failing.namespace}`
+    : undefined;
 }
 
 const POLICY_METRICS = {

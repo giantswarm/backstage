@@ -776,8 +776,17 @@ accepted but not programmed; a set of HTTPRoutes in the states the tabs show
 (a weighted split, a backend in another namespace, a route whose ResolvedRefs
 is false, one with no status, one on two Gateways that the second does not
 accept, one attached through a ListenerSet that was not accepted, one with no
-backends); and Envoy Gateway policies (accepted, invalid, on a Gateway, on a
-route, and one whose target is gone). Every third ready workload
+backends, one with two hostnames in `shipping`); Envoy Gateway policies
+(accepted, invalid, on a Gateway, on a route, and one whose target is gone);
+and cert-manager's series of the Certificate gateway-shim makes for each HTTPS
+listener (`gateway-<gateway>-<listener>`), ready and valid for 62 days but the
+internal Gateway's, which expires in 5. The apps' namespaces on the workload
+cluster give a Software app's Routes tab its states: `shop` several
+hostnames and routes, `payments` the certificate that expires soon, `orders`
+none, and two reads fail as a query that timed out (`fixtureMimirQueryFailure`
+in gs-common): the routes of `cache` (redis's), and the parents of the routes
+in `shipping`, so their certificates cannot be found. The Gateways tabs read
+by cluster and are not affected. Every third ready workload
 cluster runs older bundles: no conditions, no backends and no policy target
 or status, so the tab shows them as not available. In `many` the first ready
 workload cluster has 150 routes and 12 more Gateways, in `long-names` a cluster with a name of 60
