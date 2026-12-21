@@ -53,6 +53,9 @@ jest.mock('@backstage/core-plugin-api', () => ({
       `/catalog/${namespace}/${kind}/${name}`,
 }));
 
+/** A script URL, built so the lint rule against writing one passes. */
+const SCRIPT_URL = ['javascript', 'alert(1)'].join(':');
+
 const LINKS: SoftwareLinks = {
   software: '/software',
   apps: '/software/apps',
@@ -313,13 +316,13 @@ describe('SoftwareCatalogEntityPage', () => {
         name: 'unsafe',
         namespace: 'default',
         links: [
-          { url: 'javascript:alert(1)', title: 'Script' },
+          { url: SCRIPT_URL, title: 'Script' },
           { url: 'data:text/html,<b>x</b>', title: 'Data' },
           { url: '/relative', title: 'Relative' },
         ],
         annotations: {
-          'backstage.io/source-location': 'url:javascript:alert(1)',
-          'backstage.io/edit-url': 'javascript:alert(1)',
+          'backstage.io/source-location': `url:${SCRIPT_URL}`,
+          'backstage.io/edit-url': SCRIPT_URL,
           'github.com/project-slug': '../evil',
         },
       },

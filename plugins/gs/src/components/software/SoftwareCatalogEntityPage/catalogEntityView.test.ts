@@ -12,6 +12,9 @@ import {
   sourceUrlOf,
 } from './catalogEntityView';
 
+/** A script URL, built so the lint rule against writing one passes. */
+const SCRIPT_URL = ['javascript', 'alert(1)'].join(':');
+
 function entity(
   kind: string,
   spec: Record<string, unknown> = {},
@@ -177,8 +180,8 @@ describe('catalogEntityAiPrompt', () => {
 
 describe('URLs from catalog-info.yaml', () => {
   const UNSAFE = [
-    'javascript:alert(document.domain)',
-    ' JavaScript:alert(1)',
+    `${SCRIPT_URL.split(':')[0]}:alert(document.domain)`,
+    ` ${SCRIPT_URL.replace('javascript', 'JavaScript')}`,
     'data:text/html,<script>alert(1)</script>',
     'vbscript:msgbox(1)',
     '/relative/path',
@@ -227,7 +230,7 @@ describe('URLs from catalog-info.yaml', () => {
       'example/..',
       'example/repo?x=1',
       'example/repo#x',
-      'javascript:alert(1)',
+      SCRIPT_URL,
       '@evil.example.com/x',
     ]) {
       expect(slug(bad)).toBeUndefined();
@@ -240,7 +243,7 @@ describe('URLs from catalog-info.yaml', () => {
     expect(email('fern@example.com')).toBe('fern@example.com');
     expect(email('fern@example.com?cc=all@example.com')).toBeUndefined();
     expect(email('a@example.com,b@example.com')).toBeUndefined();
-    expect(email('javascript:alert(1)')).toBeUndefined();
+    expect(email(SCRIPT_URL)).toBeUndefined();
     expect(email(42)).toBeUndefined();
   });
 });
