@@ -1,13 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
-import { callModelManagerTool } from '../apis/ModelManagerToolsClient';
 import {
-  modelManagerToolName,
-  classifyModelManagerToolError,
-  MODEL_MANAGER_TOOLS,
-} from '../lib/modelManagerBackends';
-import { isToolNotFound } from '../lib/musterTools';
+  callModelManagerTool,
+  modelManagerWritesModels,
+} from '../apis/ModelManagerToolsClient';
+import { MODEL_MANAGER_TOOLS } from '../lib/modelManagerBackends';
 import type { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
 
@@ -67,40 +65,27 @@ export function useSetDefaultModelConfig() {
             organizations.organizationsOf(installation),
           ),
         );
-        if (musterApi) {
-          const tool = MODEL_MANAGER_TOOLS.setDefaultModel;
-          const detail = await musterApi
-            .describeTool(modelManagerToolName(tool), installation)
-            .catch(error => {
-              if (!isToolNotFound(error))
-                throw classifyModelManagerToolError(error);
-              return undefined;
-            });
-          if (detail?.inputSchema?.properties?.name) {
-            const models = await callModelManagerTool<{ namespace: string }>(
+        const tool = MODEL_MANAGER_TOOLS.setDefaultModel;
+        if (
+          musterApi &&
+          (await modelManagerWritesModels(musterApi, installation, {
+            tool,
+            namespace,
+            place,
+          }))
+        ) {
+          const result =
+            await callModelManagerTool<SetDefaultModelConfigResult>(
               musterApi,
               installation,
-              'list_models',
-              place,
+              tool,
+              {
+                ...place,
+                name: modelConfig.getName(),
+                ...modeArgument(mode),
+              },
             );
-            if (models.namespace !== namespace) {
-              throw new Error(
-                'Model Manager resolved a different namespace. The default model was not changed.',
-              );
-            }
-            const result =
-              await callModelManagerTool<SetDefaultModelConfigResult>(
-                musterApi,
-                installation,
-                tool,
-                {
-                  ...place,
-                  name: modelConfig.getName(),
-                  ...modeArgument(mode),
-                },
-              );
-            return result.commit ? { commit: result.commit } : {};
-          }
+          return result.commit ? { commit: result.commit } : {};
         }
         if (!agentManagerOf) {
           throw new Error(

@@ -79,6 +79,21 @@ export function modelManagerFixtureServer(
         args.dryRun === true,
       );
     },
+    [MODEL_MANAGER_TOOLS.deleteAgentModel]: (args, { installation }) => {
+      const agents = agentManagerFixtureState();
+      const { namespace } = organizationPlace(agents, installation, args, {
+        optional: true,
+      });
+      const name = text(args, 'name');
+      const dryRun = args.dryRun === true;
+      const { deleted } = agents.deleteOrganizationObject(installation, {
+        namespace,
+        name,
+        kind: 'model',
+        dryRun,
+      });
+      return { name, namespace, deleted, dryRun, mode: 'apply' };
+    },
     [MODEL_MANAGER_TOOLS.listModels]: (args, { installation }) => {
       const inventory = state().listModels(
         installation,
@@ -179,6 +194,17 @@ export function modelManagerFixtureServer(
     tools: asJson(tools),
     inputSchemas: {
       [MODEL_MANAGER_TOOLS.setDefaultModel]: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          organization: { type: 'string' },
+          public: { type: 'boolean' },
+          dryRun: { type: 'boolean' },
+          mode: { type: 'string', enum: ['apply', 'commit'] },
+        },
+        required: ['name'],
+      },
+      [MODEL_MANAGER_TOOLS.deleteAgentModel]: {
         type: 'object',
         properties: {
           name: { type: 'string' },

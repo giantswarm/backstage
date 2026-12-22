@@ -29,6 +29,7 @@ import {
   type ModelManagerTool,
   type RemoveBackendResult,
 } from '../lib/modelManagerBackends';
+import { isToolNotFound } from '../lib/musterTools';
 
 /**
  * One model-manager tool call on one installation, as the signed-in person.
@@ -90,6 +91,59 @@ export async function callModelManagerTool<T>(
     }
   }
   return result as T;
+}
+
+/** A write of a model agents call, by its model-manager tool. */
+export type AgentModelWriteTool =
+  | typeof MODEL_MANAGER_TOOLS.setDefaultModel
+  | typeof MODEL_MANAGER_TOOLS.deleteAgentModel;
+
+/**
+ * Whether the installation's model-manager writes the models of `namespace`
+ * with `tool`; the caller goes through agent-manager otherwise. Up to 2.1,
+ * model-manager's `delete_model` deletes downloaded weights, so the tool's
+ * schema decides, never its name. Throws when model-manager resolves `place`
+ * to another namespace: the write would land there.
+ */
+export async function modelManagerWritesModels(
+  musterApi: Pick<MusterApi, 'callTool' | 'listTools' | 'describeTool'>,
+  installation: string,
+  {
+    tool,
+    namespace,
+    place,
+  }: {
+    tool: AgentModelWriteTool;
+    namespace: string;
+    /** The model's organization, as the model tools take it. */
+    place: { organization?: string; public?: true };
+  },
+): Promise<boolean> {
+  const detail = await musterApi
+    .describeTool(modelManagerToolName(tool), installation)
+    .catch(error => {
+      if (isToolNotFound(error)) return undefined;
+      const ended = portalSessionError(error);
+      throw ended instanceof PortalSessionEndedError
+        ? ended
+        : classifyModelManagerToolError(error);
+    });
+  const fields = detail?.inputSchema?.properties;
+  if (!fields?.name || !fields.organization || fields.backend) {
+    return false;
+  }
+  const resolved = await callModelManagerTool<{ namespace: string }>(
+    musterApi,
+    installation,
+    MODEL_MANAGER_TOOLS.listAgentModels,
+    place,
+  );
+  if (resolved.namespace !== namespace) {
+    throw new ModelManagerToolError(
+      `Model Manager resolved the namespace ${resolved.namespace} instead of ${namespace}. Nothing was changed.`,
+    );
+  }
+  return true;
 }
 
 /** What `check_fit` and `load_model` judge or start: a preset by name or a model reference, on one backend. */

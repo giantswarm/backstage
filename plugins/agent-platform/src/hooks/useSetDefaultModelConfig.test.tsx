@@ -333,7 +333,7 @@ describe('in an organization applied from git, where agent-manager opens pull re
 
 it('sets the default through Model Manager when the model operation is available', async () => {
   mockDescribeModelManagerTool.mockResolvedValue({
-    inputSchema: { properties: { name: {} } },
+    inputSchema: { properties: { name: {}, organization: {} } },
   });
   mockCallTool.mockImplementation(async (tool: string) =>
     tool === 'x_model-manager_list_models' ? { namespace: 'kagent' } : {},
