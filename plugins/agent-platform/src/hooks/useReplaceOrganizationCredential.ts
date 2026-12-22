@@ -6,12 +6,17 @@ import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react
 import { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
+import {
+  modelManagerWritesModels,
+  replaceModelKey,
+} from '../apis/ModelManagerToolsClient';
 import { replaceConnectorCredential } from '../lib/connectorCredentials';
 import {
   type CommitResult,
   type ResourceResult,
   finishedWrite,
 } from '../lib/resourceResults';
+import { MODEL_MANAGER_TOOLS } from '../lib/modelManagerBackends';
 import { modeArgument, type OrganizationNamespace } from '../lib/organizations';
 import {
   musterAgentManagerModelConfigsQueryKey,
@@ -23,8 +28,7 @@ import { readModelKeyReference } from './modelKeyReference';
 import { CONNECTOR_CREDENTIALS_QUERY_KEY } from './useConnectorCredentials';
 
 /**
- * What is asked of agent-manager: a new key for a model (its Secret and key
- * read from the model first), or a new value for one key of a credential
+ * What is asked for: a new key for a model, or a new value for one key of a credential
  * Secret named by a ModelConfig or EgressPolicy. The selected key identifies
  * the replacement; agent-manager can require every key used in the Secret.
  */
@@ -34,9 +38,12 @@ export type CredentialReplacement =
   | { kind: 'connector-credential'; secret: string };
 
 /**
- * Asks agent-manager, as the person, for a new key or credential value for
- * an existing object (`replace_organization_credential`, which writes the
- * Secret only, never the object). The tool takes no value: the person enters
+ * Asks, as the person, for a new key or credential value for an existing
+ * object. A model's key goes through model-manager's `replace_model_key`
+ * where the installation has it, which gives the model a Secret of its own.
+ * Everything else goes through agent-manager's
+ * `replace_organization_credential`, which writes the Secret only, never the
+ * object. Neither tool takes a value: the person enters
  * it on credential-api's page, in a new window, and the call answers once it
  * is saved there. The lists are then read again.
  *
@@ -65,7 +72,7 @@ export function useReplaceOrganizationCredential(
     const { namespace } = organization;
     // The public namespace goes out with `public: true`, by its
     // organization's name, as every organization tool takes it.
-    const place = organization.public ? { public: true } : {};
+    const place = organization.public ? { public: true as const } : {};
     const requestId = crypto.randomUUID();
     const mode = modeArgument(await contentMode(installation, namespace));
     if (request.kind === 'connector-credential') {
@@ -81,6 +88,23 @@ export function useReplaceOrganizationCredential(
         requestId,
         ...mode,
       });
+    }
+    if (request.kind === 'model-key' && musterApi) {
+      const owner = { organization: organization.organization, ...place };
+      if (
+        await modelManagerWritesModels(musterApi, installation, {
+          tool: MODEL_MANAGER_TOOLS.replaceModelKey,
+          namespace,
+          place: owner,
+        })
+      ) {
+        return replaceModelKey(musterApi, installation, {
+          name: request.name,
+          ...owner,
+          newKeyRequestId: requestId,
+          ...mode,
+        });
+      }
     }
     if (!client) {
       throw new Error('agent-manager is not reachable on this installation.');

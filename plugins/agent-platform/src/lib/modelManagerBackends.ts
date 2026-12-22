@@ -42,6 +42,7 @@ export const MODEL_MANAGER_TOOLS = {
   listAgentModels: 'list_models',
   setDefaultModel: 'set_default_model',
   deleteAgentModel: 'delete_model',
+  replaceModelKey: 'replace_model_key',
   getModel: 'get_downloaded_model',
   listLoadedModels: 'list_served_models',
   pullModel: 'download_model',

@@ -94,6 +94,30 @@ export function modelManagerFixtureServer(
       });
       return { name, namespace, deleted, dryRun, mode: 'apply' };
     },
+    [MODEL_MANAGER_TOOLS.replaceModelKey]: (args, { installation }) => {
+      const agents = agentManagerFixtureState();
+      const { namespace } = organizationPlace(agents, installation, args, {
+        optional: true,
+      });
+      const name = text(args, 'name');
+      const model = agents
+        .listModelConfigs(installation, namespace)
+        .find(candidate => candidate.name === name);
+      if (!model?.credentialSecret || !model.credentialKey) {
+        throw new Error(
+          'invalid_request: this model has no API key reference to replace',
+        );
+      }
+      const mode = args.mode === 'commit' ? 'commit' : 'apply';
+      const { commit } = agents.replaceCredential(installation, {
+        namespace,
+        secret: model.credentialSecret,
+        key: model.credentialKey,
+        requestId: text(args, 'newKeyRequestId'),
+        ...(mode === 'commit' && { mode }),
+      });
+      return { mode, dryRun: false, ...(commit && { commit }) };
+    },
     [MODEL_MANAGER_TOOLS.listModels]: (args, { installation }) => {
       const inventory = state().listModels(
         installation,
@@ -214,6 +238,18 @@ export function modelManagerFixtureServer(
           mode: { type: 'string', enum: ['apply', 'commit'] },
         },
         required: ['name'],
+      },
+      [MODEL_MANAGER_TOOLS.replaceModelKey]: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          newKeyRequestId: { type: 'string' },
+          organization: { type: 'string' },
+          public: { type: 'boolean' },
+          dryRun: { type: 'boolean' },
+          mode: { type: 'string', enum: ['apply', 'commit'] },
+        },
+        required: ['name', 'newKeyRequestId'],
       },
       [MODEL_MANAGER_TOOLS.listAgentModels]: {
         type: 'object',
