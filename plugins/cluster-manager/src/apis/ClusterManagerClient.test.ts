@@ -1,4 +1,5 @@
 import {
+  MusterInputNotAcceptedError,
   MusterUnauthorizedError,
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster-react';
@@ -211,5 +212,100 @@ describe('ClusterManagerClient', () => {
     await expect(
       new ClusterManagerClient(api, 'gazelle').listClusters(),
     ).rejects.toBeInstanceOf(ClusterManagerNotConnectedError);
+  });
+});
+
+describe('ClusterManagerClient app deployments', () => {
+  const INPUT = {
+    cluster: 'wc1',
+    chart: 'oci://gsoci.azurecr.io/charts/giantswarm/x',
+    version: '1.2.3',
+    targetNamespace: 'x',
+    name: undefined,
+  };
+
+  it('checks a deployment with the check tool, which muster does not ask for', async () => {
+    const { api, callTool } = makeMusterApi({ dryRun: true });
+    await new ClusterManagerClient(api, 'gazelle').checkAppDeployment(
+      INPUT,
+      'commit',
+      { checkTool: true },
+    );
+    expect(callTool.mock.calls[0][0]).toBe(
+      'x_cluster-manager_check_app_deployment',
+    );
+    expect(callTool.mock.calls[0][1]).toEqual({
+      cluster: 'wc1',
+      chart: INPUT.chart,
+      version: '1.2.3',
+      targetNamespace: 'x',
+      mode: 'commit',
+    });
+    // No elicitation options: a read-only call.
+    expect(callTool.mock.calls[0]).toHaveLength(3);
+  });
+
+  it('falls back to deploy_app with dryRun where cluster-manager has no check tool', async () => {
+    const { api, callTool } = makeMusterApi({ dryRun: true });
+    const approvalPage = jest.fn();
+    await new ClusterManagerClient(api, 'gazelle').checkAppDeployment(
+      INPUT,
+      'apply',
+      { checkTool: false, approvalPage },
+    );
+    expect(callTool.mock.calls[0][0]).toBe('x_cluster-manager_deploy_app');
+    expect(callTool.mock.calls[0][1]).toMatchObject({
+      dryRun: true,
+      mode: 'apply',
+    });
+    expect(callTool.mock.calls[0]).toContainEqual({
+      urlElicitation: true,
+      approvalPage,
+    });
+  });
+
+  it('deploys with the approval page, so muster asks on the page', async () => {
+    const { api, callTool } = makeMusterApi({ dryRun: false });
+    const approvalPage = jest.fn();
+    await new ClusterManagerClient(api, 'gazelle').deployApp(
+      INPUT,
+      'apply',
+      approvalPage,
+    );
+    expect(callTool.mock.calls[0][1]).not.toHaveProperty('dryRun');
+    expect(callTool.mock.calls[0]).toContainEqual({
+      urlElicitation: true,
+      approvalPage,
+    });
+  });
+
+  it('passes on an approval the person withheld, not muster’s answer', async () => {
+    const { api, callTool } = makeMusterApi();
+    const withheld = new MusterInputNotAcceptedError('decline');
+    callTool.mockRejectedValueOnce(withheld);
+    await expect(
+      new ClusterManagerClient(api, 'gazelle').deployApp(
+        INPUT,
+        'apply',
+        jest.fn(),
+      ),
+    ).rejects.toBe(withheld);
+  });
+
+  it('lists a chart’s versions, pre-releases only when asked', async () => {
+    const { api, callTool } = makeMusterApi({ versions: ['1.0.0'] });
+    const client = new ClusterManagerClient(api, 'gazelle');
+    const versions = await client.listChartVersions(INPUT.chart);
+    expect(versions).toEqual({
+      chart: INPUT.chart,
+      versions: ['1.0.0'],
+      prereleases: false,
+    });
+    await client.listChartVersions(INPUT.chart, true);
+    expect(callTool.mock.calls[0][1]).toEqual({ chart: INPUT.chart });
+    expect(callTool.mock.calls[1][1]).toEqual({
+      chart: INPUT.chart,
+      includePrereleases: true,
+    });
   });
 });

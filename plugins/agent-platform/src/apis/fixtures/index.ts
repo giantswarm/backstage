@@ -9,6 +9,7 @@ import type { KubeObjectInterface } from '@giantswarm/backstage-plugin-kubernete
 
 import { agentManagerFixtureState } from './agentManagerFixtureState';
 import { clusterCreationFixtureState } from './clusterCreationFixtureState';
+import { appDeploymentFixtureState } from './appDeploymentFixtureState';
 
 export {
   FOREIGN_PUBLIC_AGENT,
@@ -38,6 +39,17 @@ export function clusterCreationKubernetesObjectsOf(
   installation: string,
 ): readonly KubeObjectInterface[] {
   return clusterCreationFixtureState().kubernetesObjectsOf(installation);
+}
+
+/**
+ * The app deployments applied in fixture mode with cluster-manager's
+ * `deploy_app` in mode `apply`, as an installation's Kubernetes API lists
+ * them: their OCIRepository and HelmRelease.
+ */
+export function appDeploymentKubernetesObjectsOf(
+  installation: string,
+): readonly KubeObjectInterface[] {
+  return appDeploymentFixtureState().kubernetesObjectsOf(installation);
 }
 
 /**

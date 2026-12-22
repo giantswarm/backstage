@@ -37,22 +37,58 @@ export function verdictOf(
 }
 
 /**
- * Runs the dry run of every mode offered, side by side: Commit only where the
- * installation's cluster-manager takes it for the tool, Deploy always.
+ * Runs the dry run of every mode offered: Commit only where the
+ * installation's cluster-manager takes it for the tool, Deploy always. Side
+ * by side, or with `sequential` one after the other, Commit's first (the mode
+ * preferred): a dry run muster asks the person about waits for their
+ * decision, and they decide one request at a time. A dry run that fails
+ * with an error `stopOn` takes (the person withheld the approval of it) is
+ * no verdict: the dry runs stop there, and the error is thrown.
  */
 export async function judgeModes(
   dryRun: (mode: WriteMode) => Promise<ClusterWriteResult>,
   commitOffered: boolean,
+  {
+    sequential = false,
+    stopOn = () => false,
+  }: { sequential?: boolean; stopOn?: (error: unknown) => boolean } = {},
 ): Promise<ModeVerdicts> {
-  const [apply, commit] = await Promise.allSettled([
-    dryRun('apply'),
-    commitOffered
-      ? dryRun('commit')
-      : Promise.reject(new Error(COMMIT_NOT_OFFERED)),
-  ]);
+  const settle = (mode: WriteMode) =>
+    dryRun(mode).then(
+      (value): PromiseSettledResult<ClusterWriteResult> => ({
+        status: 'fulfilled',
+        value,
+      }),
+      (reason): PromiseSettledResult<ClusterWriteResult> => ({
+        status: 'rejected',
+        reason,
+      }),
+    );
+  const stop = (
+    settled: PromiseSettledResult<ClusterWriteResult> | undefined,
+  ) => {
+    if (settled?.status === 'rejected' && stopOn(settled.reason)) {
+      throw settled.reason;
+    }
+  };
+  let apply: PromiseSettledResult<ClusterWriteResult>;
+  let commit: PromiseSettledResult<ClusterWriteResult> | undefined;
+  if (sequential) {
+    commit = commitOffered ? await settle('commit') : undefined;
+    stop(commit);
+    apply = await settle('apply');
+    stop(apply);
+  } else {
+    [apply, commit] = await Promise.all([
+      settle('apply'),
+      commitOffered ? settle('commit') : undefined,
+    ]);
+    stop(commit);
+    stop(apply);
+  }
   return {
     apply: verdictOf(apply),
-    commit: commitOffered
+    commit: commit
       ? verdictOf(commit)
       : { state: 'unavailable', reason: COMMIT_NOT_OFFERED },
   };

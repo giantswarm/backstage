@@ -49,3 +49,19 @@ export function musterCreateNodePoolSchemaQueryKey(installation: string) {
     installation,
   ] as const;
 }
+
+/** `list_chart_versions` of one chart on one installation, with or without pre-releases. */
+export function musterChartVersionsQueryKey(
+  installation: string,
+  chart: string,
+  prereleases: boolean,
+) {
+  return [
+    'muster',
+    'agent-platform',
+    'chart-versions',
+    installation,
+    chart,
+    prereleases,
+  ] as const;
+}

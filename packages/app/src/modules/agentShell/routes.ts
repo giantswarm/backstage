@@ -74,6 +74,34 @@ export const softwareCatalogEntityRouteRef = createSubRouteRef({
 });
 
 /**
+ * Deploying a catalog app, `/software/apps/deploy?entity=<ref>`, and its
+ * steps under it (`/cluster`, `/configuration`, `/review`). A static
+ * segment: it outranks an installation named `deploy` on the app pages.
+ */
+export const softwareDeployAppRouteRef = createSubRouteRef({
+  parent: softwareRouteRef,
+  path: '/apps/deploy',
+});
+
+/** The Cluster step of deploying an app, `/software/apps/deploy/cluster`. */
+export const softwareDeployAppClusterRouteRef = createSubRouteRef({
+  parent: softwareRouteRef,
+  path: '/apps/deploy/cluster',
+});
+
+/** The Configuration step of deploying an app, `/software/apps/deploy/configuration`. */
+export const softwareDeployAppConfigurationRouteRef = createSubRouteRef({
+  parent: softwareRouteRef,
+  path: '/apps/deploy/configuration',
+});
+
+/** The Review step of deploying an app, `/software/apps/deploy/review`. */
+export const softwareDeployAppReviewRouteRef = createSubRouteRef({
+  parent: softwareRouteRef,
+  path: '/apps/deploy/review',
+});
+
+/**
  * An App's or a HelmRelease's page in the Software section,
  * `/software/apps/<installation>/<kind>/<namespace>/<name>`: where its
  * resource lives, on the installation's management cluster.

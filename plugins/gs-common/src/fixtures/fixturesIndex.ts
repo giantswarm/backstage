@@ -576,6 +576,12 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
           'The read of the entity fails: Could not read payments-api, with Try again and Back to catalog.',
         path: '/software/catalog/component/default/payments-api?fixtures=error',
       },
+      {
+        name: 'sign-in-needed',
+        shows:
+          'Not signed in to cluster-manager on meadow: Deploy shows all the same; the flow’s Version step offers the sign-in, then lists the versions.',
+        path: '/software/catalog/component/platform/metrics-exporter?fixtures=sign-in-needed',
+      },
     ],
   },
   {

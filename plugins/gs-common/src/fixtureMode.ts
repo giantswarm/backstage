@@ -48,6 +48,9 @@ export const FIXTURE_MCP_SERVERS = {
  * - `send-not-accepted` -- the base data set, but kagent does not take a
  *   message until its fourth try, as while a session's runtime is resumed.
  * - `send-never-accepted` -- the same, but kagent never takes one.
+ * - `sign-in-needed` -- the base data set, but the person has not signed in
+ *   to cluster-manager on `meadow`: its tools ask for the sign-in until they
+ *   sign in.
  */
 export const FIXTURE_SCENARIOS = [
   'base',
@@ -62,6 +65,7 @@ export const FIXTURE_SCENARIOS = [
   'no-org-create',
   'send-not-accepted',
   'send-never-accepted',
+  'sign-in-needed',
 ] as const;
 export type FixtureScenario = (typeof FIXTURE_SCENARIOS)[number];
 
