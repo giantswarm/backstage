@@ -1515,10 +1515,13 @@ information remains in the model details even when the model ID is already
 the label. Picker choices with duplicate labels also show their
 configuration names.
 
-`ModelConfigPicker` lists the selected installation's kagent `ModelConfig`s.
-The preselection is the only model, else the installation's default, else the
-first. `useEnvironmentField` offers only installations known to have at least
-one `ModelConfig`, resolved incrementally.
+`ModelConfigPicker` reads the selected owner's models using model-manager's
+`list_models` where it supports models for agents. The picker preselects the
+namespace's default when one is set. Older installations and namespaces managed
+outside an organization still use the Kubernetes inventory for choices and
+agent-manager's `list_model_configs` for the default and credential status.
+`useEnvironmentField` offers installations known to have at least one
+`ModelConfig`, resolved incrementally.
 
 `ModelConfigsProvider` keeps the fleet-wide query cheap:
 
@@ -1887,7 +1890,8 @@ acts on the organization namespace.
   create public agents for <organization>."; for the platform the field is
   disabled with "Only an organization’s agent can be public.". Public is
   picked only where the public namespace is known to hold a model
-  (`list_model_configs`): with none yet it is disabled with that reason and
+  (`list_models`, or `list_model_configs` on older installations): with none
+  yet it is disabled with that reason and
   a link to New model to add a public model first; while the models are
   read, or where the read failed, it is disabled with that reason. A
   visibility chosen stays over a change of owner where the new owner offers

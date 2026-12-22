@@ -7,6 +7,8 @@ export type ModelChoice = {
   getDisplayName(): string;
   getModel(): string | undefined;
   getProvider(): string | undefined;
+  getReadiness?(): string | undefined;
+  getReadinessMessage?(): string | undefined;
 };
 
 /** The models a new agent in `tenant` may run on; every model without one. */
@@ -21,9 +23,7 @@ export function tenantModelConfigs<T extends ModelChoice>(
 }
 
 /**
- * The model the create form starts with: the namespace default agent-manager
- * reports (`default: true`), when it is among the choices. Without one the
- * person picks.
+ * The model the create form starts with when the namespace reports a default.
  */
 export function preselectedModelConfig<T extends ModelChoice>(
   modelConfigs: readonly T[],
@@ -40,7 +40,7 @@ export function preselectedModelConfig<T extends ModelChoice>(
   );
 }
 
-/** Whether agent-manager reports `modelConfig` as its namespace's default. */
+/** Whether the namespace reports `modelConfig` as its default. */
 export function isReportedDefault(
   modelConfig: ModelChoice,
   reported: readonly AgentManagerModelConfig[],
@@ -59,25 +59,20 @@ export function isReportedDefault(
  * Secret missing, say), else the controller's verdict on the object.
  */
 export function unresolvedReason(
-  modelConfig: ModelChoice & {
-    getReadiness?: () => string;
-    getReadinessMessage?: () => string | undefined;
-  },
+  modelConfig: ModelChoice,
   reported: readonly AgentManagerModelConfig[],
 ): { message?: string } | undefined {
-  const fromAgentManager = reported.find(
+  const report = reported.find(
     mc =>
       mc.name === modelConfig.getName() &&
       mc.namespace === (modelConfig.getNamespace() ?? ''),
   );
-  if (fromAgentManager && fromAgentManager.resolvedRefs !== undefined) {
-    return fromAgentManager.resolvedRefs === false
-      ? {
-          message:
-            modelConfig.getReadinessMessage?.() ?? fromAgentManager.message,
-        }
-      : undefined;
+  if (report?.accepted === false || report?.resolvedRefs === false) {
+    return {
+      message: modelConfig.getReadinessMessage?.() ?? report.message,
+    };
   }
+  if (report?.resolvedRefs !== undefined) return undefined;
   if (modelConfig.getReadiness?.() === 'notAccepted') {
     return { message: modelConfig.getReadinessMessage?.() };
   }
