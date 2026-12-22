@@ -7,12 +7,16 @@ import {
 } from '../../apis/externalUrlConsent';
 import { ExternalUrlConsentDialogHost } from './ExternalUrlConsentDialog';
 
+const CREDENTIAL_PAGES = [
+  { installation: 'graveler', origin: 'https://credentials.example.com' },
+];
+
 async function renderHost() {
   const openUrl = jest.fn();
   const manager = new ExternalUrlConsentManager(openUrl);
   await renderInTestApp(
     <TestApiProvider apis={[[externalUrlConsentApiRef, manager]]}>
-      <ExternalUrlConsentDialogHost />
+      <ExternalUrlConsentDialogHost credentialPages={CREDENTIAL_PAGES} />
     </TestApiProvider>,
   );
   return { manager, openUrl };
@@ -122,12 +126,13 @@ describe('ExternalUrlConsentDialogHost', () => {
       url: 'https://credentials.example.com/credentials/op-1',
       requester: 'agent-manager',
       target: 'popup',
-      purpose: 'credential',
     });
 
-    expect(await screen.findByRole('dialog')).toHaveTextContent(
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(
       'This opens in a new window. You may be asked to sign in.',
     );
+    expect(dialog).toHaveTextContent('Credential page of graveler');
     await userEvent.click(
       screen.getByRole('button', { name: 'Open credential page' }),
     );
@@ -138,6 +143,27 @@ describe('ExternalUrlConsentDialogHost', () => {
       'popup',
     );
   });
+
+  it.each([
+    [
+      'another host',
+      'https://credentials.example.com.evil.example/credentials/op-1',
+    ],
+    ['another port', 'https://credentials.example.com:8443/credentials/op-1'],
+    ['plain http', 'http://credentials.example.com/credentials/op-1'],
+  ])(
+    'names no credential page outside the credential origins (%s)',
+    async (_case, url) => {
+      const { manager } = await renderHost();
+      manager.open({ url, requester: 'agent-manager', target: 'popup' });
+
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).not.toHaveTextContent('Credential page of');
+      expect(
+        screen.queryByRole('button', { name: 'Open credential page' }),
+      ).toBeNull();
+    },
+  );
 
   it.each([
     ['Continue', 'accept', false],
@@ -151,7 +177,6 @@ describe('ExternalUrlConsentDialogHost', () => {
         url: 'https://credentials.example.com/credentials/op-1',
         requester: 'agent-manager',
         target: 'popup',
-        purpose: 'credential',
         waiting: true,
       });
 

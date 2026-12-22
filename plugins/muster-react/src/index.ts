@@ -414,3 +414,9 @@ export {
 } from './lib/toolGrouping';
 export type { ServerPrefixInfo } from './lib/toolGrouping';
 export { toolMatchesQuery } from './lib/toolSearch';
+export {
+  callManagerTool,
+  providerAppGrantsOf,
+  providerAppSignIn,
+  type ManagerErrors,
+} from './lib/managerToolCall';

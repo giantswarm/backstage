@@ -34,6 +34,16 @@ describe('visibleAppColumnsOf', () => {
     ]);
   });
 
+  it('takes another list’s defaults and only the columns it offers', () => {
+    expect(visibleAppColumnsOf([], ['status', 'chart'])).toEqual([
+      'status',
+      'chart',
+    ]);
+    expect(
+      visibleAppColumnsOf(['component', 'chart', 'status'], [], ['status']),
+    ).toEqual(['status']);
+  });
+
   it('shows the name alone when every other column was unchecked', () => {
     expect(visibleAppColumnsOf(['name'])).toEqual([]);
   });

@@ -61,7 +61,8 @@ import {
 import {
   noEditRightsMessage,
   noEditRightsReason,
-  unplacedConnectorReason,
+  PLATFORM_SERVER_EDIT_BLOCK,
+  unknownOwnerReason,
 } from '../ConnectorPage/connectorEdit';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
@@ -153,10 +154,11 @@ function connectorManagerUnavailableReason(
  * `set_connector_approval` where it is used, else muster's
  * `core_mcpserver_set_approval`; a failed save keeps the person on the step
  * with the reason. The edit flow reuses the step, and the Tools tab's
- * *Review* leads straight to it. An organization's connector has this step
- * alone (`registeredNamespace`), where connector-manager alone writes its
- * settings: no Connect or Sign-in step to go back to, and where it does not
- * (any more), *Done* keeps a changed draft on the step with the reason.
+ * *Review* leads straight to it. An organization's connector
+ * (`registeredNamespace`) is written through connector-manager alone: where
+ * it is not (any more) the writer, this step has no Connect or Sign-in step
+ * to go back to, and *Done* keeps a changed draft on the step with the
+ * reason.
  *
  * `Auth Required` is a normal state here: an OAuth connector needs this
  * person's one-time sign-in before it can be tested as them, offered inline
@@ -343,7 +345,7 @@ export function NewConnectorTestPage() {
   // settings to unblock them.
   const settingsOffered =
     toolsQuery.isSuccess && (tools.length > 0 || stored !== undefined);
-  // Who saves them: connector-manager at the connector's place where muster
+  // Who saves them: connector-manager at the connector's owner where muster
   // serves one that takes `organization`, else muster. A connector not read
   // yet is muster's own, as before.
   const asked = useConnectorWriter(cr, installation, {
@@ -362,8 +364,10 @@ export function NewConnectorTestPage() {
     organizationBlock = notListedReason(installation);
   } else if (registeredNamespace && writer.kind === 'muster') {
     organizationBlock = connectorManagerUnavailableReason(installation);
-  } else if (writer.kind === 'unplaced') {
-    organizationBlock = `${unplacedConnectorReason(writer.namespace)} ${CHANGES_KEPT}`;
+  } else if (writer.kind === 'owner-unknown') {
+    organizationBlock = `${unknownOwnerReason(writer.namespace)} ${CHANGES_KEPT}`;
+  } else if (writer.kind === 'platform-server') {
+    organizationBlock = PLATFORM_SERVER_EDIT_BLOCK.reason;
   }
   // Done held a changed draft that could not be saved.
   const [held, setHeld] = useState(false);
@@ -381,7 +385,7 @@ export function NewConnectorTestPage() {
     ),
   });
   // Unknown while the writer is asked; one without the tool cannot save, and
-  // nothing saves a connector whose place is not known.
+  // nothing saves a connector whose owner is not known.
   let canSave: boolean | undefined;
   if (organizationBlock) {
     canSave = false;
@@ -399,9 +403,10 @@ export function NewConnectorTestPage() {
   // connector-manager's review of the person's right; elsewhere not known.
   const admin = byConnectorManager ? writer.updateConnector : undefined;
   // Read-only until connector-manager said whether the person may change it.
-  const permissionPending = byConnectorManager && writer.permissionPending;
+  const connectorReadPending =
+    byConnectorManager && writer.connectorReadPending;
   const view =
-    canSave && !permissionPending && admin !== false ? 'edit' : 'read';
+    canSave && !connectorReadPending && admin !== false ? 'edit' : 'read';
   const save = useSaveToolApproval();
 
   // The heading, decided once it is known whether the step shows the tool
@@ -417,7 +422,7 @@ export function NewConnectorTestPage() {
     runtimePending ||
     (toolsEnabled && toolsQuery.isPending) ||
     (settingsOffered && canSave === undefined) ||
-    (settingsOffered && permissionPending);
+    (settingsOffered && connectorReadPending);
   let decidedTitle: string | undefined;
   if (settingsOffered && canSave !== undefined) {
     decidedTitle = 'Tool permissions';
@@ -459,7 +464,7 @@ export function NewConnectorTestPage() {
             writer.kind === 'connector-manager'
               ? {
                   kind: 'connector-manager',
-                  place: writer.place,
+                  ref: writer.ref,
                   namespace,
                   versionArgument: (['etag', 'ifMatch'] as const).find(
                     argument =>
@@ -509,13 +514,22 @@ export function NewConnectorTestPage() {
     const signIn = wizardLinks('sign-in', {
       name: registeredName,
       installation: registeredInstallation,
+      namespace: registeredNamespace,
     });
     if (signIn) {
       navigate(signIn);
     }
-  }, [wizardLinks, navigate, registeredName, registeredInstallation]);
-  // An organization's connector has no Sign-in step to go back to.
-  const onBack = registeredNamespace ? undefined : onBackToSignIn;
+  }, [
+    wizardLinks,
+    navigate,
+    registeredName,
+    registeredInstallation,
+    registeredNamespace,
+  ]);
+  // An organization's connector has the earlier steps only where
+  // connector-manager writes it.
+  const fullEdit = !registeredNamespace || byConnectorManager;
+  const onBack = fullEdit ? onBackToSignIn : undefined;
 
   const actions = useMemo(
     () => (
@@ -647,7 +661,7 @@ export function NewConnectorTestPage() {
             }
           />
           <Text variant="body-small" color="secondary">
-            {registeredNamespace
+            {!fullEdit
               ? 'Muster keeps retrying.'
               : 'Muster keeps retrying. To fix the address or sign-in, go Back — your entries are kept and saved as an update to this connector.'}
           </Text>
@@ -657,7 +671,7 @@ export function NewConnectorTestPage() {
       {settingsOffered && (
         <ToolsSection
           installation={installation}
-          loading={canSave === undefined || permissionPending}
+          loading={canSave === undefined || connectorReadPending}
           unavailable={unavailable}
           refusalReason={refusalReason}
           canSave={canSave}

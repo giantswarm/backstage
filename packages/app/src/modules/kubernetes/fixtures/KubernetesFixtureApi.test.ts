@@ -330,6 +330,33 @@ describe('KubernetesFixtureApi', () => {
       setFixtureScenarioForTests(undefined);
     }
   });
+
+  it.each([
+    ['kubernetes-error', { meadow: 500, tarragon: 500 }],
+    ['kubernetes-partial', { meadow: 200, tarragon: 500 }],
+  ] as const)(
+    'in %s, fails the reads of objects it names while discovery answers',
+    async (scenario, statuses) => {
+      setFixtureScenarioForTests(scenario);
+      try {
+        const scoped = kubernetesFixtureApi();
+        const read = (clusterName: string) =>
+          scoped.proxy({
+            clusterName,
+            path: '/apis/application.giantswarm.io/v1alpha1/apps',
+          });
+        for (const [installation, status] of Object.entries(statuses)) {
+          expect((await read(installation)).status).toBe(status);
+          expect(
+            (await scoped.proxy({ clusterName: installation, path: '/apis' }))
+              .status,
+          ).toBe(200);
+        }
+      } finally {
+        setFixtureScenarioForTests(undefined);
+      }
+    },
+  );
 });
 
 describe('app-config.fixtures.yaml', () => {

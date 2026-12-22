@@ -8,7 +8,11 @@ import {
   musterServerOfTool,
   toolInputRequiredOf,
 } from '@giantswarm/backstage-plugin-gs-common';
+import { useCredentialPages } from '@giantswarm/backstage-plugin-gs-react';
 import {
+  type CredentialPage,
+  credentialPageFor,
+  credentialPageText,
   describeExternalUrl,
   externalUrlWarningText,
   ExternalButtonLink,
@@ -28,16 +32,20 @@ type DescribedElicitation = {
   hostname?: string;
   refusal?: string;
   warning?: string;
+  /** Set when the address is an installation's credential page. */
+  credentialPage?: CredentialPage;
 };
 
 /**
  * The server an elicitation comes from -- the one muster names in front of
  * a message it passes on, or the server of the called tool -- and the
- * address, opened only when it is an https page without a user name.
+ * address, opened only when it is an https page without a user name, and
+ * the installation whose credential page it is, if any.
  */
 function describeElicitation(
   elicitation: MusterUrlElicitation,
   tool: string,
+  credentialPages: readonly CredentialPage[],
 ): DescribedElicitation {
   const prefix = SERVER_PREFIX.exec(elicitation.message);
   const server = prefix?.[1] ?? musterServerOfTool(tool) ?? 'muster';
@@ -65,6 +73,7 @@ function describeElicitation(
     warning: described.warnings.includes('punycode')
       ? externalUrlWarningText('punycode', described.domain)
       : undefined,
+    credentialPage: credentialPageFor(described.href, credentialPages),
   };
 }
 
@@ -139,8 +148,9 @@ export function MusterUrlElicitationPrompt({
     };
   }, [isActive]);
 
+  const credentialPages = useCredentialPages();
   const elicitations = inputRequired.elicitations.map(elicitation =>
-    describeElicitation(elicitation, inputRequired.tool),
+    describeElicitation(elicitation, inputRequired.tool, credentialPages),
   );
   const servers = [...new Set(elicitations.map(({ server }) => server))];
   const openable = elicitations.every(({ href }) => href !== undefined);
@@ -226,6 +236,13 @@ export function MusterUrlElicitationPrompt({
             ) : null}
             {elicitation.href ? (
               <>
+                {elicitation.credentialPage ? (
+                  <Alert
+                    status="success"
+                    icon
+                    title={credentialPageText(elicitation.credentialPage)}
+                  />
+                ) : null}
                 {elicitation.warning ? (
                   <Alert
                     status="warning"

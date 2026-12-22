@@ -19,7 +19,10 @@ import {
   WORKSPACE_MANAGER_REFUSALS,
   WORKSPACE_MANAGER_SERVER,
 } from '@giantswarm/backstage-plugin-gs-common';
-import { providerAppGrantsOf, providerAppSignIn } from './managerToolCall';
+import {
+  providerAppGrantsOf,
+  providerAppSignIn,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /** The MCPServer name muster registers workspace-manager under. */
 export { WORKSPACE_MANAGER_SERVER };

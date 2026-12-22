@@ -2,18 +2,38 @@ import {
   isOrganizationServer,
   type ServerPageRow,
 } from '@giantswarm/backstage-plugin-muster-react';
-import type { ConnectorWriter } from '../../hooks/useConnectorWriter';
+import {
+  type ConnectorWriter,
+  MUSTER_WRITER,
+} from '../../hooks/useConnectorWriter';
 import { isGitOpsManaged } from '../../lib/gitops';
 import { wizardEditBlocker } from '../../lib/mcpServerDefinition';
 /**
  * Why Edit (or the tool settings) is unavailable, by cause; the page's menu
- * offers what fits each. `unplaced`: the tool settings of an organization's
- * connector whose organization is not known.
+ * offers what fits each. `owner-unknown`: the tool settings of an
+ * organization's connector whose organization is not known.
  */
 export type ConnectorEditBlock = {
   cause:
-    'gitops' | 'instances' | 'organization' | 'session' | 'wizard' | 'unplaced';
+    | 'gitops'
+    | 'instances'
+    | 'organization'
+    | 'session'
+    | 'wizard'
+    | 'owner-unknown'
+    | 'platform-server';
   reason: string;
+};
+
+/**
+ * Why a Platform server (`agent-platform.giantswarm.io/tool-group`) is not
+ * changed here where connector-manager writes connectors: connector-manager
+ * does not write it, its settings come from the agent-platform chart's values.
+ */
+export const PLATFORM_SERVER_EDIT_BLOCK: ConnectorEditBlock = {
+  cause: 'platform-server',
+  reason:
+    "The Agent Platform installs this connector, so its settings come from the platform's configuration and can't be changed here.",
 };
 
 export const GITOPS_EDIT_REASON =
@@ -44,6 +64,14 @@ export function noEditRightsReason(namespace: string): string {
   return `You don't have rights to change this connector: that needs the right to update MCP servers in the namespace ${namespace}. Ask someone who has it.`;
 }
 
+/**
+ * Why Remove is disabled when connector-manager's review as the person
+ * (`permissions.deleteConnector`) says they may not delete the connector.
+ */
+export function noDeleteRightsReason(namespace: string): string {
+  return `You don't have rights to remove this connector: that needs the right to delete MCP servers in the namespace ${namespace}. Ask someone who has it.`;
+}
+
 /** A save refused because the person may not update the connector. */
 export function noEditRightsMessage(namespace: string): string {
   return `You don't have rights to change this connector, so nothing was saved: that needs the right to update MCP servers in the namespace ${namespace}. Ask someone who has it.`;
@@ -55,27 +83,35 @@ export function noEditRightsMessage(namespace: string): string {
  * not among the person's organizations agent-manager lists (or the list
  * could not be read): connector-manager finds it only by its organization.
  */
-export function unplacedConnectorReason(namespace: string): string {
+export function unknownOwnerReason(namespace: string): string {
   return `The portal can't find the organization of the namespace ${namespace} among your organizations, so it can't change this connector's tool settings.`;
 }
 
 export const SESSION_EDIT_REASON =
   'Editing needs your Muster session, which is not connected.';
 
+/** Why the connector page's menu is empty while its writer is asked. */
+export const ACTIONS_PENDING_REASON =
+  'Checking which actions you can take on this connector…';
+
 /** Why the connector page's menu is empty: its every action is a live write. */
 export const SESSION_ACTIONS_REASON =
   'Reconnecting, turning off or removing needs your Muster session, which is not connected.';
 
 /**
- * Why the connector page's Edit cannot open the connector wizard for `row`,
- * or undefined when it can. Mirrors what the wizard's edit gate
- * (NewMcpServerEditGate) accepts — one registered server the wizard can
- * represent, not applied from Git — plus the live muster session the save
- * runs through. Muster itself (`core`) has no Edit at all.
+ * Why the connector page's Edit (and its tool settings) cannot open the
+ * connector wizard for `row`, or undefined when it can. Mirrors what the
+ * wizard's edit gate (NewMcpServerEditGate) accepts: one registered server
+ * the wizard can represent, not applied from Git, that `writer` writes, plus
+ * the live muster session the save runs through. Where connector-manager
+ * writes, a Platform server is not written at all, and an organization's
+ * connector is written under its owner, or not at all while that owner
+ * is not known. Muster itself (`core`) has no Edit at all.
  */
 export function connectorEditBlock(
   row: ServerPageRow,
   authenticated: boolean,
+  writer: ConnectorWriter = MUSTER_WRITER,
 ): ConnectorEditBlock | undefined {
   if (row.kind === 'family') {
     return row.servers.some(isGitOpsManaged)
@@ -88,7 +124,16 @@ export function connectorEditBlock(
   if (isGitOpsManaged(row.server)) {
     return { cause: 'gitops', reason: GITOPS_EDIT_REASON };
   }
-  if (isOrganizationServer(row.server)) {
+  if (writer.kind === 'platform-server') {
+    return PLATFORM_SERVER_EDIT_BLOCK;
+  }
+  if (writer.kind === 'owner-unknown') {
+    return {
+      cause: 'owner-unknown',
+      reason: unknownOwnerReason(writer.namespace),
+    };
+  }
+  if (isOrganizationServer(row.server) && writer.kind !== 'connector-manager') {
     return { cause: 'organization', reason: ORGANIZATION_EDIT_REASON };
   }
   if (!authenticated) {
@@ -96,29 +141,4 @@ export function connectorEditBlock(
   }
   const blocker = wizardEditBlocker(row.server);
   return blocker ? { cause: 'wizard', reason: blocker } : undefined;
-}
-
-/**
- * Why the tool settings of a connector cannot be changed here, or undefined
- * when they can: Edit's own block, but for an organization's connector, whose
- * settings connector-manager writes at its place while Edit stays blocked.
- * Where its place is not known, nothing is sent, and the block says why.
- */
-export function toolSettingsBlock(
-  editBlock: ConnectorEditBlock | undefined,
-  writer: ConnectorWriter,
-): ConnectorEditBlock | undefined {
-  if (editBlock?.cause !== 'organization') {
-    return editBlock;
-  }
-  if (writer.kind === 'connector-manager') {
-    return undefined;
-  }
-  if (writer.kind === 'unplaced') {
-    return {
-      cause: 'unplaced',
-      reason: unplacedConnectorReason(writer.namespace),
-    };
-  }
-  return editBlock;
 }

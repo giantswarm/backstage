@@ -38,6 +38,9 @@ export const FIXTURE_MCP_SERVERS = {
  * - `long-names` -- every name as long as Kubernetes allows.
  * - `loading` -- the base data set, but no call ever answers.
  * - `error` -- every call fails; muster's with its own errors.
+ * - `kubernetes-error` -- the base data set, but every read of objects
+ *   from the installations' Kubernetes APIs fails; the other APIs answer.
+ * - `kubernetes-partial` -- the same, but only `tarragon`'s reads fail.
  * - `mixed-fleet` -- the base data set, but `fennel` runs no muster and
  *   `tarragon`'s API groups cannot be read (the installation inventory).
  * - `no-org-create` -- the base data set, but the person may create no
@@ -53,6 +56,8 @@ export const FIXTURE_SCENARIOS = [
   'long-names',
   'loading',
   'error',
+  'kubernetes-error',
+  'kubernetes-partial',
   'mixed-fleet',
   'no-org-create',
   'send-not-accepted',

@@ -794,7 +794,6 @@ export interface ServerSignOutResult {
 export type MusterCallOptions = {
   signal?: AbortSignal;
   urlElicitation?: boolean;
-  waitForPage?: boolean;
   pagePurpose?: (url: string) => 'credential' | undefined;
 };
 
@@ -873,17 +872,14 @@ export interface MusterApi {
    * with its inline sign-in.
    *
    * `urlElicitation: true` is for a call the person started with a click,
-   * never one the page makes on its own (a read, a poll): the page muster
-   * asks the person to open is put to them in the consent dialog, once per
-   * action, and the call is sent again with their answer. A sign-in they
-   * declined, dismissed or did not finish fails the call with the same 401.
-   *
-   * `waitForPage: true`, with `urlElicitation`, is for a tool whose server
-   * asks again for its page until the person is done there (MCP 2026-07-28:
-   * `accept` only means they agreed to open it), such as a key entered on
-   * credential-api's page: the page opens in a window of its own, and while
-   * the server asks for it again the person is asked to finish there and
-   * continue, open it again, or cancel.
+   * never one the page makes on its own (a read, a poll): the page the
+   * person must open (a sign-in, muster's approval, credential-api's page)
+   * is put to them in the consent dialog and opens in a window of its own,
+   * and the call is sent again with their answer. `accept` only means they
+   * agreed to open it (MCP 2026-07-28), so while the server asks for it
+   * again they are asked to finish there and continue, open it again, or
+   * cancel. A sign-in they declined or cancelled fails the call with the
+   * same 401; any other page with {@link MusterInputNotAcceptedError}.
    */
   callTool(
     name: string,
@@ -896,8 +892,7 @@ export interface MusterApi {
    * progress notification reaches `onProgress` as it arrives, and the call
    * lasts as long as the tool keeps reporting. `signal` cancels it. An
    * answer cut before its result arrived rejects with
-   * {@link MusterAnswerCutError}. `urlElicitation` and `waitForPage` as for
-   * {@link callTool}.
+   * {@link MusterAnswerCutError}. `urlElicitation` as for {@link callTool}.
    */
   callToolWithProgress(
     name: string,

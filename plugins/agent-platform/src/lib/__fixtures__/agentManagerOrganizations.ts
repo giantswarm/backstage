@@ -310,9 +310,9 @@ function keyPageCancelled() {
 
 function requireKeyPage(
   name: string,
-  options: { urlElicitation?: boolean; waitForPage?: boolean } | undefined,
+  options: { urlElicitation?: boolean } | undefined,
 ) {
-  if (!options?.urlElicitation || !options.waitForPage) {
+  if (!options?.urlElicitation) {
     throw new Error(
       `[agent-manager] ${name} asks for a key through URL elicitation, which the call did not declare.`,
     );
@@ -379,7 +379,7 @@ export function fakeOrganizationsMuster(scenario: OrganizationsScenario) {
       name: string,
       args: Record<string, unknown>,
       _installation?: string,
-      options?: { urlElicitation?: boolean; waitForPage?: boolean },
+      options?: { urlElicitation?: boolean },
     ): Promise<unknown> => {
       switch (name) {
         case 'x_agent-manager_get_info':
