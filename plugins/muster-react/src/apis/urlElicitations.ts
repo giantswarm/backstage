@@ -7,6 +7,27 @@ import {
 } from '@giantswarm/backstage-plugin-gs-common';
 import type { ExternalUrlConsentApi } from '@giantswarm/backstage-plugin-ui-react';
 
+import type { MusterCallOptions } from './types';
+
+/**
+ * Whether a link is to one of muster's approval pages, `/approvals/<id>`
+ * (contract-muster-approval.md §5) under any base path. Only the path is
+ * read: the page that shows it inline reads the request through
+ * muster-backend (`getApproval`), which refuses a link that is not the
+ * installation's muster's, and the consent dialog takes it then.
+ */
+export function isMusterApprovalPage(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      /\/approvals\/[A-Za-z0-9]+$/.test(parsed.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * muster answered a tool call with URL elicitations (MCP 2026-07-28
  * `input_required`): the tool has not run. For a call that declares URL
@@ -74,10 +95,19 @@ export function notAcceptedAction(
 export class UrlElicitationAnswers {
   private readonly asked = new Set<string>();
 
+  /**
+   * How the person answered muster's approval page shown inline
+   * (`approvalPage`), when not `accept`: they declined the call, or left it
+   * undecided. The call then ends in {@link MusterInputNotAcceptedError},
+   * whatever muster words its answer to the retry as.
+   */
+  approvalNotAccepted: Exclude<MusterElicitationAction, 'accept'> | undefined;
+
   constructor(
     private readonly consentApi: ExternalUrlConsentApi,
     private readonly options: {
       pagePurpose?: (url: string) => 'credential' | undefined;
+      approvalPage?: MusterCallOptions['approvalPage'];
     } = {},
   ) {}
 
@@ -107,6 +137,18 @@ export class UrlElicitationAnswers {
     const key = JSON.stringify([requester, elicitation.url]);
     const waiting = this.asked.has(key);
     this.asked.add(key);
+    if (this.options.approvalPage && isMusterApprovalPage(elicitation.url)) {
+      const action = await this.options.approvalPage({
+        url: elicitation.url,
+        message: elicitation.message,
+      });
+      if (action) {
+        if (action !== 'accept') {
+          this.approvalNotAccepted = action;
+        }
+        return action;
+      }
+    }
     const purpose = this.options.pagePurpose?.(elicitation.url);
     return this.consentApi.open({
       url: elicitation.url,

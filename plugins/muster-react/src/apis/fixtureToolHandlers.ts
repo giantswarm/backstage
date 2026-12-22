@@ -48,6 +48,16 @@ export type FixtureMcpServer = {
    * does not serve: absent from its catalogue, `describeTool` and calls.
    */
   unservedTools?: (installation: string) => readonly string[];
+  /**
+   * The tools (by their own name) the connector asks a person for before
+   * they run, muster's Ask: a call of one that is no dry run waits for the
+   * person's decision on muster's approval page, which a call answers
+   * through its `approvalPage` option. Without one the call fails, as
+   * muster refuses a call it cannot ask about. Arguments named in
+   * `writeOnly` show hidden on the page.
+   */
+  asks?: readonly string[];
+  writeOnly?: readonly string[];
 };
 
 /**

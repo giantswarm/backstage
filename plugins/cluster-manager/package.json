@@ -29,6 +29,7 @@
   "dependencies": {
     "@backstage/core-plugin-api": "backstage:^",
     "@backstage/frontend-plugin-api": "backstage:^",
+    "@backstage/plugin-catalog-react": "backstage:^",
     "@backstage/plugin-kubernetes-react": "backstage:^",
     "@backstage/ui": "backstage:^",
     "@giantswarm/backstage-plugin-analytics-react": "workspace:^",

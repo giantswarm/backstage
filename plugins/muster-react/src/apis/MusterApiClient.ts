@@ -551,10 +551,13 @@ export class MusterApiClient implements MusterApi {
     name: string,
     installation: string | undefined,
     call: (input: MusterInputAnswer | undefined) => Promise<T>,
-    { signal, pagePurpose }: MusterCallOptions,
+    { signal, pagePurpose, approvalPage }: MusterCallOptions,
   ): Promise<T> {
     const answers = this.consentApi
-      ? new UrlElicitationAnswers(this.consentApi, { pagePurpose })
+      ? new UrlElicitationAnswers(this.consentApi, {
+          pagePurpose,
+          approvalPage,
+        })
       : undefined;
     let input: MusterInputAnswer | undefined;
     for (let round = 0; ; round++) {
@@ -572,6 +575,12 @@ export class MusterApiClient implements MusterApi {
             server,
             installation,
           );
+        }
+        // An approval the person declined or left undecided inline ends the
+        // call, also where muster asks again for a request still pending.
+        const withheld = input ? answers?.approvalNotAccepted : undefined;
+        if (withheld) {
+          throw new MusterInputNotAcceptedError(withheld, { cause: error });
         }
         // Every answer is the person's own: a decline or cancel ends the
         // call, whatever the server words it as.

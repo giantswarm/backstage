@@ -18,7 +18,26 @@ import {
   clusterDeletionFixtureState,
   type ClusterDeletionFixtureState,
 } from '../clusterDeletionFixtureState';
+import {
+  appDeploymentFixtureState,
+  NO_APP_DEPLOYMENT_INSTALLATION,
+  type AppDeploymentFixtureState,
+} from '../appDeploymentFixtureState';
 import { asJson, text } from './jsonTools';
+
+/** The tools of app deployments, which cluster-manager 0.41 added. */
+const APP_DEPLOYMENT_TOOLS: readonly string[] = [
+  CLUSTER_MANAGER_TOOLS.listChartVersions,
+  CLUSTER_MANAGER_TOOLS.checkAppDeployment,
+  CLUSTER_MANAGER_TOOLS.deployApp,
+];
+
+/** The tools an installation's cluster-manager does not have. */
+function unservedOn(installation: string): readonly string[] {
+  return installation === NO_APP_DEPLOYMENT_INSTALLATION
+    ? APP_DEPLOYMENT_TOOLS
+    : [];
+}
 
 /**
  * `create_node_pool`'s schema as cluster-manager declares it, so the Add GPU
@@ -55,6 +74,9 @@ const CREATE_NODE_POOL_SCHEMA = {
  */
 const CREATE_CLUSTER_MS = { releases: 1000, dryRun: 1000, write: 2000 };
 
+/** How long a chart's versions take to read: the registry is asked. */
+const CHART_VERSIONS_MS = 600;
+
 /**
  * cluster-manager's tools in fixture mode, on `state` (the shared one by
  * default): the GPU clusters of the data set with their pools and model
@@ -69,9 +91,29 @@ export function clusterManagerFixtureServer(
   creation: () => ClusterCreationFixtureState = clusterCreationFixtureState,
   createMs = CREATE_CLUSTER_MS,
   deletion: () => ClusterDeletionFixtureState = clusterDeletionFixtureState,
+  apps: () => AppDeploymentFixtureState = appDeploymentFixtureState,
 ): FixtureMcpServer {
   const tools: FixtureMcpServer['tools'] = {
-    [CLUSTER_MANAGER_TOOLS.getInfo]: () => state().clusterManagerInfo(),
+    [CLUSTER_MANAGER_TOOLS.getInfo]: (_, { installation }) => {
+      const info = state().clusterManagerInfo();
+      const unserved = unservedOn(installation);
+      return {
+        ...info,
+        tools: info.tools?.filter(tool => !unserved.includes(tool)),
+        modes: {
+          ...info.modes,
+          commitTools: info.modes?.commitTools?.filter(
+            tool => !unserved.includes(tool),
+          ),
+        },
+      };
+    },
+    [CLUSTER_MANAGER_TOOLS.listChartVersions]: args =>
+      apps().listChartVersions(args),
+    [CLUSTER_MANAGER_TOOLS.checkAppDeployment]: (args, { installation }) =>
+      apps().deployApp(installation, args, true),
+    [CLUSTER_MANAGER_TOOLS.deployApp]: (args, { installation }) =>
+      apps().deployApp(installation, args),
     [CLUSTER_MANAGER_TOOLS.listClusters]: (_, { installation }) =>
       state().listClusters(installation),
     [CLUSTER_MANAGER_TOOLS.listReleases]: (_, { installation }) =>
@@ -98,6 +140,9 @@ export function clusterManagerFixtureServer(
   const createCluster = answers[CLUSTER_MANAGER_TOOLS.createCluster];
   const listReleases = answers[CLUSTER_MANAGER_TOOLS.listReleases];
   const deleteCluster = answers[CLUSTER_MANAGER_TOOLS.deleteCluster];
+  const listChartVersions = answers[CLUSTER_MANAGER_TOOLS.listChartVersions];
+  const checkAppDeployment = answers[CLUSTER_MANAGER_TOOLS.checkAppDeployment];
+  const deployApp = answers[CLUSTER_MANAGER_TOOLS.deployApp];
   const after = (ms: number) =>
     new Promise(resolve => {
       setTimeout(resolve, ms);
@@ -118,7 +163,24 @@ export function clusterManagerFixtureServer(
         await after(args.dryRun ? createMs.dryRun : createMs.write);
         return deleteCluster(args, context);
       },
+      [CLUSTER_MANAGER_TOOLS.listChartVersions]: async (args, context) => {
+        await after(Math.min(CHART_VERSIONS_MS, createMs.releases));
+        return listChartVersions(args, context);
+      },
+      [CLUSTER_MANAGER_TOOLS.checkAppDeployment]: async (args, context) => {
+        await after(createMs.dryRun);
+        return checkAppDeployment(args, context);
+      },
+      [CLUSTER_MANAGER_TOOLS.deployApp]: async (args, context) => {
+        await after(args.dryRun ? createMs.dryRun : createMs.write);
+        return deployApp(args, context);
+      },
     },
+    unservedTools: unservedOn,
+    // As the chart's approval settings: muster asks the person before a
+    // write; the check tool, a dry run, is allowed.
+    asks: [CLUSTER_MANAGER_TOOLS.deployApp, 'delete_app_deployment'],
+    writeOnly: ['secretValues', 'registryUsername', 'registryPassword'],
     inputSchemas: {
       [CLUSTER_MANAGER_TOOLS.createNodePool]: CREATE_NODE_POOL_SCHEMA,
     },

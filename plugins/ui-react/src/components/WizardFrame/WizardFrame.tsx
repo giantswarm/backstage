@@ -167,6 +167,15 @@ const useStyles = makeStyles({
       margin: -5,
     },
   },
+  // Close and Cancel while the flow is locked: no links then, as bui's Link
+  // has no disabled state (it hands `isDisabled` on to the DOM).
+  locked: {
+    '&, &:hover': {
+      color: 'var(--bui-fg-disabled)',
+      background: 'none',
+      cursor: 'not-allowed',
+    },
+  },
   // The h1 and the context line: one row on a desktop, the title over its
   // context at phone width, where the row would truncate the title to a few
   // letters ("Edit ag…") beside an untruncated "Customize / Agents / <name>".
@@ -679,6 +688,12 @@ export interface WizardFrameProps {
    * leaves to `closeHref`: where a flow drops the draft it keeps.
    */
   onDiscard?: () => void;
+  /**
+   * The flow is at work and its outcome shows on this step: Close and Cancel
+   * are off until it is there. The caller leaves out the steps' links and
+   * `onBack`, or gives an `onBack` that stops the work.
+   */
+  isLocked?: boolean;
   /** Shows a Back button in the footer. */
   onBack?: () => void;
   /** The centered column's width. The connector wizard's 640px is the default. */
@@ -721,6 +736,7 @@ export function WizardFrame({
   closeHref,
   confirmDiscard = false,
   onDiscard,
+  isLocked = false,
   onBack,
   width = 'narrow',
   rail,
@@ -899,15 +915,26 @@ export function WizardFrame({
               minWidth: `min(100%, ${headerLayout.headingMinWidth}px)`,
             }}
           >
-            <Link
-              standalone
-              href={closeHref}
-              aria-label="Close"
-              className={classes.close}
-              onClick={onLeave}
-            >
-              <CloseIcon />
-            </Link>
+            {isLocked ? (
+              <span
+                role="link"
+                aria-disabled="true"
+                aria-label="Close"
+                className={`${classes.close} ${classes.locked}`}
+              >
+                <CloseIcon />
+              </span>
+            ) : (
+              <Link
+                standalone
+                href={closeHref}
+                aria-label="Close"
+                className={classes.close}
+                onClick={onLeave}
+              >
+                <CloseIcon />
+              </Link>
+            )}
             <div className={classes.titles}>
               <h1 className={classes.title}>{title}</h1>
               {context && (
@@ -952,15 +979,26 @@ export function WizardFrame({
           </div>
         </WizardRailContext.Provider>
         <footer ref={footerRef} className={classes.footer}>
-          <Link
-            standalone
-            href={closeHref}
-            variant="body-medium"
-            color="secondary"
-            onClick={onLeave}
-          >
-            Cancel
-          </Link>
+          {isLocked ? (
+            <Text
+              role="link"
+              aria-disabled="true"
+              variant="body-medium"
+              className={classes.locked}
+            >
+              Cancel
+            </Text>
+          ) : (
+            <Link
+              standalone
+              href={closeHref}
+              variant="body-medium"
+              color="secondary"
+              onClick={onLeave}
+            >
+              Cancel
+            </Link>
+          )}
           <div className={classes.footerActions}>
             {onBack &&
               (isPhone ? (
