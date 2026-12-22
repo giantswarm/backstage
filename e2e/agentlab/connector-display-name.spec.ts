@@ -4,9 +4,11 @@ import { connectToMuster, expect, open, test } from './fixtures';
 import { lab } from './lab';
 import { NOTIFICATIONS, stubNotifications } from './notifications';
 import {
+  connectorManagerServed,
   KUBECONFIG,
   kubectl,
   NEEDS_KUBECONFIG,
+  WRITES_THROUGH_CONNECTOR_MANAGER,
   PLATFORM_NAMESPACE,
 } from './kubectl';
 
@@ -190,6 +192,9 @@ async function deleteWizardConnector() {
 
 test.describe('a connector added through the wizard', () => {
   test.skip(!KUBECONFIG, NEEDS_KUBECONFIG);
+  test.beforeAll(async () => {
+    test.skip(await connectorManagerServed(), WRITES_THROUGH_CONNECTOR_MANAGER);
+  });
 
   test.beforeAll(deleteWizardConnector);
   test.afterAll(deleteWizardConnector);

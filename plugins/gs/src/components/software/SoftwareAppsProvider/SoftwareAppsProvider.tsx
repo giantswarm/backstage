@@ -53,6 +53,8 @@ type SoftwareAppsState = {
   installationsError?: Error;
   /** Reads the list of environments again. */
   retryInstallations: () => void;
+  /** The environments the apps are read from, once they are known. */
+  installations: string[];
   visibleColumns: SoftwareAppColumn[];
   setVisibleColumns: (columns: string[]) => void;
 };
@@ -113,10 +115,18 @@ function SoftwareAppsStatusProvider({
       status,
       installationsError: scope.error,
       retryInstallations: scope.retry,
+      installations: scope.installations,
       visibleColumns,
       setVisibleColumns,
     }),
-    [status, scope.error, scope.retry, visibleColumns, setVisibleColumns],
+    [
+      status,
+      scope.error,
+      scope.retry,
+      scope.installations,
+      visibleColumns,
+      setVisibleColumns,
+    ],
   );
 
   return (

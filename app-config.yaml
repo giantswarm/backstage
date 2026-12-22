@@ -500,7 +500,7 @@ agentPlatform:
   # otherwise. All roles are optional.
   # metaAgents:
   #   generalInformation: kagent/swarmgeist
-  #   agentManagement: kagent/swarm-operator
+  #   agentManagement: kagent/default-agent
   #   workflowManagement: kagent/workflow-manager
   #   platformOperations: kagent/platform-manager
   #   skillEvaluation: kagent/skill-evaluator

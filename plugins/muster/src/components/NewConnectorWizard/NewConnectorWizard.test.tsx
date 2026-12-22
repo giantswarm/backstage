@@ -1523,6 +1523,104 @@ describe('shell connector wizard', () => {
       );
     });
 
+    it.each([
+      ['org-acme', { organization: 'acme' }],
+      ['public-agents-acme', { organization: 'acme', public: true }],
+    ])(
+      'walks an organization connector in %s to Sign-in, back, and saves it under its owner',
+      async (namespace, ref) => {
+        const spec = {
+          type: 'streamable-http',
+          url: 'https://wiki.example.com/mcp',
+          autoStart: true,
+        };
+        mockMcpServers = [
+          new MCPServer(
+            {
+              apiVersion: 'muster.giantswarm.io/v1alpha1',
+              kind: 'MCPServer',
+              metadata: { name: 'wiki', namespace },
+              spec,
+              status: { state: 'Connected' },
+            } as never,
+            'gazelle',
+          ),
+        ];
+        describeTool.mockImplementation((name: string) =>
+          olderMusterTool(name, {
+            name,
+            inputSchema: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                organization: { type: 'string' },
+                public: { type: 'boolean' },
+              },
+            },
+          }),
+        );
+        callTool.mockImplementation((tool: string) => {
+          if (tool.endsWith('list_organizations')) {
+            return Promise.resolve({
+              organizations: [
+                {
+                  name: 'acme',
+                  namespace: 'org-acme',
+                  publicNamespace: 'public-agents-acme',
+                },
+              ],
+            });
+          }
+          if (tool === 'x_connector-manager_get_connector') {
+            return Promise.resolve({
+              name: 'wiki',
+              namespace,
+              spec,
+              etag: '"e1"',
+              permissions: { updateConnector: true },
+            });
+          }
+          return Promise.resolve({});
+        });
+
+        await renderWizard(
+          `/customize/connectors/gazelle/-/${namespace}/wiki/edit`,
+        );
+        const address = await screen.findByLabelText(/^Server address/);
+        await userEvent.clear(address);
+        await userEvent.type(address, 'https://moved.example.com/mcp');
+        await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        await screen.findByText('How do people sign in?');
+
+        await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+        expect(await screen.findByLabelText(/^Server address/)).toHaveValue(
+          'https://moved.example.com/mcp',
+        );
+
+        await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        await userEvent.click(
+          await screen.findByRole('button', { name: 'Save changes' }),
+        );
+        await waitFor(() =>
+          expect(toolCalls('x_connector-manager_update_connector')).toEqual([
+            [
+              'x_connector-manager_update_connector',
+              expect.objectContaining({
+                name: 'wiki',
+                ...ref,
+                etag: '"e1"',
+                spec: expect.objectContaining({
+                  url: 'https://moved.example.com/mcp',
+                }),
+              }),
+              'gazelle',
+              { urlElicitation: true },
+            ],
+          ]),
+        );
+      },
+    );
+
     it('keeps a pinned connector’s session sign-in on save, saying what it means', async () => {
       mockMcpServers = [
         registered({

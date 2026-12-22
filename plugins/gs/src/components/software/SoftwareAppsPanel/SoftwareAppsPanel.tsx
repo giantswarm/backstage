@@ -65,7 +65,7 @@ const SESSION_ENDED_DESCRIPTION =
  * The list's dropdowns: the legacy Deployments list's filters, the
  * installation picker among them as the Environment dropdown.
  */
-const APP_FACETS: CatalogFacet<SoftwareAppRow>[] = [
+export const APP_FACETS: CatalogFacet<SoftwareAppRow>[] = [
   {
     id: 'environment',
     label: 'Environment',
@@ -117,11 +117,14 @@ const APP_FACETS: CatalogFacet<SoftwareAppRow>[] = [
   },
 ];
 
-const PICKER_OPTIONS = SOFTWARE_APP_COLUMNS.map(id => ({
-  id,
-  label: SOFTWARE_APP_COLUMN_LABELS[id],
-  isFixed: id === 'name',
-}));
+/** The column picker's options: the columns a list offers, Name fixed. */
+function pickerOptionsOf(columns: readonly SoftwareAppColumn[]) {
+  return columns.map(id => ({
+    id,
+    label: SOFTWARE_APP_COLUMN_LABELS[id],
+    isFixed: id === 'name',
+  }));
+}
 
 /** The text a search matches, token by token, as the shell's other lists do. */
 function searchText(row: SoftwareAppRow): string {
@@ -381,13 +384,15 @@ function buildColumnSpecs(
 function AppStackedList({
   rows,
   links,
+  label,
 }: {
   rows: SoftwareAppRow[];
   links: SoftwareLinks | undefined;
+  label: string;
 }) {
   return (
     <StackedRowList
-      aria-label="Apps"
+      aria-label={label}
       rows={rows.map(row => ({
         id: row.id,
         href: appHref(links, row),
@@ -457,7 +462,10 @@ function UnlistedEnvironments({ everything }: { everything: boolean }) {
  * without its replicas and component. A warning of its own, as the classic
  * Deployments list names the failed read in its error box.
  */
-function IncompleteEnvironments() {
+const INCOMPLETE_CONSEQUENCE =
+  'Apps installed from an OCI chart are listed without their chart, replicas and component.';
+
+function IncompleteEnvironments({ consequence }: { consequence: string }) {
   const { incompleteInstallations, isLoading, retry } = useDeploymentsData();
   const failures = useMemo(
     () =>
@@ -476,7 +484,7 @@ function IncompleteEnvironments() {
       )}
       failures={failures}
       resourceName="OCI repositories"
-      consequence="Apps installed from an OCI chart are listed without their chart, replicas and component."
+      consequence={consequence}
       isLoading={isLoading}
       onRetry={retry}
     />
@@ -484,7 +492,7 @@ function IncompleteEnvironments() {
 }
 
 /** The rows, each with a key of its own. */
-function rowsOf(
+export function rowsOf(
   data: ReturnType<typeof useDeploymentsData>['data'],
 ): SoftwareAppRow[] {
   const seen = new Map<string, number>();
@@ -496,22 +504,61 @@ function rowsOf(
   });
 }
 
+/** What a list built on the Apps list's rows says in its own words. */
+export type SoftwareAppsListCopy = {
+  /** The loading indicator's label: "Reading apps…". */
+  loading: string;
+  /** The search field's label: "Search apps". */
+  searchLabel: string;
+  /** What the rows are called where none matches: "apps". */
+  plural: string;
+  /** The stacked list's label at phone width: "Apps". */
+  listLabel: string;
+  /** Every environment answered and none has a row to show. */
+  empty: { title: string; description: string };
+  /**
+   * There is no row to show, but an environment did not answer or its OCI
+   * charts could not be read: the card under the warning that names it.
+   * Without it, `empty`.
+   */
+  partialEmpty?: { title: string; description: string };
+  /** What the OCIRepositories that could not be read leave out. */
+  incompleteConsequence: string;
+};
+
+/** The columns a list offers, those shown and how a choice is saved. */
+export type SoftwareAppsListColumns = {
+  offered: readonly SoftwareAppColumn[];
+  visible: SoftwareAppColumn[];
+  onChange: (columns: string[]) => void;
+};
+
+export type SoftwareAppsListProps = {
+  /** The rows to show of every row the provider read; all by default. */
+  select?: (rows: SoftwareAppRow[]) => SoftwareAppRow[];
+  facets: CatalogFacet<SoftwareAppRow>[];
+  columns: SoftwareAppsListColumns;
+  copy: SoftwareAppsListCopy;
+};
+
 /**
- * The Software page's Apps tab: every workload the legacy Deployments list
- * shows, across environments, searchable, filtered by its filters, with a
- * column picker at the end of the filter bar and headers that sort. Each row
- * opens its app's page. Mounted inside a `SoftwareAppsProvider`, and a
- * `SoftwareLinksProvider` for the links.
+ * The Apps list's rows, searchable, filtered by the given facets, with a
+ * column picker at the end of the filter bar, headers that sort and pages.
+ * Each row opens its app's page. The Apps tab shows every row; an entity's
+ * Deployments tab the rows of its charts. Mounted inside a
+ * `SoftwareAppsProvider`, and a `SoftwareLinksProvider` for the links.
  */
-export function SoftwareAppsPanel() {
-  const { data } = useDeploymentsData();
-  const {
-    status,
-    installationsError,
-    retryInstallations,
-    visibleColumns,
-    setVisibleColumns,
-  } = useSoftwareAppsState();
+export function SoftwareAppsList({
+  select,
+  facets,
+  columns: columnChoice,
+  copy,
+}: SoftwareAppsListProps) {
+  const { data, unlistedInstallations, incompleteInstallations } =
+    useDeploymentsData();
+  const { status, installationsError, retryInstallations, installations } =
+    useSoftwareAppsState();
+  const { visible: visibleColumns } = columnChoice;
   const isPhone = usePhoneLayout();
   const classes = useStyles();
   const links = useSoftwareLinks();
@@ -519,7 +566,10 @@ export function SoftwareAppsPanel() {
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortDescriptor>(SOFTWARE_APPS_DEFAULT_SORT);
 
-  const rows = useMemo(() => rowsOf(data), [data]);
+  const rows = useMemo(() => {
+    const all = rowsOf(data);
+    return select ? select(all) : all;
+  }, [data, select]);
   const searched = useMemo(
     () => rows.filter(row => matchesQuery(search, searchText(row))),
     [rows, search],
@@ -527,7 +577,7 @@ export function SoftwareAppsPanel() {
   const filters = useCatalogFilters({
     items: rows,
     searched,
-    facets: APP_FACETS,
+    facets,
   });
   const sorted = useMemo(
     () =>
@@ -545,6 +595,10 @@ export function SoftwareAppsPanel() {
   // One clock per read of the list, so every Updated cell agrees.
   const now = useMemo(() => new Date(), [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const columnSpecs = useMemo(() => buildColumnSpecs(now, links), [now, links]);
+  const pickerOptions = useMemo(
+    () => pickerOptionsOf(columnChoice.offered),
+    [columnChoice.offered],
+  );
 
   // A click anywhere else on a table row opens it too, for the mouse only:
   // the name is the row's one link and its one tab stop (the tables skill),
@@ -587,7 +641,7 @@ export function SoftwareAppsPanel() {
   );
 
   if (status === 'loading') {
-    return <LoadingIndicator label="Reading apps…" />;
+    return <LoadingIndicator label={copy.loading} />;
   }
   if (status === 'session-ended') {
     return (
@@ -628,9 +682,35 @@ export function SoftwareAppsPanel() {
   if (status === 'empty') {
     return (
       <EmptyStateCard
-        title="No apps yet"
-        description="None of your environments runs an app."
+        title={copy.empty.title}
+        description={copy.empty.description}
       />
+    );
+  }
+  // Apps were read, and none of them is a row of this list: in the Apps
+  // list, which shows every row, this cannot happen.
+  if (rows.length === 0) {
+    const unlisted = new Set(
+      unlistedInstallations.map(({ installation }) => installation),
+    );
+    // None of the environments answered: the rows read are workloads Mimir
+    // reports, none of them this list's.
+    if (
+      installations.length > 0 &&
+      installations.every(installation => unlisted.has(installation))
+    ) {
+      return <UnlistedEnvironments everything />;
+    }
+    // An environment that did not answer, or whose OCI charts could not be
+    // read: the rows it would have given may be missing.
+    const partial = unlisted.size > 0 || incompleteInstallations.length > 0;
+    const card = (partial && copy.partialEmpty) || copy.empty;
+    return (
+      <Flex direction="column" gap="4">
+        <UnlistedEnvironments everything={false} />
+        <IncompleteEnvironments consequence={copy.incompleteConsequence} />
+        <EmptyStateCard title={card.title} description={card.description} />
+      </Flex>
     );
   }
 
@@ -642,7 +722,7 @@ export function SoftwareAppsPanel() {
       <ListToolbar
         search={
           showChrome
-            ? { label: 'Search apps', value: search, onChange: setSearch }
+            ? { label: copy.searchLabel, value: search, onChange: setSearch }
             : undefined
         }
         filters={
@@ -655,16 +735,16 @@ export function SoftwareAppsPanel() {
             : undefined
         }
         columns={{
-          options: PICKER_OPTIONS,
+          options: pickerOptions,
           visible: visibleColumns,
-          onChange: setVisibleColumns,
+          onChange: columnChoice.onChange,
         }}
       />
       <UnlistedEnvironments everything={false} />
-      <IncompleteEnvironments />
+      <IncompleteEnvironments consequence={copy.incompleteConsequence} />
       {sorted.length === 0 ? (
         <CatalogNoMatch
-          plural="apps"
+          plural={copy.plural}
           search={search}
           isFiltered={filters.isFiltered}
           onClearFilters={filters.clear}
@@ -672,7 +752,7 @@ export function SoftwareAppsPanel() {
       ) : (
         <Flex direction="column" gap="3">
           {isPhone ? (
-            <AppStackedList rows={shown} links={links} />
+            <AppStackedList rows={shown} links={links} label={copy.listLabel} />
           ) : (
             // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the mouse's shortcut to the name's link, which the keyboard reaches
             <div className={classes.rows} onClick={openRowOnClick}>
@@ -688,5 +768,40 @@ export function SoftwareAppsPanel() {
         </Flex>
       )}
     </Flex>
+  );
+}
+
+/** The Apps list's own words. */
+const APPS_COPY: SoftwareAppsListCopy = {
+  loading: 'Reading apps…',
+  searchLabel: 'Search apps',
+  plural: 'apps',
+  listLabel: 'Apps',
+  empty: {
+    title: 'No apps yet',
+    description: 'None of your environments runs an app.',
+  },
+  incompleteConsequence: INCOMPLETE_CONSEQUENCE,
+};
+
+/**
+ * The Software page's Apps tab: every workload the legacy Deployments list
+ * shows, across environments, searchable, filtered by its filters, with a
+ * column picker at the end of the filter bar and headers that sort. Each row
+ * opens its app's page. Mounted inside a `SoftwareAppsProvider`, and a
+ * `SoftwareLinksProvider` for the links.
+ */
+export function SoftwareAppsPanel() {
+  const { visibleColumns, setVisibleColumns } = useSoftwareAppsState();
+  const columns = useMemo(
+    () => ({
+      offered: SOFTWARE_APP_COLUMNS,
+      visible: visibleColumns,
+      onChange: setVisibleColumns,
+    }),
+    [visibleColumns, setVisibleColumns],
+  );
+  return (
+    <SoftwareAppsList facets={APP_FACETS} columns={columns} copy={APPS_COPY} />
   );
 }

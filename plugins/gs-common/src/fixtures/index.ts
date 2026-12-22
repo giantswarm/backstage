@@ -156,7 +156,11 @@ export {
   type FixtureRbacSubject,
 } from './rbacBuilders';
 export { clusterNodeSeries, clusterNodeSeriesOf } from './clusterNodeSeries';
-export { gatewayApiSeries, gatewayApiSeriesOf } from './gatewayApiSeries';
+export {
+  fixtureMimirQueryFailure,
+  gatewayApiSeries,
+  gatewayApiSeriesOf,
+} from './gatewayApiSeries';
 export { workloadSeries, workloadSeriesOf } from './workloadSeries';
 export {
   buildApps,
@@ -172,6 +176,7 @@ export {
   buildCatalogEntities,
   type FixtureCatalogEntity,
   type FixtureCatalogSettings,
+  UNREADABLE_CATALOG_ENTITY,
 } from './catalogBuilders';
 export {
   FIXTURE_INDEX_PAGES,

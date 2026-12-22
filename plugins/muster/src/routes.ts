@@ -84,10 +84,18 @@ export const editMcpServerTestRouteRef = createSubRouteRef({
   parent: mcpServersRouteRef,
 });
 
-// An organization's connector's tool settings: the edit's Test & Tools step
-// under its own address. Its other steps stay muster's own connectors'
-// (connector-manager writes an organization's tool settings, muster its own
-// connectors' connection).
+// Editing an organization's connector: the same steps under its own address,
+// which the edit gate opens only where connector-manager writes it.
+export const editOrganizationMcpServerRouteRef = createSubRouteRef({
+  path: `/:installation/${ORGANIZATION_CONNECTOR_SEGMENT}/:namespace/:server/edit` as const,
+  parent: mcpServersRouteRef,
+});
+
+export const editOrganizationMcpServerSignInRouteRef = createSubRouteRef({
+  path: `/:installation/${ORGANIZATION_CONNECTOR_SEGMENT}/:namespace/:server/edit/sign-in` as const,
+  parent: mcpServersRouteRef,
+});
+
 export const editOrganizationMcpServerTestRouteRef = createSubRouteRef({
   path: `/:installation/${ORGANIZATION_CONNECTOR_SEGMENT}/:namespace/:server/edit/test` as const,
   parent: mcpServersRouteRef,

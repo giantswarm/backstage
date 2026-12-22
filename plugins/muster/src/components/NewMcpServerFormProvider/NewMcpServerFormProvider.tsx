@@ -45,6 +45,8 @@ import {
   type NewMcpServerFormState,
 } from '../../lib/mcpServerDefinition';
 import { useEditArgumentSupport, useToolTakesArgument } from '../shared/hooks';
+import { useConnectorManagerWrites } from '../../hooks/useConnectorWriter';
+import type { ConnectorRef } from '../../lib/connectorManager';
 
 export type NewMcpServerFormContextValue = TagsFieldUpdaters & {
   state: NewMcpServerFormState;
@@ -52,6 +54,7 @@ export type NewMcpServerFormContextValue = TagsFieldUpdaters & {
   setSlug: (slug: string) => void;
   setDescription: (description: string) => void;
   setInstallation: (installation: string | undefined) => void;
+  setConnectorOwner: (ref: NewMcpServerFormState['connectorOwner']) => void;
   setUrl: (url: string) => void;
   setTransport: (transport: McpServerTransport) => void;
   setAuthMode: (authMode: McpServerAuthMode) => void;
@@ -94,10 +97,15 @@ export type NewMcpServerFormContextValue = TagsFieldUpdaters & {
   registeredInstallation: string | undefined;
   /**
    * The namespace of the registered server when it is an organization's,
-   * set together with {@link registeredName}: the run then changes its tool
-   * settings alone, at the Test & Tools step. Undefined for muster's own.
+   * set together with {@link registeredName}. Undefined for muster's own.
    */
   registeredNamespace: string | undefined;
+  /**
+   * Where connector-manager writes the registered server: the version
+   * (`etag`) it was last read or saved at. The next update sends it, so a
+   * change made since is refused instead of overwritten.
+   */
+  registeredEtag: string | undefined;
   /**
    * How this run last wrote the server: `create` after registering it,
    * `update` after saving changes to it. Undefined until the first save.
@@ -126,7 +134,11 @@ export type NewMcpServerFormContextValue = TagsFieldUpdaters & {
    */
   markSaved: (
     definition: McpServerDefinition,
-    options?: { storedClientCredentials?: boolean },
+    options?: {
+      storedClientCredentials?: boolean;
+      namespace?: string;
+      etag?: string;
+    },
   ) => void;
   /**
    * Whether a save of this run handed muster client credentials to store,
@@ -146,9 +158,17 @@ export type NewMcpServerFormContextValue = TagsFieldUpdaters & {
    * Seeds the wizard from an already-registered server, so its "Edit" opens
    * the registration form pre-filled. Saving is then an update to that server
    * that keeps every field the wizard does not model. An unfinished new
-   * registration is set aside, and {@link reset} brings it back.
+   * registration is set aside, and {@link reset} brings it back. `connectorManagerEdit`
+   * is where connector-manager writes it: its owner, and the version the
+   * edit starts from.
    */
-  startEdit: (server: MCPServer) => void;
+  startEdit: (
+    server: MCPServer,
+    connectorManagerEdit?: {
+      ref: ConnectorRef;
+      etag: string | undefined;
+    },
+  ) => void;
   /**
    * Ends this run: back to the registration draft an edit set aside, or to an
    * empty form.
@@ -283,6 +303,7 @@ export function NewMcpServerFormProvider({
   const [registeredNamespace, setRegisteredNamespace] = useState<
     string | undefined
   >();
+  const [registeredEtag, setRegisteredEtag] = useState<string | undefined>();
   const [lastSave, setLastSave] = useState<'create' | 'update'>();
   const [startedFromEdit, setStartedFromEdit] = useState(false);
   const [lastSaveAt, setLastSaveAt] = useState<number>();
@@ -305,7 +326,11 @@ export function NewMcpServerFormProvider({
   const markSaved = useCallback(
     (
       saved: McpServerDefinition,
-      options?: { storedClientCredentials?: boolean },
+      options?: {
+        storedClientCredentials?: boolean;
+        namespace?: string;
+        etag?: string;
+      },
     ) => {
       const current = latest.current;
       const storedNow = Boolean(options?.storedClientCredentials);
@@ -328,8 +353,8 @@ export function NewMcpServerFormProvider({
       setLastSaveAt(Date.now());
       setRegisteredName(saved.name);
       setRegisteredInstallation(current.state.installation);
-      // The wizard saves muster's own connectors only.
-      setRegisteredNamespace(undefined);
+      setRegisteredNamespace(namespace => options?.namespace ?? namespace);
+      setRegisteredEtag(options?.etag);
       // A save without `displayName` left the annotation as it was: none after a
       // create, the stored one after an update.
       const displayName =
@@ -361,7 +386,13 @@ export function NewMcpServerFormProvider({
   );
 
   const startEdit = useCallback(
-    (server: MCPServer) => {
+    (
+      server: MCPServer,
+      connectorManagerEdit?: {
+        ref: ConnectorRef;
+        etag: string | undefined;
+      },
+    ) => {
       const current = latest.current;
       // Only a registration in progress is a draft; an edit replaced by another
       // edit has nothing to come back to.
@@ -374,13 +405,25 @@ export function NewMcpServerFormProvider({
           slugEdited: current.slugEdited,
         };
       }
-      const form = formStateFromServer(server);
+      const organization = connectorManagerEdit?.ref.organization;
+      const form: NewMcpServerFormState = {
+        ...formStateFromServer(server),
+        ...(organization !== undefined && {
+          connectorOwner: {
+            organization,
+            ...(connectorManagerEdit?.ref.public && {
+              public: true as const,
+            }),
+          },
+        }),
+      };
       setSlugEdited(true);
       setRegisteredName(server.getName());
       setRegisteredInstallation(server.cluster);
       setRegisteredNamespace(
         isOrganizationServer(server) ? server.getNamespace() : undefined,
       );
+      setRegisteredEtag(connectorManagerEdit?.etag);
       setStartedFromEdit(true);
       setLastSave(undefined);
       setLastSaveAt(undefined);
@@ -405,6 +448,7 @@ export function NewMcpServerFormProvider({
     setRegisteredName(undefined);
     setRegisteredInstallation(undefined);
     setRegisteredNamespace(undefined);
+    setRegisteredEtag(undefined);
     setStartedFromEdit(false);
     setLastSave(undefined);
     setLastSaveAt(undefined);
@@ -420,11 +464,17 @@ export function NewMcpServerFormProvider({
     [storedTags],
   );
 
-  const takesTags = useToolTakesArgument(
+  // connector-manager writes the spec alone: no tags (an annotation) there,
+  // and the request metadata under its own name.
+  const managerWrites = useConnectorManagerWrites(
+    registeredName ? registeredInstallation : state.installation,
+  );
+  const musterTakesTags = useToolTakesArgument(
     registeredName ? 'core_mcpserver_update' : 'core_mcpserver_create',
     registeredName ? registeredInstallation : state.installation,
     'tags',
   );
+  const takesTags = managerWrites === false && musterTakesTags;
   // An edit sends it through `core_mcpserver_connect` (the one update of an
   // older muster).
   const createTakesRequestMeta = useToolTakesArgument(
@@ -438,9 +488,12 @@ export function NewMcpServerFormProvider({
     'requestMeta',
     { enabled: Boolean(registeredName) },
   );
-  const takesRequestMeta = registeredName
+  let takesRequestMeta = registeredName
     ? editTakesRequestMeta === true
     : createTakesRequestMeta;
+  if (managerWrites) {
+    takesRequestMeta = true;
+  }
 
   const value = useMemo<NewMcpServerFormContextValue>(() => {
     const detailsProblems = mcpServerDetailsProblems(state, {
@@ -480,7 +533,13 @@ export function NewMcpServerFormProvider({
         setState(prev => ({ ...prev, description })),
       ...tagUpdaters,
       setInstallation: installation =>
-        setState(prev => ({ ...prev, installation })),
+        setState(prev => ({
+          ...prev,
+          installation,
+          connectorOwner: undefined,
+        })),
+      setConnectorOwner: connectorOwner =>
+        setState(prev => ({ ...prev, connectorOwner })),
       setUrl: url => setState(prev => ({ ...prev, url })),
       setTransport: transport => setState(prev => ({ ...prev, transport })),
       // Switching auth mode drops the other mode's fields: they are mutually
@@ -563,6 +622,7 @@ export function NewMcpServerFormProvider({
       registeredName,
       registeredInstallation,
       registeredNamespace,
+      registeredEtag,
       lastSave,
       lastSaveAt,
       startedFromEdit,
@@ -593,6 +653,7 @@ export function NewMcpServerFormProvider({
     registeredName,
     registeredInstallation,
     registeredNamespace,
+    registeredEtag,
     lastSave,
     lastSaveAt,
     startedFromEdit,

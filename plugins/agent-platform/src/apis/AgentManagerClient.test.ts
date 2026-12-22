@@ -103,7 +103,6 @@ describe('AgentManagerClient URL elicitation writes', () => {
       'inst-1',
       {
         urlElicitation: true,
-        waitForPage: true,
         pagePurpose: expect.any(Function),
       },
     );
@@ -135,7 +134,6 @@ describe('AgentManagerClient URL elicitation writes', () => {
       'inst-1',
       {
         urlElicitation: true,
-        waitForPage: true,
         pagePurpose: expect.any(Function),
       },
     );
@@ -168,7 +166,6 @@ describe('AgentManagerClient URL elicitation writes', () => {
       'inst-1',
       {
         urlElicitation: true,
-        waitForPage: true,
         pagePurpose: expect.any(Function),
       },
     );

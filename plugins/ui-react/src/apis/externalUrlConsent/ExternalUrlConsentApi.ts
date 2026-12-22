@@ -10,7 +10,6 @@ export type ExternalUrlConsentRequest = {
   requester: string;
   /** The requester's own words on why, shown as plain text. */
   message?: string;
-  purpose?: 'credential';
   /**
    * `tab` (the default) opens a new tab with no handle back to the portal;
    * `popup` a small window of its own, also without a handle, for a page the

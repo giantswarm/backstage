@@ -1,12 +1,7 @@
-import {
-  musterUnauthorizedInfoOf,
-  type MusterApi,
-} from '@giantswarm/backstage-plugin-muster-react';
 import { type MusterProviderAppGrant } from '@giantswarm/backstage-plugin-gs-common';
-import {
-  portalSessionError,
-  PortalSessionEndedError,
-} from '@giantswarm/backstage-plugin-muster-react';
+import type { MusterApi } from '../apis';
+import { musterUnauthorizedInfoOf } from '../apis/musterUnauthorized';
+import { portalSessionError, PortalSessionEndedError } from './portalSession';
 
 /** How a platform manager's client turns muster's failures into its errors. */
 export type ManagerErrors = {
@@ -17,7 +12,8 @@ export type ManagerErrors = {
 };
 
 /**
- * One tool of a platform manager (workspace-manager, the toolchain-manager)
+ * One tool of a platform manager (workspace-manager, toolchain-manager,
+ * connector-manager)
  * on an installation, called through its muster as the signed-in person:
  * `musterApi.callTool()` with the person's token, the answer's data parsed.
  * The proxy parses the tool's JSON; a bare string is a JSON text it left

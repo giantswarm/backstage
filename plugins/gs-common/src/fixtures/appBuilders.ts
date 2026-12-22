@@ -86,6 +86,12 @@ export type FixtureApp = FixtureShows & {
   releaseName: string;
   /** What its pods use against their requests. */
   usage?: FixtureAppUsage;
+  /**
+   * The name its chart gives its workload where that is not the release's,
+   * as a chart's `fullnameOverride` does: Helm's instance label still names
+   * the release.
+   */
+  workloadName?: string;
   /** A HelmRelease without `spec.releaseName`. */
   noReleaseName?: boolean;
   /**
@@ -161,7 +167,7 @@ const TEMPLATES: Template[] = [
     labels: { [TEAM]: 'cabbage' },
     daysAgo: 1,
     shows:
-      'An App on a workload cluster whose upgrade is pending, with the version it last attempted.',
+      'An App on a workload cluster whose upgrade is pending, with the version it last attempted, and its Component (ingress-chart) a link to its Catalog page.',
   },
   {
     where: 'workload',
@@ -262,7 +268,7 @@ const TEMPLATES: Template[] = [
     usage: 'over-request',
     daysAgo: 45,
     shows:
-      'A Deployment only Mimir reports, every replica ready, using more CPU and memory than it requests.',
+      'A Deployment only Mimir reports, every replica ready, using more CPU and memory than it requests, and its Component (Payments API) a link to its Catalog page.',
   },
   {
     where: 'workload',
@@ -343,6 +349,23 @@ const TEMPLATES: Template[] = [
     daysAgo: 1.5,
     shows:
       'A HelmRelease whose failed upgrade was rolled back (Remediated=True): failing, the rollback and the upgrade error in red alerts with Copy error.',
+  },
+  {
+    where: 'workload',
+    name: 'shop-frontend',
+    source: 'helmRepository',
+    targetNamespace: 'shop',
+    chart: 'shop-frontend',
+    sourceName: 'giantswarm',
+    version: '1.4.0',
+    attemptedVersion: '1.4.0',
+    state: 'deployed',
+    labels: {},
+    workload: { kind: 'deployment', desired: 2, ready: 2 },
+    workloadName: 'storefront',
+    daysAgo: 4,
+    shows:
+      'A HelmRelease whose chart names its Deployment storefront (fullnameOverride), not after the release: Helm’s instance label gives it to the release, and its Routes tab lists the routes to the Services storefront and storefront-legacy.',
   },
   {
     where: 'workload',
@@ -495,6 +518,7 @@ export function buildApps(
         ...(template.sourceMissing && { sourceMissing: true }),
         ...(template.noReleaseName && { noReleaseName: true }),
         ...(template.usage && { usage: template.usage }),
+        ...(template.workloadName && { workloadName: template.workloadName }),
         releaseName: releaseNameOf(
           template,
           resourceName,

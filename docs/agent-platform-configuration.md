@@ -423,7 +423,7 @@ sees that installation but not the intended one.
 agentPlatform:
   metaAgents:
     generalInformation: kagent/swarmgeist
-    agentManagement: kagent/swarm-operator
+    agentManagement: kagent/default-agent
     skillEvaluation: kagent/skill-evaluator
     skillCreation: gazelle/kagent/skill-creator
     portalAssistant: kagent/swarmgeist
@@ -567,7 +567,7 @@ agentPlatform:
       - https://github.com/giantswarm/agent-skills
   metaAgents:
     generalInformation: kagent/swarmgeist
-    agentManagement: kagent/swarm-operator
+    agentManagement: kagent/default-agent
     skillEvaluation: kagent/skill-evaluator
   integrations:
     slack: true
