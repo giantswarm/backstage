@@ -1,5 +1,7 @@
 import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
 import {
+  MusterInputNotAcceptedError,
+  MusterInputRequiredError,
   portalSessionError,
   PortalSessionEndedError,
 } from '@giantswarm/backstage-plugin-muster-react';
@@ -29,7 +31,8 @@ import {
   type ModelManagerTool,
   type RemoveBackendResult,
 } from '../lib/modelManagerBackends';
-import { isToolNotFound } from '../lib/musterTools';
+import { credentialPagePurpose, isToolNotFound } from '../lib/musterTools';
+import { KeyNotSavedError, type ResourceResult } from '../lib/resourceResults';
 
 /**
  * One model-manager tool call on one installation, as the signed-in person.
@@ -50,12 +53,15 @@ export async function callModelManagerTool<T>(
   tool: string,
   args: Record<string, unknown> = {},
   legacyArgs = args,
+  options?: Parameters<MusterApi['callTool']>[3],
 ): Promise<T> {
   let result: unknown;
   const name = modelManagerToolName(tool);
   try {
     try {
-      result = await musterApi.callTool(name, args, installation);
+      result = await (options
+        ? musterApi.callTool(name, args, installation, options)
+        : musterApi.callTool(name, args, installation));
     } catch (error) {
       const legacy = MODEL_MANAGER_LEGACY_TOOLS[tool as ModelManagerTool];
       // Only a missing registration can establish that a write did not run.
@@ -96,7 +102,8 @@ export async function callModelManagerTool<T>(
 /** A write of a model agents call, by its model-manager tool. */
 export type AgentModelWriteTool =
   | typeof MODEL_MANAGER_TOOLS.setDefaultModel
-  | typeof MODEL_MANAGER_TOOLS.deleteAgentModel;
+  | typeof MODEL_MANAGER_TOOLS.deleteAgentModel
+  | typeof MODEL_MANAGER_TOOLS.replaceModelKey;
 
 /**
  * Whether the installation's model-manager writes the models of `namespace`
@@ -132,6 +139,9 @@ export async function modelManagerWritesModels(
   if (!fields?.name || !fields.organization || fields.backend) {
     return false;
   }
+  if (tool === MODEL_MANAGER_TOOLS.replaceModelKey && !fields.requestId) {
+    return false;
+  }
   const resolved = await callModelManagerTool<{ namespace: string }>(
     musterApi,
     installation,
@@ -144,6 +154,52 @@ export async function modelManagerWritesModels(
     );
   }
   return true;
+}
+
+/** model-manager's refusal of a call whose key page the person cancelled. */
+const KEY_ENTRY_CANCELLED = /^conflict: .*key entry was cancelled/;
+
+/**
+ * `replace_model_key`: a new key for one model, entered on credential-api's
+ * page. The call answers once the key is saved there. model-manager writes a
+ * new Secret and points the model at it, so another model that reads the
+ * former Secret keeps its key.
+ */
+export async function replaceModelKey(
+  musterApi: Pick<MusterApi, 'callTool' | 'listTools'>,
+  installation: string,
+  args: {
+    name: string;
+    organization?: string;
+    public?: boolean;
+    /** One replacement: the same ID answers with the same key page. */
+    requestId: string;
+    mode?: 'apply' | 'commit';
+  },
+): Promise<ResourceResult> {
+  try {
+    return await callModelManagerTool<ResourceResult>(
+      musterApi,
+      installation,
+      MODEL_MANAGER_TOOLS.replaceModelKey,
+      args,
+      args,
+      { urlElicitation: true, pagePurpose: credentialPagePurpose },
+    );
+  } catch (error) {
+    const cause = error instanceof Error ? error.cause : undefined;
+    if (
+      cause instanceof MusterInputNotAcceptedError ||
+      (error instanceof ModelManagerToolError &&
+        KEY_ENTRY_CANCELLED.test(error.message))
+    ) {
+      throw new KeyNotSavedError({ cause: error, cancelled: true });
+    }
+    if (cause instanceof MusterInputRequiredError) {
+      throw new KeyNotSavedError({ cause: error });
+    }
+    throw error;
+  }
 }
 
 /** What `check_fit` and `load_model` judge or start: a preset by name or a model reference, on one backend. */
