@@ -47,6 +47,7 @@ function renderFrame(
     onBack?: () => void;
     confirmDiscard?: boolean;
     onDiscard?: () => void;
+    isLocked?: boolean;
   } = {},
 ) {
   return render(
@@ -220,6 +221,17 @@ describe('WizardFrame', () => {
     );
 
     expect(onDiscard).not.toHaveBeenCalled();
+  });
+
+  it('turns Close and Cancel off while locked', async () => {
+    renderFrame({ isLocked: true });
+
+    for (const name of ['Close', 'Cancel']) {
+      const link = screen.getByRole('link', { name });
+      expect(link).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.click(link);
+    }
+    expect(screen.queryByText('Customize page')).not.toBeInTheDocument();
   });
 
   /** A `beforeunload` as the browser fires it; prevented means it asks. */

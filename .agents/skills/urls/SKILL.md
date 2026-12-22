@@ -51,10 +51,11 @@ change needs something the rules do not settle, it needs a decision first.
 /platform/clusters/<inst>/<ns>/<name>[/node-pools|/gateways|/rbac|/ssh-access]  bare = Overview; gateways where Mimir is; rbac management clusters only; ssh-access staff only
 /software                                               → /software/apps
 /software/apps                                          gs.features.softwareSection only
+/software/apps/deploy[/cluster|/configuration|/review]?entity=<ref>  deploying a catalog app; where a cluster-manager deploys the entity's chart
 /software/apps/<inst>/<app|helmrelease>/<ns>/<name>[/routes]     an App's or a HelmRelease's page; bare = Overview; routes where Mimir is
 /software/apps/<inst>/<deployment|statefulset|daemonset>/<cluster>/<ns>/<name>[/routes]  a workload Mimir alone reports; bare = Overview; routes where Mimir is
 /software/catalog                                       gs.features.softwareSection only
-/software/catalog/<kind>/<ns>/<name>[/dependencies|/definition|/graph]  an entity's page; bare = Overview; dependencies a component's, definition an API's, graph a system's
+/software/catalog/<kind>/<ns>/<name>[/deployments|/dependencies|/definition|/graph]  an entity's page; bare = Overview; deployments an entity tagged helmchart's, dependencies a component's, definition an API's, graph a system's
 /agent-platform/**  →  one-hop redirects until the end of 2026
 ```
 
@@ -112,7 +113,16 @@ How it is mounted:
   both sub routes of `softwareRouteRef`). The page is gs's
   `SoftwareAppRoute`, which reads the kind, routes the rest by it, sends an
   unknown kind to the list, and links through the `SoftwareLinks` the app's
-  page provides. Its tabs are Overview, the bare path, and Routes
+  page provides. Deploying a catalog app is
+  `/software/apps/deploy[/cluster|/configuration|/review]`
+  (`softwareDeployAppRouteRef` and a ref per step, sub routes of
+  `softwareRouteRef`; the page is the cluster-manager plugin's
+  `DeployAppPage`, which takes its links from the app's page), the entity
+  in the query (`?entity=<ref>`): the wizard is about that entity, and its
+  steps keep it. The static `deploy` segment is routed before
+  `apps/:installationName/:kind/*`, so it outranks an environment named
+  `deploy`. A Deploy lands on the release's app page. Item 4 of
+  giantswarm/giantswarm#40048. An app page's tabs are Overview, the bare path, and Routes
   (`routes`, `SOFTWARE_APP_PAGE_TABS`), which exists only where the
   installation has Mimir (`useMimirAvailable`), as the Platform cluster
   page's Gateways tab: without, there is no such tab and its path opens
@@ -129,7 +139,9 @@ How it is mounted:
   lowercase, sends an address without a namespace or a name to the list
   of its kind, and links through `useSoftwareLinks`' `entity(ref)`, as
   the app page's Component fact does (`CatalogEntityRefLink`). Its
-  tabs are the bare path (Overview), `dependencies` (a component's),
+  tabs are the bare path (Overview), `deployments` (an entity tagged
+  `helmchart`'s: the Apps list's rows of its charts, each opening its
+  app's page), `dependencies` (a component's),
   `definition` (an API's) and `graph` (a system's); a tab the entity does
   not have goes to the bare path. Item 6 of the epic. The planned tree
   adds the app page's other tabs.

@@ -15,6 +15,7 @@ import {
   fixtureEntitiesOf,
 } from '../../../apis/catalog/fixtures/CatalogFixtureApi';
 import { appDeploymentTemplateRouteRef } from '../../../routes';
+import type { DeploymentData } from '../../deployments/DeploymentsDataProvider';
 import { type SoftwareLinks, SoftwareLinksProvider } from '../SoftwareLinks';
 import {
   SoftwareCatalogEntityRoute,
@@ -51,6 +52,58 @@ jest.mock('@backstage/core-plugin-api', () => ({
       name: string;
     }) =>
       `/catalog/${namespace}/${kind}/${name}`,
+}));
+
+// The Software page's Apps provider, above every Software route, holds the
+// apps the Deployments tab shows and counts: one workload of payments-api's
+// chart, and an App of another chart.
+const mockApps: DeploymentData[] = [
+  {
+    installationName: 'meadow',
+    kind: 'deployment',
+    clusterName: 'thyme-juniper',
+    name: 'payments-api',
+    namespace: 'payments',
+    version: '1.18.0',
+    attemptedVersion: '',
+    status: 'successful',
+    apiVersion: 'apps/v1',
+  },
+  {
+    installationName: 'meadow',
+    kind: 'app',
+    clusterName: 'thyme-juniper',
+    name: 'thyme-juniper-kyverno',
+    namespace: 'org-bramble-heather',
+    version: '3.1.0',
+    attemptedVersion: '3.1.0',
+    status: 'successful',
+    apiVersion: 'application.giantswarm.io/v1alpha1',
+    chartName: 'kyverno',
+  },
+];
+jest.mock('../../deployments/DeploymentsDataProvider', () => ({
+  useDeploymentsData: () => ({
+    data: mockApps,
+    unlistedInstallations: [],
+    incompleteInstallations: [],
+    isLoading: false,
+    retry: jest.fn(),
+  }),
+}));
+jest.mock('../SoftwareAppsProvider', () => ({
+  useSoftwareAppsState: () => ({
+    status: 'ready',
+    installations: ['meadow'],
+    retryInstallations: jest.fn(),
+    visibleColumns: [],
+    setVisibleColumns: jest.fn(),
+  }),
+}));
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
+  useClusterAccessStatus: () => [],
+  useSignInAgain: () => jest.fn(),
 }));
 
 /** A script URL, built so the lint rule against writing one passes. */
@@ -137,7 +190,7 @@ describe('SoftwareCatalogEntityPage', () => {
     expect(
       screen.getByText('Takes card payments and refunds them.'),
     ).toBeInTheDocument();
-    expect(tabNames()).toEqual(['Overview', 'Dependencies']);
+    expect(tabNames()).toEqual(['Overview', 'Deployments (1)', 'Dependencies']);
     const facts = screen.getByRole('complementary', { name: 'Details' });
     expect(
       await within(facts).findByRole('link', { name: 'Team Alder' }),
@@ -162,6 +215,38 @@ describe('SoftwareCatalogEntityPage', () => {
       'data-message',
       expect.stringContaining(
         "There is a Component 'component:default/payments-api' in the software catalog.",
+      ),
+    );
+  });
+
+  it('lists the deployments of a chart the entity names, each a link to its app', async () => {
+    await renderPage(
+      '/software/catalog/component/default/payments-api/deployments',
+    );
+
+    const link = await screen.findByRole('link', { name: 'payments-api' });
+    expect(link).toHaveAttribute('href', '/software/apps/x');
+    expect(screen.getAllByRole('rowheader')).toHaveLength(1);
+    // The entity is every row's Component: the column is not offered.
+    expect(
+      screen.queryByRole('columnheader', { name: /Component/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('complementary', { name: 'Details' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('has no Deployments tab for an entity not tagged helmchart', async () => {
+    await renderPage('/software/catalog/component/default/orders/deployments');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'orders' }),
+    ).toBeInTheDocument();
+    expect(tabNames()).toEqual(['Overview', 'Dependencies']);
+    // The tab it does not have lands on Overview.
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: 'Path' })).toHaveTextContent(
+        /^\/software\/catalog\/component\/default\/orders$/,
       ),
     );
   });

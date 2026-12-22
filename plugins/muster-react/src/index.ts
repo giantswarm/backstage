@@ -1,6 +1,7 @@
 export {
   fixtureMcpServersDataRef,
   fixtureMcpServersInput,
+  isMusterApprovalPage,
   isMusterAuthFailure,
   isMusterTokenMintError,
   MusterAnswerCutError,
@@ -41,7 +42,9 @@ export type {
   McpUsage,
   McpUsageBucket,
   MusterApi,
+  MusterApprovalPage,
   MusterAuthProvidersApi,
+  MusterCallOptions,
   MusterInstallationInfo,
   MusterInstallationsResponse,
   MusterServerInfoResponse,
@@ -173,6 +176,13 @@ export {
   useMcpUsagePrefetch,
 } from './hooks/useMcpUsagePrefetch';
 export { useMusterPluginApi } from './hooks/useMusterPluginApi';
+export { useToolCallApproval } from './hooks/useToolCallApproval';
+export type {
+  PendingToolCallApproval,
+  ToolCallApprovalState,
+} from './hooks/useToolCallApproval';
+export { ToolCallApproval } from './components/ToolCallApproval';
+export type { ToolCallApprovalProps } from './components/ToolCallApproval';
 export {
   musterServerListQueryKey,
   useMusterServerAvailability,

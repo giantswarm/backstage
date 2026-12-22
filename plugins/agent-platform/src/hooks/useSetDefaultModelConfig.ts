@@ -1,4 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
+
+import {
+  callModelManagerTool,
+  modelManagerWritesModels,
+} from '../apis/ModelManagerToolsClient';
+import { MODEL_MANAGER_TOOLS } from '../lib/modelManagerBackends';
 import type { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
 
@@ -24,16 +31,12 @@ export type SetDefaultModelConfigInput = {
 };
 
 /**
- * Moves a namespace's default mark to a model (`set_organization_model` with
- * `default`), in its organization's mode ({@link useOrganizationContentMode}):
- * the installation's models, which are no organization's, live. A model of
- * an organization's public namespace goes out by the organization's name
- * with `public: true` (`modelOrganizationOf`). A model whose key is missing
- * asks the person for it on credential-api's page before the call answers.
+ * Selects the default ModelConfig in its namespace using the configured write mode.
  */
 export function useSetDefaultModelConfig() {
   const queryClient = useQueryClient();
   const agentManagerOf = useAgentManagerClients();
+  const musterApi = useMusterPluginApi();
   const ensureModelOperations = useEnsureModelOperations();
   const contentMode = useOrganizationContentMode();
   const organizations = useOrganizationDirectory();
@@ -45,8 +48,6 @@ export function useSetDefaultModelConfig() {
     event: ({ commit }) =>
       commit ? null : { name: 'AgentPlatform.defaultModelSet', attributes: {} },
     mutationFn: async ({ modelConfig }) => {
-      if (!agentManagerOf)
-        throw new Error('agent-manager is not reachable on this installation.');
       const installation = modelConfig.cluster;
       const namespace = modelConfig.getNamespace() ?? '';
       const scopeRefusal = modelScopeRefusal(
@@ -56,18 +57,46 @@ export function useSetDefaultModelConfig() {
       );
       if (scopeRefusal) throw new Error(scopeRefusal);
       try {
-        await ensureModelOperations(installation);
         const mode = await contentMode(installation, namespace);
+        const place = modelPlaceArguments(
+          modelOrganizationOf(
+            namespace,
+            organizations.directory,
+            organizations.organizationsOf(installation),
+          ),
+        );
+        const tool = MODEL_MANAGER_TOOLS.setDefaultModel;
+        if (
+          musterApi &&
+          (await modelManagerWritesModels(musterApi, installation, {
+            tool,
+            namespace,
+            place,
+          }))
+        ) {
+          const result =
+            await callModelManagerTool<SetDefaultModelConfigResult>(
+              musterApi,
+              installation,
+              tool,
+              {
+                ...place,
+                name: modelConfig.getName(),
+                ...modeArgument(mode),
+              },
+            );
+          return result.commit ? { commit: result.commit } : {};
+        }
+        if (!agentManagerOf) {
+          throw new Error(
+            'The portal cannot reach a model manager on this installation.',
+          );
+        }
+        await ensureModelOperations(installation);
         const result = await agentManagerOf(installation)
           .setOrganizationModel({
             namespace,
-            ...modelPlaceArguments(
-              modelOrganizationOf(
-                namespace,
-                organizations.directory,
-                organizations.organizationsOf(installation),
-              ),
-            ),
+            ...place,
             name: modelConfig.getName(),
             default: true,
             requestId: crypto.randomUUID(),

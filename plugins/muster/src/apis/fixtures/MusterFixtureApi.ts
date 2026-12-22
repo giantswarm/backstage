@@ -29,6 +29,7 @@ import {
   type McpToolLatency,
   type McpUsage,
   type MusterApi,
+  type MusterCallOptions,
   type MusterInstallationsResponse,
   type MusterServerInfoResponse,
   type MusterToolProgress,
@@ -76,6 +77,7 @@ import {
 import { musterCoreToolHandlers } from './musterCoreTools';
 import { presetsOf, resolveToolset } from './toolsetFixtures';
 import { reportForAgent } from './agentApprovalFixtures';
+import { DirectApprovals, fixtureMusterOrigin } from './directApprovals';
 
 const coreToolHandlers = new Map(Object.entries(musterCoreToolHandlers));
 
@@ -181,6 +183,30 @@ function providerAppGrantError(
   );
 }
 
+/**
+ * The server the person has not signed in to in the `sign-in-needed`
+ * scenario, and where: its tools fail with muster-backend's 401 until they
+ * sign in (`signInServer`), until the page reloads.
+ */
+const SIGN_IN_NEEDED = {
+  server: 'cluster-manager',
+  installation: FIXTURE_INSTALLATION,
+} as const;
+
+/** Whether the person still has to sign in to `server` on `installation`. */
+function needsServerSignIn(
+  installation: string,
+  server: string,
+  signedIn: ReadonlySet<string>,
+): boolean {
+  return (
+    fixtureScenario() === 'sign-in-needed' &&
+    installation === SIGN_IN_NEEDED.installation &&
+    server === SIGN_IN_NEEDED.server &&
+    !signedIn.has(`${installation}/${server}`)
+  );
+}
+
 /** Whether calls to a reachable installation fail, as in `error`. */
 function failsInScenario(installation: string): boolean {
   return fixtureScenario() === 'error' && !isUnreachable(installation);
@@ -217,6 +243,10 @@ type Tool = {
   inputSchema?: JsonSchema | ((installation: string) => JsonSchema);
   /** Whether an installation's release serves it; every one when absent. */
   servedOn?: (installation: string) => boolean;
+  /** The connector asks a person before a call of it that is no dry run. */
+  asks?: boolean;
+  /** Its arguments muster's approval page shows hidden. */
+  writeOnly?: readonly string[];
 };
 
 /** `*` matches any run of characters, like muster's `filter_tools` pattern. */
@@ -279,19 +309,28 @@ export class MusterFixtureApi implements MusterApi {
   constructor(servers: FixtureMcpServer[]) {
     this.servers = servers.map(server => server.server);
     this.tools = new Map(
-      servers.flatMap(({ server, tools, inputSchemas, unservedTools }) =>
-        Object.entries(tools).map(([tool, handler]) => {
-          const name = fixtureToolName(server, tool);
-          const inputSchema = inputSchemas?.[tool];
-          const servedOn = unservedTools
-            ? (installation: string) =>
-                !unservedTools(installation).includes(tool)
-            : undefined;
-          return [
-            name,
-            { name, server, handler, inputSchema, servedOn },
-          ] as const;
-        }),
+      servers.flatMap(
+        ({ server, tools, inputSchemas, unservedTools, asks, writeOnly }) =>
+          Object.entries(tools).map(([tool, handler]) => {
+            const name = fixtureToolName(server, tool);
+            const inputSchema = inputSchemas?.[tool];
+            const servedOn = unservedTools
+              ? (installation: string) =>
+                  !unservedTools(installation).includes(tool)
+              : undefined;
+            return [
+              name,
+              {
+                name,
+                server,
+                handler,
+                inputSchema,
+                servedOn,
+                asks: asks?.includes(tool),
+                writeOnly,
+              },
+            ] as const;
+          }),
       ),
     );
   }
@@ -369,6 +408,7 @@ export class MusterFixtureApi implements MusterApi {
     args: Record<string, unknown>,
     installation: string | undefined,
     signal: AbortSignal | undefined,
+    options?: MusterCallOptions,
   ): Promise<unknown> {
     const registered = this.tools.get(name);
     const target = this.reachable(installation, registered?.server ?? 'muster');
@@ -378,12 +418,32 @@ export class MusterFixtureApi implements MusterApi {
     if (registered && !tool) {
       throw new Error(`Tool not found: ${name}`);
     }
+    if (tool && needsServerSignIn(target, tool.server, this.serverSignIns)) {
+      throw new MusterUnauthorizedError(
+        `Sign in to ${tool.server} to use its tools.`,
+        'server_sign_in_required',
+        tool.server,
+        target,
+      );
+    }
     const handler = tool?.handler ?? coreToolHandlers.get(name);
     if (!handler) {
       const error = new FixtureToolMissingError(name);
       // eslint-disable-next-line no-console
       console.error(error.message, { args, installation });
       throw error;
+    }
+    if (tool?.asks && args.dryRun !== true) {
+      await this.directApprovals.ask({
+        origin: fixtureMusterOrigin(target),
+        installation: target,
+        server: tool.server,
+        tool: name.slice(`x_${tool.server}_`.length),
+        exposed: name,
+        args,
+        writeOnly: tool.writeOnly ?? [],
+        options: options?.urlElicitation ? options : undefined,
+      });
     }
     const answer = await handler(args, { installation: target, signal });
     // muster answers a server's grant_required with its own error, naming
@@ -747,9 +807,9 @@ export class MusterFixtureApi implements MusterApi {
     name: string,
     args: Record<string, unknown>,
     installation?: string,
-    options?: { signal?: AbortSignal; urlElicitation?: boolean },
+    options?: MusterCallOptions,
   ): Promise<unknown> {
-    return this.dispatch(name, args, installation, options?.signal);
+    return this.dispatch(name, args, installation, options?.signal, options);
   }
 
   async callToolWithProgress(
@@ -804,7 +864,9 @@ export class MusterFixtureApi implements MusterApi {
         ...connectors.map(authStatusOf),
         ...this.servers.map(name => ({
           name,
-          status: 'connected' as const,
+          status: needsServerSignIn(target, name, this.serverSignIns)
+            ? ('auth_required' as const)
+            : ('connected' as const),
         })),
       ],
       // The person's ChatGPT login, which the agent of the data set's
@@ -824,6 +886,7 @@ export class MusterFixtureApi implements MusterApi {
     const target = this.reachable(installation);
     const name = typeof server === 'string' ? server : server.app;
     musterFixtureState().signIn(target, name);
+    this.serverSignIns.add(`${target}/${name}`);
     return { status: 'connected', message: `${name} is connected.` };
   }
 
@@ -834,6 +897,7 @@ export class MusterFixtureApi implements MusterApi {
     const target = this.reachable(installation);
     const name = typeof server === 'string' ? server : server.app;
     musterFixtureState().signOut(target, name);
+    this.serverSignIns.delete(`${target}/${name}`);
     return { status: 'signed_out', message: `Signed out of ${name}.` };
   }
 
@@ -841,6 +905,18 @@ export class MusterFixtureApi implements MusterApi {
   async requestHandoff(): Promise<string | undefined> {
     return undefined;
   }
+
+  /**
+   * The person's own calls of tools their connector asks about, waiting on
+   * or decided on muster's approval page, for this page load.
+   */
+  private readonly directApprovals = new DirectApprovals();
+
+  /**
+   * The servers the person signed in to in this page load
+   * (`installation/server`): in `sign-in-needed`, their tools answer.
+   */
+  private readonly serverSignIns = new Set<string>();
 
   /** Decisions taken on the fixture approvals, by link, for this page load. */
   private readonly approvalDecisions = new Map<
@@ -856,6 +932,10 @@ export class MusterFixtureApi implements MusterApi {
    * link to another agent's request reaches the chat.
    */
   async getApproval(url: string): Promise<ApprovalLookup> {
+    const direct = this.directApprovals.view(url);
+    if (direct) {
+      return { view: direct };
+    }
     const parsed = new URL(url, 'https://muster.fixture.invalid');
     const id = parsed.pathname.split('/').pop() || 'fixture';
     const [askingNamespace, askingName] = (
@@ -935,6 +1015,20 @@ export class MusterFixtureApi implements MusterApi {
     url: string,
     decision: 'approve' | 'decline',
   ): Promise<ApprovalDecisionResult> {
+    const direct = this.directApprovals.decide(url, decision);
+    if (direct && 'decided' in direct) {
+      return {
+        refusal: {
+          status: 409,
+          error: 'decided',
+          decided: direct.decided,
+          message: `This request was already ${direct.decided}; this answer changes nothing.`,
+        },
+      };
+    }
+    if (direct) {
+      return direct;
+    }
     const decided = this.approvalDecisions.get(url);
     if (decided) {
       return {

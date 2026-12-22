@@ -6,6 +6,7 @@ import {
   stringifyEntityRef,
 } from '@backstage/catalog-model';
 import { safeWebURL } from '@giantswarm/backstage-plugin-ui-react';
+import { hasDeploymentsTab } from './entityDeployments';
 
 /**
  * An entity page's routed tabs, in strip order; Overview is the page's own
@@ -14,6 +15,7 @@ import { safeWebURL } from '@giantswarm/backstage-plugin-ui-react';
  */
 export const SOFTWARE_CATALOG_ENTITY_PAGE_TABS = [
   { id: 'overview', path: '', title: 'Overview' },
+  { id: 'deployments', path: 'deployments', title: 'Deployments' },
   { id: 'dependencies', path: 'dependencies', title: 'Dependencies' },
   { id: 'definition', path: 'definition', title: 'Definition' },
   { id: 'graph', path: 'graph', title: 'Graph' },
@@ -36,7 +38,8 @@ export function kindOf(entity: { kind: string }): string {
 }
 
 /**
- * The tabs an entity's page has: Overview always; Dependencies for a
+ * The tabs an entity's page has: Overview always; Deployments for an
+ * entity tagged `helmchart` (as the classic page); Dependencies for a
  * Component, but for the `customer` and `template` types (as the classic
  * page); Definition for an API; Graph for a System.
  */
@@ -48,6 +51,8 @@ export function catalogEntityTabsOf(
   const type = typeOf(entity);
   return SOFTWARE_CATALOG_ENTITY_PAGE_TABS.filter(tab => {
     switch (tab.id) {
+      case 'deployments':
+        return hasDeploymentsTab(entity);
       case 'dependencies':
         return (
           kind === 'component' && type !== 'customer' && type !== 'template'

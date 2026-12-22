@@ -258,6 +258,21 @@ const failedApps = {
   },
 };
 
+/**
+ * Waits for an entity's Deployments tab to have its answer: where an
+ * environment fails (`kubernetes-partial`, `kubernetes-error`), the reads
+ * are tried again for a few seconds, longer than the check's quiet window.
+ * Not in `loading`, where no answer comes.
+ */
+const deploymentsRead = async ({ page, scenario }) => {
+  if (scenario === 'loading') return;
+  await page
+    .getByText('Reading deployments…')
+    .first()
+    .waitFor({ state: 'hidden', timeout: 15000 })
+    .catch(() => undefined);
+};
+
 /** A wizard footer's button, by its exact name. */
 const footerButton = (page, name) =>
   page.locator('footer').getByRole('button', { name, exact: true }).first();
@@ -1074,6 +1089,30 @@ export default [
     path: indexedPath('the catalog reports an error for'),
   },
   {
+    // The Deployments tab of an entity of several charts: the Apps list's
+    // table with its Chart column, then every column the picker offers. In
+    // `kubernetes-partial` the warning naming tarragon above the rows; in
+    // `kubernetes-error` the danger card in the table's place.
+    name: 'Catalog entity · deployments',
+    setup: deploymentsRead,
+    path: indexedPath('Three charts, deployed in every environment'),
+    states: [everyColumn('deployments')],
+  },
+  {
+    // One chart an App installs: no Chart column, the rows linking to
+    // their apps.
+    name: 'Catalog entity · deployments · one chart',
+    setup: deploymentsRead,
+    path: indexedPath('One chart an App installs'),
+  },
+  {
+    // A chart nothing runs: the empty card under the tabs; in
+    // `kubernetes-partial` under the warning.
+    name: 'Catalog entity · deployments · not deployed',
+    setup: deploymentsRead,
+    path: indexedPath('A chart no environment runs'),
+  },
+  {
     // api-docs draws an OpenAPI definition with swagger-ui, whose own
     // controls (an operation's collapse arrow) the portal does not style.
     name: 'Catalog entity · API definition',
@@ -1177,6 +1216,144 @@ export default [
         },
       },
     ],
+  },
+  {
+    // Deploying a catalog app: each step filled in, the review, the inline
+    // approval of the write, and the pull request after a Commit. The
+    // footer's buttons are pressed with Enter, as New cluster's.
+    name: 'Deploy app',
+    path: '/software/apps/deploy?entity=component%3Aplatform%2Fmetrics-exporter',
+    setup: async ({ scenario, skip }) => {
+      if (scenario !== 'base') {
+        skip("the clusters are the base data set's");
+      }
+    },
+    states: [
+      {
+        name: 'version: advanced open',
+        // SimpleAccordion pads its trigger's bottom while open, on purpose.
+        shift: false,
+        run: async ({ page }) => {
+          await page
+            .getByRole('button', { name: /^Advanced: version range/ })
+            .click();
+        },
+      },
+      {
+        name: 'cluster filled in',
+        shift: false,
+        run: async ({ page }) => {
+          await footerButton(page, 'Next').press('Enter');
+          await page
+            .getByRole('button', { name: /Workload cluster/ })
+            .click();
+          await page.getByRole('option').first().click();
+          await page.getByRole('listbox').waitFor({ state: 'hidden' });
+          await page
+            .getByRole('button', { name: 'Registry credentials' })
+            .click();
+        },
+      },
+      {
+        name: 'configuration: values not YAML',
+        shift: false,
+        run: async ({ page }) => {
+          await footerButton(page, 'Next').press('Enter');
+          // One input event, not a key each: Review then sends the whole
+          // text. Leaving the editor shows its error.
+          await page.locator('.cm-content').fill('replicaCount: 2: 3');
+          await page.locator('.cm-content').blur();
+          await page.getByText('The values are no valid YAML').waitFor();
+          await footerButton(page, 'Review').press('Enter');
+        },
+      },
+      {
+        name: 'review',
+        shift: false,
+        run: async ({ page }) => {
+          await page.locator('.cm-content').fill('replicaCount: 2');
+          await page
+            .getByText('The values are no valid YAML')
+            .waitFor({ state: 'hidden' });
+          await footerButton(page, 'Review').press('Enter');
+          await page.getByTestId('app-review').waitFor();
+        },
+      },
+      {
+        name: 'review: approval',
+        shift: false,
+        run: async ({ page }) => {
+          await footerButton(page, 'Commit').press('Enter');
+          await page.getByText('Approve this action').waitFor();
+        },
+      },
+      {
+        name: 'review: pull request',
+        shift: false,
+        run: async ({ page }) => {
+          await page.getByRole('button', { name: 'Approve' }).click();
+          await page.getByText(/Pull request #\d+ opened/).waitFor();
+        },
+      },
+    ],
+  },
+  {
+    // A chart from a private registry, without credentials: both modes
+    // refused, with cluster-manager's reason.
+    name: 'Deploy app · refused',
+    path: '/software/apps/deploy?entity=component%3Adefault%2Fprivate-dashboard',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') {
+        skip("the clusters are the base data set's");
+      }
+      await footerButton(page, 'Next').press('Enter');
+      await page.getByRole('button', { name: /Workload cluster/ }).click();
+      await page.getByRole('option').first().click();
+      await page.getByRole('listbox').waitFor({ state: 'hidden' });
+      await footerButton(page, 'Next').press('Enter');
+      await footerButton(page, 'Review').press('Enter');
+      await page.getByText('Could not deploy the app as configured').waitFor();
+    },
+  },
+  {
+    // No environment that answers allows the chart's registry, and tarragon
+    // cannot be read: Version names it, with Try again.
+    name: 'Deploy app · unreadable environment',
+    path: '/software/apps/deploy?entity=component%3Adefault%2Funlisted-tool',
+  },
+  {
+    // The first chart no environment is known to deploy: the second
+    // preselected, the reason under the first in the picker.
+    name: 'Deploy app · two charts',
+    path: '/software/apps/deploy?entity=component%3Adefault%2Ftoolbox-charts',
+    setup: async ({ scenario, skip }) => {
+      if (scenario && scenario !== 'base') {
+        skip("the charts' offers are the base data set's");
+      }
+    },
+    states: [
+      {
+        name: 'chart picker open',
+        run: async ({ page }) => {
+          await page.locator('.bui-SelectTrigger').first().click();
+          await page.getByRole('listbox').waitFor();
+        },
+      },
+    ],
+  },
+  {
+    // Not signed in to cluster-manager on meadow: its sign-in on Version.
+    name: 'Deploy app · sign-in needed',
+    path: '/software/apps/deploy?entity=component%3Aplatform%2Fmetrics-exporter',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario && scenario !== 'base') {
+        skip('the state is the sign-in-needed scenario, from base');
+      }
+      const url = new URL(page.url());
+      url.searchParams.set('fixtures', 'sign-in-needed');
+      await page.goto(url.toString());
+      await page.getByText(/You have not signed in to it on meadow/).waitFor();
+    },
   },
   {
     name: 'Platform cluster',

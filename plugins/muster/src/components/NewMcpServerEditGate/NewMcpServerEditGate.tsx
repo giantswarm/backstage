@@ -47,11 +47,17 @@ export type ConnectorWizardStep = 'connect' | 'sign-in' | 'test';
  * shared link or the browser's history lands in the same edit on the same
  * installation. An organization's connector (`namespace`) has its steps
  * under its own address (`<installation>/-/<namespace>/<server>/edit[/<step>]`).
- * Undefined while the routes are unbound.
+ * `namespace` is a required key: leaving it out of an organization's edit
+ * would lead to muster's own connector of that name. Undefined while the
+ * routes are unbound.
  */
 export type ConnectorWizardLinks = (
   step: ConnectorWizardStep,
-  edited?: { name?: string; installation?: string; namespace?: string },
+  edited?: {
+    name: string | undefined;
+    installation: string | undefined;
+    namespace: string | undefined;
+  },
 ) => string | undefined;
 
 /**

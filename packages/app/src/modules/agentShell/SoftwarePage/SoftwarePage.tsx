@@ -13,6 +13,11 @@ import {
 } from '@giantswarm/backstage-plugin-gs';
 import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs-react';
 import {
+  DeployAppPage,
+  type DeployAppLinks,
+} from '@giantswarm/backstage-plugin-cluster-manager';
+import { parseEntityRef } from '@backstage/catalog-model';
+import {
   PageHeaderActionsProvider,
   ShellDocumentTitle,
   ShellPage,
@@ -23,6 +28,10 @@ import {
   softwareAppsRouteRef,
   softwareCatalogEntityRouteRef,
   softwareCatalogRouteRef,
+  softwareDeployAppClusterRouteRef,
+  softwareDeployAppConfigurationRouteRef,
+  softwareDeployAppReviewRouteRef,
+  softwareDeployAppRouteRef,
   softwareRouteRef,
   softwareWorkloadRouteRef,
 } from '../routes';
@@ -114,6 +123,44 @@ function useSoftwareLinks(): SoftwareLinks {
   ]);
 }
 
+/** The Deploy flow's addresses, through this page's route refs. */
+function useDeployAppLinks(): DeployAppLinks {
+  const links = useSoftwareLinks();
+  const appLink = useRouteRef(softwareAppRouteRef);
+  const version = useRouteRef(softwareDeployAppRouteRef);
+  const cluster = useRouteRef(softwareDeployAppClusterRouteRef);
+  const configuration = useRouteRef(softwareDeployAppConfigurationRouteRef);
+  const review = useRouteRef(softwareDeployAppReviewRouteRef);
+  return useMemo(() => {
+    if (!appLink || !version || !cluster || !configuration || !review) {
+      throw new Error('The Software page is not mounted at softwareRouteRef');
+    }
+    const steps = {
+      version: version(),
+      cluster: cluster(),
+      configuration: configuration(),
+      review: review(),
+    };
+    return {
+      step: step => steps[step],
+      entity: entityRef => {
+        try {
+          return links.entity?.(parseEntityRef(entityRef));
+        } catch {
+          // Not an entity reference: Close goes to the catalog.
+          return undefined;
+        }
+      },
+      catalog: links.catalog ?? links.apps,
+      app: params => appLink(params),
+    };
+  }, [links, appLink, version, cluster, configuration, review]);
+}
+
+function SoftwareDeployAppPage() {
+  return <DeployAppPage links={useDeployAppLinks()} />;
+}
+
 /** Opens the first tab, keeping the query string. */
 function DefaultTabRedirect() {
   const { search } = useLocation();
@@ -158,7 +205,9 @@ function SoftwareTab({ tab }: { tab: SoftwareTabId }) {
  * `/software/apps/<installation>/<kind>/<cluster>/<namespace>/<name>` (a
  * workload only Mimir reports), with its tabs under it, and a catalog
  * entity's page at `/software/catalog/<kind>/<namespace>/<name>`, with its
- * tabs under it. Any other address goes to the first tab.
+ * tabs under it, and deploying a catalog app at
+ * `/software/apps/deploy?entity=<ref>` with its steps under it. Any other
+ * address goes to the first tab.
  */
 export function SoftwarePage() {
   return (
@@ -175,6 +224,9 @@ export function SoftwarePage() {
             {SOFTWARE_TAB_IDS.map(tab => (
               <Route key={tab} path={tab} element={<SoftwareTab tab={tab} />} />
             ))}
+            {/* Before the app pages: a static segment, which outranks an
+                installation named deploy. */}
+            <Route path="apps/deploy/*" element={<SoftwareDeployAppPage />} />
             {/* The kind says which shape the rest of the address has. */}
             <Route
               path="apps/:installationName/:kind/*"

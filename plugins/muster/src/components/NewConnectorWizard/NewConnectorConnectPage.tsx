@@ -162,6 +162,7 @@ export function NewConnectorConnectPage() {
     fieldErrors,
     registeredName,
     registeredInstallation,
+    registeredNamespace,
     takesTags,
     storedTags,
   } = useNewMcpServerForm();
@@ -276,6 +277,7 @@ export function NewConnectorConnectPage() {
     const signIn = wizardLinks('sign-in', {
       name: registeredName,
       installation: registeredInstallation,
+      namespace: registeredNamespace,
     });
     if (signIn) {
       navigate(signIn);
@@ -289,6 +291,7 @@ export function NewConnectorConnectPage() {
     navigate,
     registeredName,
     registeredInstallation,
+    registeredNamespace,
   ]);
   // Problems no field on this step can show: the installation comes from the
   // section, and request metadata has no field of its own (only its

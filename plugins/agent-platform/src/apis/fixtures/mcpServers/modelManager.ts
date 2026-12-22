@@ -10,6 +10,8 @@ import {
   type ModelHostingFixtureState,
 } from '../modelHostingFixtureState';
 import { asJson, text } from './jsonTools';
+import { organizationPlace } from './agentManager';
+import { agentManagerFixtureState } from '../agentManagerFixtureState';
 
 /** An optional string argument, left out when empty. */
 function optional(args: Record<string, unknown>, key: string) {
@@ -42,6 +44,80 @@ export function modelManagerFixtureServer(
       state().getBackend(installation, optional(args, 'backend')),
     [MODEL_MANAGER_TOOLS.listBackends]: (_, { installation }) =>
       state().listBackends(installation),
+    [MODEL_MANAGER_TOOLS.listAgentModels]: (args, { installation }) => {
+      const agents = agentManagerFixtureState();
+      const { namespace } = organizationPlace(agents, installation, args, {
+        optional: true,
+      });
+      const models = agents.listModelConfigs(installation, namespace);
+      return {
+        namespace,
+        models: models.map(model => ({
+          namespace,
+          name: model.name,
+          provider: model.provider,
+          model: model.model,
+          displayName: model.displayName,
+          default: model.default,
+          accepted: model.accepted,
+          keyState: model.resolvedRefs === false ? 'unresolved' : 'resolved',
+          ready: model.accepted === true && model.resolvedRefs !== false,
+          message: model.message ?? '',
+        })),
+      };
+    },
+    [MODEL_MANAGER_TOOLS.setDefaultModel]: (args, { installation }) => {
+      const agents = agentManagerFixtureState();
+      const { namespace } = organizationPlace(agents, installation, args, {
+        optional: true,
+      });
+      return agents.setDefaultModel(
+        installation,
+        namespace,
+        text(args, 'name'),
+        args.mode === 'commit' ? 'commit' : 'apply',
+        args.dryRun === true,
+      );
+    },
+    [MODEL_MANAGER_TOOLS.deleteAgentModel]: (args, { installation }) => {
+      const agents = agentManagerFixtureState();
+      const { namespace } = organizationPlace(agents, installation, args, {
+        optional: true,
+      });
+      const name = text(args, 'name');
+      const dryRun = args.dryRun === true;
+      const { deleted } = agents.deleteOrganizationObject(installation, {
+        namespace,
+        name,
+        kind: 'model',
+        dryRun,
+      });
+      return { name, namespace, deleted, dryRun, mode: 'apply' };
+    },
+    [MODEL_MANAGER_TOOLS.replaceModelKey]: (args, { installation }) => {
+      const agents = agentManagerFixtureState();
+      const { namespace } = organizationPlace(agents, installation, args, {
+        optional: true,
+      });
+      const name = text(args, 'name');
+      const model = agents
+        .listModelConfigs(installation, namespace)
+        .find(candidate => candidate.name === name);
+      if (!model?.credentialSecret || !model.credentialKey) {
+        throw new Error(
+          'invalid_request: this model has no API key reference to replace',
+        );
+      }
+      const mode = args.mode === 'commit' ? 'commit' : 'apply';
+      const { commit } = agents.replaceCredential(installation, {
+        namespace,
+        secret: model.credentialSecret,
+        key: model.credentialKey,
+        requestId: text(args, 'requestId'),
+        ...(mode === 'commit' && { mode }),
+      });
+      return { mode, dryRun: false, ...(commit && { commit }) };
+    },
     [MODEL_MANAGER_TOOLS.listModels]: (args, { installation }) => {
       const inventory = state().listModels(
         installation,
@@ -137,7 +213,53 @@ export function modelManagerFixtureServer(
     [MODEL_MANAGER_TOOLS.removeBackend]: (args, { installation }) =>
       state().removeBackend(installation, args),
   };
-  return { server: MODEL_MANAGER_SERVER, tools: asJson(tools) };
+  return {
+    server: MODEL_MANAGER_SERVER,
+    tools: asJson(tools),
+    inputSchemas: {
+      [MODEL_MANAGER_TOOLS.setDefaultModel]: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          organization: { type: 'string' },
+          public: { type: 'boolean' },
+          dryRun: { type: 'boolean' },
+          mode: { type: 'string', enum: ['apply', 'commit'] },
+        },
+        required: ['name'],
+      },
+      [MODEL_MANAGER_TOOLS.deleteAgentModel]: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          organization: { type: 'string' },
+          public: { type: 'boolean' },
+          dryRun: { type: 'boolean' },
+          mode: { type: 'string', enum: ['apply', 'commit'] },
+        },
+        required: ['name'],
+      },
+      [MODEL_MANAGER_TOOLS.replaceModelKey]: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          requestId: { type: 'string' },
+          organization: { type: 'string' },
+          public: { type: 'boolean' },
+          dryRun: { type: 'boolean' },
+          mode: { type: 'string', enum: ['apply', 'commit'] },
+        },
+        required: ['name', 'requestId'],
+      },
+      [MODEL_MANAGER_TOOLS.listAgentModels]: {
+        type: 'object',
+        properties: {
+          organization: { type: 'string' },
+          public: { type: 'boolean' },
+        },
+      },
+    },
+  };
 }
 
 /** model-manager's tools in fixture mode. */

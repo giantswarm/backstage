@@ -65,7 +65,26 @@ export type FixtureCatalogEntity = {
    * shows.
    */
   pageShows?: string;
+  /**
+   * One sentence, for the fixtures index, on the state the Deployments tab
+   * of an entity tagged `helmchart` shows.
+   */
+  deploymentsShows?: string;
 };
+
+/**
+ * The tag that gives an entity its Deployments tab, as the classic page's
+ * filter (`isEntityHelmChartTagged`): kept as it is where long names make
+ * the other tags long, so the tab stays.
+ */
+const HELM_CHART_TAG = 'helmchart';
+
+/**
+ * The tag that offers Deploy on an entity's page in the Software section,
+ * kept as it is where long names make the other tags long, as the classic
+ * catalog's Deploy card keys on it.
+ */
+const DEPLOYABLE_TAG = 'helmchart-deployable';
 
 /**
  * The name of a resource some entities depend on that the fixture catalog
@@ -366,10 +385,12 @@ const TEMPLATES: Template[] = [
       // The Software app payments-api, a workload Mimir reports, is of it.
       'giantswarm.io/helmcharts': 'gsoci.azurecr.io/charts/payments-api',
     },
-    tags: ['go', 'grpc'],
+    tags: ['go', 'grpc', HELM_CHART_TAG],
     shows: 'A component with a title, its name under it.',
     pageShows:
       'A component with a system, an API it provides, links, a source repository, and a dependency the catalog does not hold (payments-cache).',
+    deploymentsShows:
+      'One chart deployed only as workloads Mimir reports, matched by their name: a row per environment.',
   },
   {
     kind: 'Component',
@@ -462,8 +483,17 @@ const TEMPLATES: Template[] = [
     lifecycle: 'production',
     namespace: 'platform',
     system: 'default/monitoring',
-    tags: ['go', 'observability'],
+    // A chart no fixture app installs: its Deployments tab has no row.
+    annotations: {
+      'giantswarm.io/helmcharts':
+        'gsoci.azurecr.io/charts/giantswarm/metrics-exporter',
+    },
+    tags: ['go', 'observability', HELM_CHART_TAG, DEPLOYABLE_TAG],
     shows: 'A component in a namespace other than default.',
+    deploymentsShows:
+      'A chart no environment runs: Not deployed, with the chart named.',
+    pageShows:
+      'Deploy in the header: one chart with a values schema, pre-releases to include, meadow and tarragon to deploy to (fennel’s cluster-manager deploys no apps).',
   },
   {
     kind: 'Component',
@@ -491,7 +521,86 @@ const TEMPLATES: Template[] = [
     },
     owner: 'team-cedar',
     lifecycle: 'production',
-    tags: ['helm'],
+    tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
+    pageShows:
+      'Deploy of a chart that ships no values schema: the review says the values were checked as YAML only.',
+    deploymentsShows:
+      'One chart an App installs on a workload cluster of each environment, its upgrade pending: a row each, which opens the app’s page.',
+  },
+  {
+    kind: 'Component',
+    name: 'observability-charts',
+    title: 'Observability charts',
+    description: 'The Helm charts of the platform’s logs, metrics and probes.',
+    type: 'helm-chart',
+    // The charts of the HelmReleases loki, grafana-agent and
+    // blackbox-exporter: one stalled, one reconciled, one rolled back.
+    annotations: {
+      'giantswarm.io/helmcharts': [
+        'gsoci.azurecr.io/charts/giantswarm/loki',
+        'gsoci.azurecr.io/charts/giantswarm/grafana-agent',
+        'gsoci.azurecr.io/charts/giantswarm/prometheus-blackbox-exporter',
+      ].join(','),
+    },
+    owner: 'team-hazel',
+    lifecycle: 'production',
+    tags: ['helm', 'observability', HELM_CHART_TAG, DEPLOYABLE_TAG],
+    pageShows:
+      'Deploy of an entity that names three charts: the Version step offers a Chart picker.',
+    deploymentsShows:
+      'Three charts, deployed in every environment: the Chart column and the Chart filter, failing releases first when sorted by status.',
+  },
+  {
+    kind: 'Component',
+    name: 'private-dashboard',
+    description: 'A dashboard whose chart lives in a private registry.',
+    type: 'helm-chart',
+    annotations: {
+      'giantswarm.io/helmcharts': 'registry.example/charts/private-dashboard',
+    },
+    owner: 'team-cedar',
+    lifecycle: 'production',
+    tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
+    pageShows:
+      'Deploy of a chart from a private registry: the review refuses it until the Cluster step’s Registry credentials are filled in.',
+    deploymentsShows: 'A private chart no environment runs: Not deployed.',
+  },
+  {
+    kind: 'Component',
+    name: 'unlisted-tool',
+    description:
+      'A tool whose chart lives in a registry cluster-manager does not allow.',
+    type: 'helm-chart',
+    annotations: {
+      'giantswarm.io/helmcharts': 'charts.example.org/tools/unlisted-tool',
+    },
+    owner: 'team-cedar',
+    lifecycle: 'experimental',
+    tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
+    pageShows:
+      'Deploy of a chart no environment that answers allows: it stays because tarragon cannot be read, and /software/apps/deploy?entity=component:default/unlisted-tool names tarragon on its Version step, with Try again.',
+    deploymentsShows: 'A chart no environment runs: Not deployed.',
+  },
+  {
+    kind: 'Component',
+    name: 'toolbox-charts',
+    title: 'Toolbox charts',
+    description:
+      'Two charts: one from a registry cluster-manager does not allow, one it does.',
+    type: 'helm-chart',
+    // The first chart cannot be deployed anywhere, the second can.
+    annotations: {
+      'giantswarm.io/helmcharts': [
+        'charts.example.org/tools/toolbox',
+        'gsoci.azurecr.io/charts/giantswarm/toolbox-agent',
+      ].join(','),
+    },
+    owner: 'team-cedar',
+    lifecycle: 'experimental',
+    tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
+    pageShows:
+      'Deploy of an entity whose first chart no environment deploys: the flow preselects the second, and the Chart picker says of the first that not every environment could be read.',
+    deploymentsShows: 'Two charts no environment runs: Not deployed.',
   },
   {
     kind: 'Component',
@@ -634,7 +743,13 @@ export function buildCatalogEntities(
       owner: ownerRef(template.owner),
       ...renamedRefs(template, ownerRef),
       // Long names make long tags too: a tag may be as long as a name.
-      tags: nameLength ? template.tags.map(rename) : template.tags,
+      tags: nameLength
+        ? template.tags.map(tag =>
+            tag === HELM_CHART_TAG || tag === DEPLOYABLE_TAG
+              ? tag
+              : rename(tag),
+          )
+        : template.tags,
       title: title && nameLength ? longTitle(title, nameLength) : title,
       // Only the first of each template is of a chart, so a larger catalog
       // does not move an app's Component to a copy.
@@ -643,6 +758,7 @@ export function buildCatalogEntities(
       // Only the first of each template is the one the index names.
       shows: round === 0 ? template.shows : undefined,
       pageShows: round === 0 ? template.pageShows : undefined,
+      deploymentsShows: round === 0 ? template.deploymentsShows : undefined,
     };
   };
   const repeated: FixtureCatalogEntity[] = [];

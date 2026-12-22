@@ -49,6 +49,10 @@ import {
   useCurrentCatalogEntity,
 } from './CurrentCatalogEntity';
 import { SoftwareCatalogEntityDependencies } from './SoftwareCatalogEntityDependencies';
+import {
+  SoftwareCatalogEntityDeployments,
+  useEntityDeploymentsCount,
+} from './SoftwareCatalogEntityDeployments';
 import { SoftwareCatalogEntityFacts } from './SoftwareCatalogEntityFacts';
 import { SoftwareCatalogEntityOverview } from './SoftwareCatalogEntityOverview';
 import { useCatalogEntityRead } from './useCatalogEntityRead';
@@ -69,6 +73,11 @@ export type SoftwareCatalogEntityContent = {
     entity: Entity,
     onOpen: (ref: CompoundEntityRef) => void,
   ) => ReactNode;
+  /**
+   * Header actions of the app's, before the page's own: Deploy on an
+   * entity whose chart can be deployed. Nothing where it returns nothing.
+   */
+  renderActions?: (entity: Entity) => ReactNode;
 };
 
 /** The frame of every state of the page: breadcrumbs back to the list. */
@@ -209,10 +218,20 @@ function UseTemplateButton({ entity }: { entity: Entity }) {
   );
 }
 
-/** The header's actions: Use template on a Template, and Inspect with AI. */
-function Actions({ entity }: { entity: Entity }) {
+/**
+ * The header's actions: the app's (`content.renderActions`), Use template on
+ * a Template, and Inspect with AI.
+ */
+function Actions({
+  entity,
+  renderActions,
+}: {
+  entity: Entity;
+  renderActions?: (entity: Entity) => ReactNode;
+}) {
   return (
     <Flex gap="3" align="center">
+      {renderActions?.(entity)}
       {kindOf(entity) === 'template' && <UseTemplateButton entity={entity} />}
       <EntityAiButton entity={entity} />
     </Flex>
@@ -308,10 +327,13 @@ function EntityPage({ content }: { content: SoftwareCatalogEntityContent }) {
     () => dump(entity, { lineWidth: -1, noRefs: true }),
     [entity],
   );
+  const deploymentsCount = useEntityDeploymentsCount(entity);
   const tabs = catalogEntityTabsOf(entity, {
     definition: Boolean(content.renderApiDefinition),
     graph: Boolean(content.renderGraph),
-  });
+  }).map(tab =>
+    tab.id === 'deployments' ? { ...tab, count: deploymentsCount } : tab,
+  );
   const has = (id: string) => tabs.some(tab => tab.id === id);
   // The facts column belongs to Overview; a later tab takes the width.
   const isOverview =
@@ -328,7 +350,9 @@ function EntityPage({ content }: { content: SoftwareCatalogEntityContent }) {
       {...frame}
       badges={<Badges entity={entity} />}
       description={entity.metadata.description?.trim() || undefined}
-      actions={<Actions entity={entity} />}
+      actions={
+        <Actions entity={entity} renderActions={content.renderActions} />
+      }
       menu={<EntityMenu entity={entity} onViewYaml={() => setYamlOpen(true)} />}
       tabs={tabs}
       tabsBasePath={basePath}
@@ -338,6 +362,12 @@ function EntityPage({ content }: { content: SoftwareCatalogEntityContent }) {
         <ProcessingErrors entity={entity} />
         <Routes>
           <Route index element={<SoftwareCatalogEntityOverview />} />
+          {has('deployments') && (
+            <Route
+              path="deployments"
+              element={<SoftwareCatalogEntityDeployments />}
+            />
+          )}
           {has('dependencies') && (
             <Route
               path="dependencies"
