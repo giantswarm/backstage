@@ -5,6 +5,10 @@ import {
   AgentManagerError,
   AgentManagerNotConnectedError,
 } from '../../lib/agentManager';
+import {
+  ModelManagerNotConnectedError,
+  ModelManagerToolError,
+} from '../../lib/modelManagerBackends';
 import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { OrganizationWriteError } from './OrganizationWriteError';
 
@@ -17,7 +21,8 @@ jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
       Sign-in lands
     </button>
   ),
-  useConnectorLabel: () => 'Agent Manager',
+  useConnectorLabel: (_: string, server: string) =>
+    server === 'model-manager' ? 'Model Manager' : 'Agent Manager',
 }));
 
 function renderError(error: Error, organization?: string) {
@@ -72,6 +77,24 @@ describe('OrganizationWriteError', () => {
     expect(
       screen.getByText(
         'Only an admin of the organization payments sets its default model. Ask one of its admins to make the change, or to make you an admin. agent-manager answered: you may not update modelconfigs',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('names model-manager for its own sign-in and refusal', () => {
+    renderError(
+      new ModelManagerNotConnectedError('server model-manager not connected'),
+      'payments',
+    );
+    expect(screen.getByText('Connect to Model Manager')).toBeInTheDocument();
+
+    renderError(
+      new ModelManagerToolError('you may not update modelconfigs', 'forbidden'),
+      'payments',
+    );
+    expect(
+      screen.getByText(
+        /model-manager answered: you may not update modelconfigs$/,
       ),
     ).toBeInTheDocument();
   });

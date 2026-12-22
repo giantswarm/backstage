@@ -29,9 +29,13 @@ jest.mock('./useAgentManager', () => ({
 // agent-manager's get_info and list_organizations, which decide the mode of
 // an organization's delete; the installation's namespace reads neither.
 const mockCallTool = jest.fn();
+const mockDescribeTool = jest.fn();
 jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
-  useMusterPluginApi: () => ({ callTool: mockCallTool }),
+  useMusterPluginApi: () => ({
+    callTool: mockCallTool,
+    describeTool: mockDescribeTool,
+  }),
 }));
 let mockPlatform: string | undefined = 'kagent';
 let mockPlatformLoading = false;
@@ -184,6 +188,10 @@ beforeEach(() => {
   mockFetchResourceList.mockReset();
   mockWithoutClient = false;
   mockCallTool.mockReset();
+  mockDescribeTool.mockReset();
+  mockDescribeTool.mockRejectedValue(
+    new Error('tool not found: x_model-manager_delete_model'),
+  );
   mockPlatform = 'kagent';
   mockPlatformLoading = false;
   mockListing = undefined;
@@ -543,6 +551,114 @@ describe("an organization's model, deleted in the organization's mode", () => {
           sentence,
         );
       });
+    },
+  );
+});
+
+describe('through model-manager', () => {
+  const DELETE_MODEL = 'x_model-manager_delete_model';
+  const agentModels = {
+    inputSchema: { properties: { name: {}, organization: {}, public: {} } },
+  };
+
+  function modelManager({
+    namespace = NAMESPACE,
+    onDelete = async (args: { dryRun?: boolean }): Promise<unknown> => ({
+      deleted: !args.dryRun,
+    }),
+  } = {}) {
+    mockDescribeTool.mockResolvedValue(agentModels);
+    mockCallTool.mockImplementation(async (tool: string, args) => {
+      switch (tool) {
+        case 'x_model-manager_list_models':
+          return { namespace, models: [] };
+        case DELETE_MODEL:
+          return onDelete(args);
+        default:
+          throw new Error(`unexpected call of ${tool}`);
+      }
+    });
+  }
+  const deletes = () =>
+    mockCallTool.mock.calls
+      .filter(([tool]) => tool === DELETE_MODEL)
+      .map(([, args]) => args);
+
+  it('checks and deletes with its delete_model, not agent-manager', async () => {
+    modelManager();
+    const { result } = setup();
+    await waitFor(() => expect(result.current.isDeletable).toBe(true));
+    await act(async () => {
+      await result.current.deleteModelConfig();
+    });
+
+    expect(deletes()).toEqual([
+      { name: 'qwen3', dryRun: true },
+      { name: 'qwen3' },
+    ]);
+    expect(mockDeleteModel).not.toHaveBeenCalled();
+    expect(analyticsApi.captureEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('never calls the delete_model that deletes downloaded weights', async () => {
+    modelManager();
+    mockDescribeTool.mockResolvedValue({
+      inputSchema: { properties: { model: {}, backend: {}, unwire: {} } },
+    });
+    const { result } = setup();
+    await waitFor(() => expect(result.current.isDeletable).toBe(true));
+    await act(async () => {
+      await result.current.deleteModelConfig();
+    });
+
+    expect(deletes()).toEqual([]);
+    expect(mockDeleteModel).toHaveBeenLastCalledWith(NAMESPACE, 'qwen3', {});
+  });
+
+  it('deletes nothing when it resolves another namespace', async () => {
+    modelManager({ namespace: 'elsewhere' });
+    const { result } = setup();
+
+    await waitFor(() =>
+      expect(result.current.checkError?.message).toMatch(
+        /resolved the namespace elsewhere instead of kagent/,
+      ),
+    );
+    await act(async () => {
+      await expect(result.current.deleteModelConfig()).rejects.toThrow(
+        /Nothing was changed/,
+      );
+    });
+    expect(deletes()).toEqual([]);
+    expect(mockDeleteModel).not.toHaveBeenCalled();
+  });
+
+  it('withholds the deletion when it refuses this person', async () => {
+    modelManager({
+      onDelete: async () => {
+        throw new Error('forbidden: you may not delete modelconfigs');
+      },
+    });
+    const { result } = setup();
+
+    await waitFor(() => expect(result.current.isCheckingDeletable).toBe(false));
+    expect(result.current.isDeletable).toBe(false);
+    expect(result.current.checkError).toBeNull();
+    expect(mockDeleteModel).not.toHaveBeenCalled();
+  });
+
+  it.each(['conflict', 'gitops_owned'])(
+    'keeps the delete offered when the dry run answers %s',
+    async code => {
+      modelManager({
+        onDelete: async () => {
+          throw new Error(`${code}: ModelConfig kagent/qwen3`);
+        },
+      });
+      const { result } = setup();
+
+      await waitFor(() => expect(result.current.isDeletable).toBe(true));
+      expect(result.current.checkError).toBeNull();
     },
   );
 });
