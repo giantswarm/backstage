@@ -140,7 +140,7 @@ async function saveWith(
       tool: string,
       _args: Record<string, unknown>,
       _installation: string,
-      _options?: { urlElicitation?: boolean; waitForPage?: boolean },
+      _options?: { urlElicitation?: boolean },
     ) => {
       if (tool === 'x_agent-manager_list_model_configs') {
         return { modelConfigs: existing };
@@ -284,7 +284,6 @@ const notSaved = async () => ({
 /** How the key writes are called: the key is entered on credential-api's page. */
 const KEY_PAGE = {
   urlElicitation: true,
-  waitForPage: true,
   pagePurpose: expect.any(Function),
 };
 

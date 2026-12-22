@@ -108,7 +108,7 @@ it.each([
           : { create: true }),
       },
       'gazelle',
-      expect.objectContaining({ urlElicitation: true, waitForPage: true }),
+      expect.objectContaining({ urlElicitation: true }),
     );
   },
 );

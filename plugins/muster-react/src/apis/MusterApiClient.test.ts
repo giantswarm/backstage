@@ -1382,6 +1382,7 @@ describe('MusterApiClient URL elicitations', () => {
       url: SIGN_IN_URL,
       requester: 'github',
       message: 'Sign in to github to continue.',
+      target: 'popup',
     });
     expect(callBodies(fetchMock)[0]).toEqual({
       name: 'x_github_get_me',
@@ -1454,33 +1455,7 @@ describe('MusterApiClient URL elicitations', () => {
     });
   });
 
-  it('cancels, without a dialog, a page muster asks for again in the same action', async () => {
-    const consentApi = consent('accept');
-    const { client, fetchMock } = setup({ consent: consentApi });
-    answerCalls(
-      fetchMock,
-      inputRequired(),
-      inputRequired(),
-      errorResponse(412, {
-        error: {
-          name: 'MusterToolError',
-          message: 'the person answered cancel to signing in to github',
-          kind: 'sign_in_declined',
-        },
-      }),
-    );
-
-    await expect(
-      client.callTool('x_github_get_me', {}, 'open', ELICIT),
-    ).rejects.toBeInstanceOf(MusterUnauthorizedError);
-
-    expect(consentApi.open).toHaveBeenCalledTimes(1);
-    expect(callBodies(fetchMock)[2].input.inputResponses).toEqual({
-      muster_sign_in: { action: 'cancel' },
-    });
-  });
-
-  it('with waitForPage, opens the page in a window and asks the person to continue while it is not done', async () => {
+  it('opens the page in a window and asks the person to continue while it is not done', async () => {
     const consentApi = consent('accept', 'accept');
     const { client, fetchMock } = setup({ consent: consentApi });
     answerCalls(
@@ -1493,7 +1468,6 @@ describe('MusterApiClient URL elicitations', () => {
     await expect(
       client.callTool('x_github_get_me', {}, 'open', {
         ...ELICIT,
-        waitForPage: true,
       }),
     ).resolves.toEqual({ created: true });
 
@@ -1521,7 +1495,7 @@ describe('MusterApiClient URL elicitations', () => {
     });
   });
 
-  it('with waitForPage, answers cancel when the person cancels the wait', async () => {
+  it('answers cancel when the person cancels the wait', async () => {
     const consentApi = consent('accept', 'cancel');
     const { client, fetchMock } = setup({ consent: consentApi });
     answerCalls(
@@ -1533,7 +1507,6 @@ describe('MusterApiClient URL elicitations', () => {
 
     await client.callTool('x_github_get_me', {}, 'open', {
       ...ELICIT,
-      waitForPage: true,
     });
 
     expect(callBodies(fetchMock)[2].input.inputResponses).toEqual({
@@ -1545,7 +1518,7 @@ describe('MusterApiClient URL elicitations', () => {
     [['accept', 'cancel'], 'cancel'],
     [['decline'], 'decline'],
   ] as const)(
-    "with waitForPage, ends in MusterInputNotAcceptedError on the tool's answer to the person's %j",
+    "ends in MusterInputNotAcceptedError on the tool's answer to the person's %j",
     async (answers, action) => {
       const consentApi = consent(...answers);
       const { client, fetchMock } = setup({ consent: consentApi });
@@ -1563,7 +1536,6 @@ describe('MusterApiClient URL elicitations', () => {
       const error: unknown = await client
         .callTool('x_agent-manager_set_organization_model', {}, 'open', {
           ...ELICIT,
-          waitForPage: true,
         })
         .catch(e => e);
 
@@ -1647,16 +1619,40 @@ describe('MusterApiClient URL elicitations', () => {
     expect((init as RequestInit).signal).toBe(abort.signal);
   });
 
-  it('gives up after a few rounds of the same question, asking the person once', async () => {
-    const consentApi = consent('accept');
+  it('fails a sign-in the person cancelled while muster waited for it with the sign-in 401', async () => {
+    const consentApi = consent('accept', 'cancel');
     const { client, fetchMock } = setup({ consent: consentApi });
+    answerCalls(
+      fetchMock,
+      inputRequired(),
+      inputRequired(),
+      errorResponse(412, {
+        error: {
+          name: 'MusterToolError',
+          message: 'the person answered cancel to signing in to github',
+          kind: 'sign_in_declined',
+        },
+      }),
+    );
+
+    await expect(
+      client.callTool('x_github_get_me', {}, 'open', ELICIT),
+    ).rejects.toBeInstanceOf(MusterUnauthorizedError);
+    expect(consentApi.open).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up after 20 rounds of the same question', async () => {
+    const open = jest.fn(async () => 'accept' as const);
+    const { client, fetchMock } = setup({
+      consent: { open } as unknown as ExternalUrlConsentApi,
+    });
     answerCalls(fetchMock);
 
     await expect(
       client.callTool('x_github_get_me', {}, 'open', ELICIT),
     ).rejects.toBeInstanceOf(MusterInputRequiredError);
-    expect(callBodies(fetchMock)).toHaveLength(4);
-    expect(consentApi.open).toHaveBeenCalledTimes(1);
+    expect(callBodies(fetchMock)).toHaveLength(21);
+    expect(open).toHaveBeenCalledTimes(20);
   });
 
   it('declares no URL elicitation when asked not to, and puts no page to the person', async () => {
