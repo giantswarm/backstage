@@ -19,41 +19,41 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@ai-sdk/anthropic@npm:4.0.115, @ai-sdk/anthropic@npm:^4.0.15":
-  version: 4.0.115
-  resolution: "@ai-sdk/anthropic@npm:4.0.115"
+"@ai-sdk/anthropic@npm:4.0.127, @ai-sdk/anthropic@npm:^4.0.15":
+  version: 4.0.127
+  resolution: "@ai-sdk/anthropic@npm:4.0.127"
   dependencies:
-    "@ai-sdk/provider": "npm:4.0.40"
-    "@ai-sdk/provider-utils": "npm:5.0.88"
+    "@ai-sdk/provider": "npm:4.0.43"
+    "@ai-sdk/provider-utils": "npm:5.0.98"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/ab02e28acb65086a89dab923f941786230f2a5645a579f7e9b0dd774271902e5285999877a11fb5d5a0461b7c6f01121337210f8698e89be175c940edea344cb
+  checksum: 10c0/42ce7aaf1156947b92ed4837ee7f1eee24bb30593a50e6ae2784be92173c1cb426f1a5549c060741a399d02e81e4d37d5c030d48588c643b74cc0de906fcdce9
   languageName: node
   linkType: hard
 
 "@ai-sdk/azure@npm:^4.0.16":
-  version: 4.0.138
-  resolution: "@ai-sdk/azure@npm:4.0.138"
+  version: 4.0.151
+  resolution: "@ai-sdk/azure@npm:4.0.151"
   dependencies:
-    "@ai-sdk/deepseek": "npm:3.0.94"
-    "@ai-sdk/openai": "npm:4.0.130"
-    "@ai-sdk/provider": "npm:4.0.40"
-    "@ai-sdk/provider-utils": "npm:5.0.88"
+    "@ai-sdk/deepseek": "npm:3.0.104"
+    "@ai-sdk/openai": "npm:4.0.143"
+    "@ai-sdk/provider": "npm:4.0.43"
+    "@ai-sdk/provider-utils": "npm:5.0.98"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/5387bd1b2800ddd494e58089a79fce5e81b3868945cef6085c7378e4c9e71fbbc2765ee04f407867a356eea2cc9a312d6870f90f2035bd098ebd43c32327af35
+  checksum: 10c0/831f5be0135de185eecfac5153a9b372cb7d47d8405bfa0c3f2ca10302704c92f4ac436ad950ca6434380790f5efe204c392eb109cabec263141e7bf6a74e59d
   languageName: node
   linkType: hard
 
-"@ai-sdk/deepseek@npm:3.0.94":
-  version: 3.0.94
-  resolution: "@ai-sdk/deepseek@npm:3.0.94"
+"@ai-sdk/deepseek@npm:3.0.104":
+  version: 3.0.104
+  resolution: "@ai-sdk/deepseek@npm:3.0.104"
   dependencies:
-    "@ai-sdk/provider": "npm:4.0.40"
-    "@ai-sdk/provider-utils": "npm:5.0.88"
+    "@ai-sdk/provider": "npm:4.0.43"
+    "@ai-sdk/provider-utils": "npm:5.0.98"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/cae361d88a987a5f5de97e2cf8359bae8070295ce8b754c89968a918b150fd8b8348dea8d07f877210c711920c1b56fab5be05819fcb748285cb4ddc3cd89121
+  checksum: 10c0/fe11add7da783da699aa393f57bd4d345da43945247f718b08d09d29d353a675545b4cceb1465a60c2cf23be874f52d194af9a1eb618cd1ce8ced8873efa2305
   languageName: node
   linkType: hard
 
@@ -70,35 +70,48 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@ai-sdk/google-vertex@npm:^5.0.73":
-  version: 5.0.155
-  resolution: "@ai-sdk/google-vertex@npm:5.0.155"
+"@ai-sdk/gateway@npm:4.0.178":
+  version: 4.0.178
+  resolution: "@ai-sdk/gateway@npm:4.0.178"
   dependencies:
-    "@ai-sdk/anthropic": "npm:4.0.115"
-    "@ai-sdk/google": "npm:4.0.133"
-    "@ai-sdk/openai-compatible": "npm:3.0.100"
-    "@ai-sdk/provider": "npm:4.0.40"
-    "@ai-sdk/provider-utils": "npm:5.0.88"
+    "@ai-sdk/provider": "npm:4.0.43"
+    "@ai-sdk/provider-utils": "npm:5.0.98"
+    "@vercel/oidc": "npm:6.0.4"
+  peerDependencies:
+    zod: ^3.25.76 || ^4.1.8
+  checksum: 10c0/6afb593d52caaed1776dd23a82a3dd8115ff630e8badcf2c47ef370057594e03981a439b9b464e4cd1e3d50d7d87bf0af4218ec13a8509d11304b2b283738194
+  languageName: node
+  linkType: hard
+
+"@ai-sdk/google-vertex@npm:^5.0.73":
+  version: 5.0.171
+  resolution: "@ai-sdk/google-vertex@npm:5.0.171"
+  dependencies:
+    "@ai-sdk/anthropic": "npm:4.0.127"
+    "@ai-sdk/google": "npm:4.0.148"
+    "@ai-sdk/openai-compatible": "npm:3.0.111"
+    "@ai-sdk/provider": "npm:4.0.43"
+    "@ai-sdk/provider-utils": "npm:5.0.98"
     google-auth-library: "npm:^11.3.1"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/cf9a269632458b38c055c82a7ddd0014dd9da4dc52e51055d0e51b1640070eab90377b19ce84d264309e7517c9eddd9a200481b9a5545e95405098fd83bd8b8e
+  checksum: 10c0/5966e0f87b3b0f19b824c60faf8cf1f0a315a874762cd4f1ede0da4f15f4de96f6dbc0553ee642a959401bc8c8b54091c63db9b8902f1484b32910b5e2f627c9
   languageName: node
   linkType: hard
 
-"@ai-sdk/google@npm:4.0.133":
-  version: 4.0.133
-  resolution: "@ai-sdk/google@npm:4.0.133"
+"@ai-sdk/google@npm:4.0.148":
+  version: 4.0.148
+  resolution: "@ai-sdk/google@npm:4.0.148"
   dependencies:
-    "@ai-sdk/provider": "npm:4.0.40"
-    "@ai-sdk/provider-utils": "npm:5.0.88"
+    "@ai-sdk/provider": "npm:4.0.43"
+    "@ai-sdk/provider-utils": "npm:5.0.98"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/d4965a7ad90c86fef6068e78f0b0727c4acf8ff32fc57ed294aa58885b5be5ca1ab2119eab5b18c6b01f2034b7df3acfeb9c7fa5261caa65615414107aff9fd7
+  checksum: 10c0/d5a6e1ffa542923bfc56a4ea96fa2bb6b810b8a587d21e8e257f834ebfba2e5c6dbf1cff3589a7ea7a10b5a1ac1aec4f5f903e55e62df7a7ad4834a9dbf4c9db
   languageName: node
   linkType: hard
 
-"@ai-sdk/mcp@npm:2.0.110, @ai-sdk/mcp@npm:^2.0.14, @ai-sdk/mcp@npm:^2.0.84":
+"@ai-sdk/mcp@npm:2.0.110":
   version: 2.0.110
   resolution: "@ai-sdk/mcp@npm:2.0.110"
   dependencies:
@@ -112,27 +125,41 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@ai-sdk/openai-compatible@npm:3.0.100, @ai-sdk/openai-compatible@npm:^3.0.11":
-  version: 3.0.100
-  resolution: "@ai-sdk/openai-compatible@npm:3.0.100"
+"@ai-sdk/mcp@npm:^2.0.14, @ai-sdk/mcp@npm:^2.0.84":
+  version: 2.0.121
+  resolution: "@ai-sdk/mcp@npm:2.0.121"
   dependencies:
-    "@ai-sdk/provider": "npm:4.0.40"
-    "@ai-sdk/provider-utils": "npm:5.0.88"
+    "@ai-sdk/provider": "npm:4.0.43"
+    "@ai-sdk/provider-utils": "npm:5.0.98"
+    cross-spawn: "npm:^7.0.6"
+    pkce-challenge: "npm:^5.0.1"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/22f56760fc8769ad011c8a56ca121b1fb6840f1c84118a4d0ebd192640f411c71f49f0934a81f9314d2eeceb716ef2f3be70943bb6c044dea7218a60d086ba80
+  checksum: 10c0/2cb1d3838e6f947e4131ac5e1e774ed85a616f37bdad729f3b3db5bc57e7220766dc18b13ca96cd5dbed8e23bf20477960d6b16c8310d2a6e6f1d948746c2e3e
   languageName: node
   linkType: hard
 
-"@ai-sdk/openai@npm:4.0.130, @ai-sdk/openai@npm:^4.0.15":
-  version: 4.0.130
-  resolution: "@ai-sdk/openai@npm:4.0.130"
+"@ai-sdk/openai-compatible@npm:3.0.111, @ai-sdk/openai-compatible@npm:^3.0.11":
+  version: 3.0.111
+  resolution: "@ai-sdk/openai-compatible@npm:3.0.111"
   dependencies:
-    "@ai-sdk/provider": "npm:4.0.40"
-    "@ai-sdk/provider-utils": "npm:5.0.88"
+    "@ai-sdk/provider": "npm:4.0.43"
+    "@ai-sdk/provider-utils": "npm:5.0.98"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/35397166c183deee6953fd6ad2b1c8969b82f61fd30dcdb495a14e4ef877002b3f4c316dd2e113bd9f575c5baefcd8ccc58db9387f3e57b5fc00a7800ffccd01
+  checksum: 10c0/404e99969763e26f72f7cc69bf3b0af8d444412f3f17b9ec6c166302952effc0e7c4df37d738ea8a5237352500d9d9275d802c1a1e4f63ecf9f5d29c40b83251
+  languageName: node
+  linkType: hard
+
+"@ai-sdk/openai@npm:4.0.143, @ai-sdk/openai@npm:^4.0.15":
+  version: 4.0.143
+  resolution: "@ai-sdk/openai@npm:4.0.143"
+  dependencies:
+    "@ai-sdk/provider": "npm:4.0.43"
+    "@ai-sdk/provider-utils": "npm:5.0.98"
+  peerDependencies:
+    zod: ^3.25.76 || ^4.1.8
+  checksum: 10c0/917668151f402ba04513e70688da0283519f3a77f84d81039c8e2e0ae9feb1f932dd91762f91c0e36530182877cad16726f5d1dfd7794728fe2e38764f1a6a4d
   languageName: node
   linkType: hard
 
@@ -150,12 +177,35 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@ai-sdk/provider-utils@npm:5.0.98":
+  version: 5.0.98
+  resolution: "@ai-sdk/provider-utils@npm:5.0.98"
+  dependencies:
+    "@ai-sdk/provider": "npm:4.0.43"
+    "@standard-schema/spec": "npm:^1.1.0"
+    "@workflow/serde": "npm:4.1.0"
+    eventsource-parser: "npm:^3.1.1"
+  peerDependencies:
+    zod: ^3.25.76 || ^4.1.8
+  checksum: 10c0/e1b264eb85f2bb9013e6f60457e2986d0894722d920c8f921a11edf42afcbb1559caa36de9bd38d42ce9ff567e598c6bfa31ff729567ab7719bf20355e1c2aba
+  languageName: node
+  linkType: hard
+
 "@ai-sdk/provider@npm:4.0.40":
   version: 4.0.40
   resolution: "@ai-sdk/provider@npm:4.0.40"
   dependencies:
     json-schema: "npm:^0.4.0"
   checksum: 10c0/53aabead73f6eb03752550c46084d8097cdc1a43022bb3d6836713a01d3afaadcab80287e236ea31ae208c2b6c7b1e2212784a5f112faf1d9f6d1cb493c6d9c5
+  languageName: node
+  linkType: hard
+
+"@ai-sdk/provider@npm:4.0.43":
+  version: 4.0.43
+  resolution: "@ai-sdk/provider@npm:4.0.43"
+  dependencies:
+    json-schema: "npm:^0.4.0"
+  checksum: 10c0/b226f5ed8b062b5fd993c8a8053fe2b0e343747deb6269012fe100e79bcdf24300bc426afb2e05c014a7c750abfc3382c3e2aa53d16baaae51e8bd1b33cd6e67
   languageName: node
   linkType: hard
 
@@ -22387,10 +22437,39 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@vercel/cli-config@npm:0.6.1":
+  version: 0.6.1
+  resolution: "@vercel/cli-config@npm:0.6.1"
+  dependencies:
+    xdg-app-paths: "npm:5.1.0"
+    zod: "npm:^4.6.6"
+  checksum: 10c0/1caa88adea46c388215fc7764f5d426878131c53716c0ef3a6c38e4e89553e89a3d9f828a04a8a896c79dbfe8bb8a92f5c2b27ca5028c2b4b6c6b5ccd84cc6e7
+  languageName: node
+  linkType: hard
+
+"@vercel/cli-exec@npm:2.0.2":
+  version: 2.0.2
+  resolution: "@vercel/cli-exec@npm:2.0.2"
+  dependencies:
+    execa: "npm:5.1.1"
+  checksum: 10c0/a313ab6ab8d4d78f7135c859b6223e00a4fa0dc8a5f210343cafdddae9bdab894ad11d9e5756be034c6d358fa3e885f140351cba35bdbbb0d87df05f60e6c118
+  languageName: node
+  linkType: hard
+
 "@vercel/oidc@npm:3.2.0":
   version: 3.2.0
   resolution: "@vercel/oidc@npm:3.2.0"
   checksum: 10c0/98318d3236f58c296616c8c2e1655b268c7bf58525bcd985adac7af6d900e05fc610f6f03ce2ff4bdcd3df7885a40c0ca44fdc761f122dcfe15a78c2756b0243
+  languageName: node
+  linkType: hard
+
+"@vercel/oidc@npm:6.0.4":
+  version: 6.0.4
+  resolution: "@vercel/oidc@npm:6.0.4"
+  dependencies:
+    "@vercel/cli-config": "npm:0.6.1"
+    "@vercel/cli-exec": "npm:2.0.2"
+  checksum: 10c0/ec27a3b02b4ed63db77cd8c95dc63055b46406f95f8f4ea8fbae993b292951024d3f94f3164f3cd486ab84a14881170d7ba69f1aad84f5df41aba1316c25c1f4
   languageName: node
   linkType: hard
 
@@ -23382,7 +23461,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ai@npm:7.1.1, ai@npm:^7.0.101, ai@npm:^7.0.28":
+"ai@npm:7.1.1":
   version: 7.1.1
   resolution: "ai@npm:7.1.1"
   dependencies:
@@ -23392,6 +23471,19 @@ __metadata:
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
   checksum: 10c0/7bc4ad907e5170701f853ce0bb9ad3f4fd4bad46b14c1a7dd38dfbef479ca221dc5737a0f834c37485dc28c91707ec7ce11d6422c1998d21f8255cbc97ffa069
+  languageName: node
+  linkType: hard
+
+"ai@npm:^7.0.101, ai@npm:^7.0.28":
+  version: 7.1.17
+  resolution: "ai@npm:7.1.17"
+  dependencies:
+    "@ai-sdk/gateway": "npm:4.0.178"
+    "@ai-sdk/provider": "npm:4.0.43"
+    "@ai-sdk/provider-utils": "npm:5.0.98"
+  peerDependencies:
+    zod: ^3.25.76 || ^4.1.8
+  checksum: 10c0/59eb0d7cd2a39d403cd7ca73436d3edf7fab533a1045ee23e02098308f1ccaa33623cd8114a588715aa8ea7acc3f7a7a0dfb8ad3dc1c2dc099a1997fc8c02d0a
   languageName: node
   linkType: hard
 
@@ -29128,7 +29220,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"execa@npm:^5.1.1":
+"execa@npm:5.1.1, execa@npm:^5.1.1":
   version: 5.1.1
   resolution: "execa@npm:5.1.1"
   dependencies:
@@ -38222,6 +38314,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"os-paths@npm:^4.0.1":
+  version: 4.4.0
+  resolution: "os-paths@npm:4.4.0"
+  checksum: 10c0/3d16cde656dbadfce3fb4dd2dd10343d530ac0ebbd0d6f99dcaa84561b5eeec5342be1640139ab5a0a27dbb24fd0bb352b2e9a06359552be791fcd2f00d37eda
+  languageName: node
+  linkType: hard
+
 "outvariant@npm:^1.4.0, outvariant@npm:^1.4.3":
   version: 1.4.3
   resolution: "outvariant@npm:1.4.3"
@@ -46881,6 +46980,24 @@ __metadata:
   languageName: node
   linkType: hard
 
+"xdg-app-paths@npm:5.1.0":
+  version: 5.1.0
+  resolution: "xdg-app-paths@npm:5.1.0"
+  dependencies:
+    xdg-portable: "npm:^7.0.0"
+  checksum: 10c0/94e07c9c6cff80669faf3a164ac3e769ffae26821c36846a649da5a9a90b5ceb96f0dc8ad8ee91db3a55dac5adc613c7fbcf77c9dd441095cdddab8515401a84
+  languageName: node
+  linkType: hard
+
+"xdg-portable@npm:^7.0.0":
+  version: 7.3.0
+  resolution: "xdg-portable@npm:7.3.0"
+  dependencies:
+    os-paths: "npm:^4.0.1"
+  checksum: 10c0/d363f73aede0b198b9e76d2f40bd68b2af56ecd25d0c692cd6fbbfbd2857943f53a4ce97bd50584d8baf580e0cc20b40789d1ca22e4834499e5e1ea975ce35cb
+  languageName: node
+  linkType: hard
+
 "xml-but-prettier@npm:^1.0.1":
   version: 1.0.1
   resolution: "xml-but-prettier@npm:1.0.1"
@@ -47168,7 +47285,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"zod@npm:^3.25 || ^4.0, zod@npm:^3.25.0 || ^4.0.0, zod@npm:^3.25.76 || ^4.0.0, zod@npm:^4.0.0, zod@npm:^4.2.0, zod@npm:^4.2.1, zod@npm:^4.3.6, zod@npm:^4.4.3, zod@npm:^4.6.7":
+"zod@npm:^3.25 || ^4.0, zod@npm:^3.25.0 || ^4.0.0, zod@npm:^3.25.76 || ^4.0.0, zod@npm:^4.0.0, zod@npm:^4.2.0, zod@npm:^4.2.1, zod@npm:^4.3.6, zod@npm:^4.4.3, zod@npm:^4.6.6, zod@npm:^4.6.7":
   version: 4.6.7
   resolution: "zod@npm:4.6.7"
   checksum: 10c0/4ce2eb14034317b7254e347ca37b5ad591cf8333147030cf05b9b5d31692d45073f7f2747aa50cf8c6b29012194d2b22978cecc89969cf34a0d18e89d0ee7d7b
