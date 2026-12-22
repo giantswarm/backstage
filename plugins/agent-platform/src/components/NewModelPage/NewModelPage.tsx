@@ -59,7 +59,10 @@ import {
 } from '../../lib/publicNamespaces';
 import { useModelNamespaces } from '../../hooks/useModelNamespaces';
 import { modelOwnerChoices } from '../../lib/modelOwners';
-import { namespaceOfOwner, type Visibility } from '../../lib/owners';
+import {
+  namespaceOfOwner,
+  type Visibility,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { ModelOwnerField, ModelOwnerSummary } from './ModelOwnerField';
 import { platformModelsUnknown } from '../../hooks/modelScope';
 import { useAgentManagerModelConfigs } from '../../hooks/useAgentManagerModelConfigs';

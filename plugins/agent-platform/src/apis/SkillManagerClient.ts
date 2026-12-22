@@ -1,6 +1,9 @@
 import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
 
-import { callManagerTool, type ManagerErrors } from '../lib/managerToolCall';
+import {
+  callManagerTool,
+  type ManagerErrors,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   SKILL_MANAGER_TOOLS,
   skillManagerToolName,

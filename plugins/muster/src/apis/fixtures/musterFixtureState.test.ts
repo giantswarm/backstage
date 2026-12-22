@@ -311,6 +311,105 @@ describe('the connector writes in fixture mode', () => {
       }
     });
 
+    describe('writes, for each owner and in each mode', () => {
+      const UPDATE = 'x_connector-manager_update_connector';
+      const SUSPEND = 'x_connector-manager_suspend_connector';
+      const DELETE = 'x_connector-manager_delete_connector';
+      const spec = { description: 'Changed through connector-manager.' };
+      const descriptionAt = async (ref: Record<string, unknown>) =>
+        ((await call(GET, ref)) as { spec: { description?: string } }).spec
+          .description;
+
+      it.each([
+        [
+          "one of the platform's Public connectors",
+          () => ({ name: named('Connected') }),
+        ],
+        [
+          "an organization's connector",
+          () => ({ name: 'wiki', organization: organizationOf('admin').name }),
+        ],
+      ])('applies an update of %s', async (_case, refOf) => {
+        const ref = refOf();
+        const { etag } = (await call(GET, ref)) as { etag: string };
+
+        const result = (await call(UPDATE, { ...ref, spec, etag })) as {
+          mode: string;
+          dryRun: boolean;
+          connector: { spec: object };
+        };
+
+        expect(result).toMatchObject({ mode: 'apply', dryRun: false });
+        expect(result.connector.spec).toMatchObject(spec);
+        expect(await descriptionAt(ref)).toBe(spec.description);
+        await expect(call(UPDATE, { ...ref, spec, etag })).rejects.toThrow(
+          /^conflict: /,
+        );
+      });
+
+      it('writes nothing on a dry run', async () => {
+        const ref = { name: named('Connected') };
+        const before = await descriptionAt(ref);
+
+        await expect(
+          call(UPDATE, {
+            ...ref,
+            spec: { description: 'Dry.' },
+            dryRun: true,
+          }),
+        ).resolves.toMatchObject({ mode: 'apply', dryRun: true });
+        expect(await descriptionAt(ref)).toBe(before);
+      });
+
+      it('opens a pull request in mode commit and writes nothing live', async () => {
+        const ref = { name: named('Connected') };
+
+        const result = (await call(SUSPEND, {
+          ...ref,
+          mode: 'commit',
+        })) as {
+          mode: string;
+          commit: { pullRequest?: string };
+        };
+
+        expect(result.mode).toBe('commit');
+        expect(result.commit.pullRequest).toMatch(/\/pull\/7$/);
+        expect(objectOf(ref.name)?.getSuspended()).toBeFalsy();
+        await expect(
+          call(DELETE, { ...ref, mode: 'commit', dryRun: true }),
+        ).resolves.toMatchObject({
+          mode: 'commit',
+          dryRun: true,
+          commit: expect.not.objectContaining({
+            pullRequest: expect.anything(),
+          }),
+        });
+      });
+
+      it('suspends, resumes and deletes a connector', async () => {
+        const ref = { name: named('Connected') };
+
+        await call(SUSPEND, ref);
+        expect(objectOf(ref.name)?.getSuspended()).toBe(true);
+        await call(SUSPEND, { ...ref, suspended: false });
+        expect(objectOf(ref.name)?.getSuspended()).toBeFalsy();
+        await expect(call(DELETE, ref)).resolves.toMatchObject({
+          deleted: true,
+        });
+        await expect(call(GET, ref)).rejects.toThrow(/^not_found: /);
+      });
+
+      it("refuses an organization's connector where the person may not update it", async () => {
+        await expect(
+          call(UPDATE, {
+            name: 'wiki',
+            organization: organizationOf('user').name,
+            spec,
+          }),
+        ).rejects.toThrow(/^forbidden: you may not update connectors/);
+      });
+    });
+
     it('runs on the second installation nowhere', async () => {
       await expect(
         api.callTool(GET, { name: 'anything' }, 'fennel'),

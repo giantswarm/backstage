@@ -19,3 +19,11 @@ export {
   similarExistingTag,
 } from './tags';
 export type { TagsFieldUpdaters } from './tags';
+export {
+  namespaceOfOwner,
+  visibilitiesOf,
+  visibilityOf,
+  withDistinctLabels,
+  type OwnerChoice,
+  type Visibility,
+} from './owners';

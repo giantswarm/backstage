@@ -230,8 +230,8 @@ export function workloadSeriesOf(
     const metrics = METRICS[kind];
     const isAlone = app.source === 'workload';
     // A release's workload is named after the release, as its chart's
-    // templates name it.
-    const name = isAlone ? app.name : app.releaseName;
+    // templates name it, unless the chart names it otherwise.
+    const name = isAlone ? app.name : (app.workloadName ?? app.releaseName);
     const namespace = isAlone ? app.namespace : app.targetNamespace;
     const labels = { cluster_id: app.cluster, namespace, [kind]: name };
     const created = Math.floor(Date.parse(app.updatedAt) / 1000);

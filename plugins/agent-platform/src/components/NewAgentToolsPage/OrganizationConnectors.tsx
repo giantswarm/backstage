@@ -167,12 +167,10 @@ export function OrganizationConnectors() {
     body = <LoadingIndicator label="Reading the organization's connectors…" />;
   } else if (listed.length === 0 && picked.length === 0 && !read.failure) {
     body = (
-      // A connector is not added on the organization page: an admin of the
-      // organization has an agent add it (`set_organization_connector`).
       <Text variant="body-small" color="secondary">
-        The organization has no connector of its own yet. An admin of the
-        organization adds one by asking an agent with the Agent Manager tools to
-        add it, with the connector&apos;s address and credential.
+        This organization has no connectors yet. To add one, open Customize,
+        select Connectors, choose Add connector, and pick this organization as
+        its owner.
       </Text>
     );
   } else {

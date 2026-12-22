@@ -37,7 +37,7 @@ import {
   visibilitiesOf,
   visibilityOf,
   type Visibility,
-} from '../../../lib/owners';
+} from '@giantswarm/backstage-plugin-ui-react';
 import {
   publicOwnerName,
   type PublicAgentTarget,
@@ -48,7 +48,7 @@ import { useNewAgentForm } from '../../NewAgentFormProvider';
 import { LabelledField } from '../../LabelledField';
 import { PublicBadge } from '../../PublicBadge';
 import { useOrganizationDirectory } from '../../OrganizationDirectoryProvider';
-import { VisibilityField } from '../../VisibilityField';
+import { VisibilityField } from '@giantswarm/backstage-plugin-ui-react';
 import { usePublicOwners } from './usePublicOwners';
 
 /** Owner's description where the platform or another namespace may own it. */

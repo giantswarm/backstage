@@ -1,7 +1,6 @@
 import { makeStyles } from '@material-ui/core';
 import { Flex, Link, Text } from '@backstage/ui';
 import { stringifyEntityRef } from '@backstage/catalog-model';
-import { EntityRefLink } from '@backstage/plugin-catalog-react';
 import { Constants } from '@giantswarm/backstage-plugin-gs-common';
 import { useSignedInConfig } from '@giantswarm/backstage-plugin-gs-react';
 import {
@@ -27,6 +26,7 @@ import IconResolver from '../../UI/IconResolver/IconResolver';
 import { formatTemplateString } from '../../utils/formatTemplateString';
 import { PlatformToolTile } from '../../platform/PlatformToolTile';
 import { appKindLabel } from '../SoftwareAppsPanel/softwareAppColumns';
+import { CatalogEntityRefLink } from '../SoftwareCatalogEntityPage/CatalogEntityRefLink';
 import { useSoftwareLinks } from '../SoftwareLinks';
 import { useCurrentSoftwareApp } from '../useCurrentSoftwareApp';
 
@@ -95,7 +95,10 @@ function Dash() {
   );
 }
 
-/** The catalog component an App or a HelmRelease is of, by its chart. */
+/**
+ * The catalog component an App or a HelmRelease is of, by its chart, linked
+ * to its page in the Software section.
+ */
 function ResourceComponentValue({ resource }: { resource: App | HelmRelease }) {
   const { catalogEntity, isLoading, errorMessage } =
     useCatalogEntityForDeployment(resource);
@@ -109,7 +112,7 @@ function ResourceComponentValue({ resource }: { resource: App | HelmRelease }) {
       value={catalogEntity ? stringifyEntityRef(catalogEntity) : undefined}
       renderNotAvailable="None"
     >
-      {ref => <EntityRefLink entityRef={ref} />}
+      {ref => <CatalogEntityRefLink entityRef={ref} entity={catalogEntity} />}
     </AsyncValue>
   );
 }
@@ -143,7 +146,7 @@ function WorkloadComponentValue({
       value={entity ? stringifyEntityRef(entity) : undefined}
       renderNotAvailable="None"
     >
-      {ref => <EntityRefLink entityRef={ref} />}
+      {ref => <CatalogEntityRefLink entityRef={ref} entity={entity} />}
     </AsyncValue>
   );
 }

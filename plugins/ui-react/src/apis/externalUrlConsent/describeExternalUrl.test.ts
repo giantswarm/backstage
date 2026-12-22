@@ -1,4 +1,4 @@
-import { describeExternalUrl } from './describeExternalUrl';
+import { credentialPageFor, describeExternalUrl } from './describeExternalUrl';
 
 describe('describeExternalUrl', () => {
   it('highlights the registrable domain, not the subdomain', () => {
@@ -82,5 +82,33 @@ describe('describeExternalUrl', () => {
     '/relative',
   ])('refuses %s', raw => {
     expect(describeExternalUrl(raw)).toBeUndefined();
+  });
+});
+
+describe('credentialPageFor', () => {
+  const graveler = {
+    installation: 'graveler',
+    origin: 'https://credentials.example.com',
+  };
+
+  it.each([
+    ['https://credentials.example.com/credentials/op-1', graveler],
+    ['https://credentials.example.com:443/credentials/op-1', graveler],
+    ['https://credentials.example.com:8443/credentials/op-1', undefined],
+    ['http://credentials.example.com/credentials/op-1', undefined],
+    [
+      'https://credentials.example.com.evil.example/credentials/op-1',
+      undefined,
+    ],
+    ['https://evil.example/https://credentials.example.com', undefined],
+    ['not a url', undefined],
+  ])('%s is on credential page %o', (href, expected) => {
+    expect(credentialPageFor(href, [graveler])).toEqual(expected);
+  });
+
+  it('finds none without credential pages', () => {
+    expect(
+      credentialPageFor('https://credentials.example.com/credentials/op-1', []),
+    ).toBeUndefined();
   });
 });

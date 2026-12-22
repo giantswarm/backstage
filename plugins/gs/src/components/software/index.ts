@@ -12,3 +12,8 @@ export type {
   WorkloadAppAddress,
 } from './softwareAppAddress';
 export { SoftwareCatalogPanel } from './SoftwareCatalogPanel';
+export {
+  SOFTWARE_CATALOG_ENTITY_PAGE_TABS,
+  SoftwareCatalogEntityRoute,
+  type SoftwareCatalogEntityContent,
+} from './SoftwareCatalogEntityPage';

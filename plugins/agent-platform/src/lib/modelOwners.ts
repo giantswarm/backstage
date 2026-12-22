@@ -4,7 +4,10 @@ import type {
   OrganizationListing,
 } from './organizations';
 import { publicOwnerName } from './publicNamespaces';
-import { withDistinctLabels, type OwnerChoice } from './owners';
+import {
+  withDistinctLabels,
+  type OwnerChoice,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { ownerDisplayOf } from './tenants';
 
 /**

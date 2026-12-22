@@ -5,6 +5,7 @@ import {
   SoftwareAppRoute,
   SoftwareAppsPanel,
   SoftwareAppsProvider,
+  SoftwareCatalogEntityRoute,
   type SoftwareLinks,
   SoftwareLinksProvider,
   SoftwareCatalogPanel,
@@ -20,10 +21,13 @@ import {
   platformClusterRouteRef,
   softwareAppRouteRef,
   softwareAppsRouteRef,
+  softwareCatalogEntityRouteRef,
+  softwareCatalogRouteRef,
   softwareRouteRef,
   softwareWorkloadRouteRef,
 } from '../routes';
 import { SOFTWARE_TAB_IDS, type SoftwareTabId } from '../softwareTabIds';
+import { softwareCatalogEntityContent } from './catalogEntityContent';
 
 const SOFTWARE_TAB_TITLES: Record<SoftwareTabId, string> = {
   apps: 'Apps',
@@ -64,10 +68,12 @@ function useSoftwareLinks(): SoftwareLinks {
   const appsLink = useRouteRef(softwareAppsRouteRef);
   const appLink = useRouteRef(softwareAppRouteRef);
   const workloadLink = useRouteRef(softwareWorkloadRouteRef);
+  const catalogLink = useRouteRef(softwareCatalogRouteRef);
+  const entityLink = useRouteRef(softwareCatalogEntityRouteRef);
   // Undefined where the deployment did not turn the Platform section on.
   const clusterLink = useRouteRef(platformClusterRouteRef);
   return useMemo(() => {
-    if (!appsLink || !appLink || !workloadLink) {
+    if (!appsLink || !appLink || !workloadLink || !catalogLink || !entityLink) {
       throw new Error('The Software page is not mounted at softwareRouteRef');
     }
     return {
@@ -88,9 +94,24 @@ function useSoftwareLinks(): SoftwareLinks {
               namespace: address.namespace,
               name: address.name,
             }),
+      catalog: catalogLink(),
+      entity: ref =>
+        entityLink({
+          kind: ref.kind.toLocaleLowerCase('en-US'),
+          namespace: ref.namespace,
+          name: ref.name,
+        }),
       cluster: clusterLink ? params => clusterLink(params) : undefined,
     };
-  }, [software, appsLink, appLink, workloadLink, clusterLink]);
+  }, [
+    software,
+    appsLink,
+    appLink,
+    workloadLink,
+    catalogLink,
+    entityLink,
+    clusterLink,
+  ]);
 }
 
 /** Opens the first tab, keeping the query string. */
@@ -135,8 +156,9 @@ function SoftwareTab({ tab }: { tab: SoftwareTabId }) {
  * app's page at `/software/apps/<installation>/<kind>/<namespace>/<name>`
  * (an App or a HelmRelease) or
  * `/software/apps/<installation>/<kind>/<cluster>/<namespace>/<name>` (a
- * workload only Mimir reports), with its tabs under it. Any other address
- * goes to the first tab.
+ * workload only Mimir reports), with its tabs under it, and a catalog
+ * entity's page at `/software/catalog/<kind>/<namespace>/<name>`, with its
+ * tabs under it. Any other address goes to the first tab.
  */
 export function SoftwarePage() {
   return (
@@ -157,6 +179,13 @@ export function SoftwarePage() {
             <Route
               path="apps/:installationName/:kind/*"
               element={<SoftwareAppRoute />}
+            />
+            {/* An entity of the catalog: kind first, the namespace always. */}
+            <Route
+              path="catalog/:kind/*"
+              element={
+                <SoftwareCatalogEntityRoute {...softwareCatalogEntityContent} />
+              }
             />
             <Route path="*" element={<DefaultTabRedirect />} />
           </Routes>

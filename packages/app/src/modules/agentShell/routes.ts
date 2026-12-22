@@ -64,6 +64,16 @@ export const softwareCatalogRouteRef = createSubRouteRef({
 });
 
 /**
+ * An entity's page in the Software section's catalog,
+ * `/software/catalog/<kind>/<namespace>/<name>`: kind first, in lowercase,
+ * and the namespace always, `default` too.
+ */
+export const softwareCatalogEntityRouteRef = createSubRouteRef({
+  parent: softwareRouteRef,
+  path: '/catalog/:kind/:namespace/:name',
+});
+
+/**
  * An App's or a HelmRelease's page in the Software section,
  * `/software/apps/<installation>/<kind>/<namespace>/<name>`: where its
  * resource lives, on the installation's management cluster.

@@ -113,7 +113,6 @@ it('sets the installation default through agent-manager without a credential val
     'gazelle',
     {
       urlElicitation: true,
-      waitForPage: true,
       pagePurpose: expect.any(Function),
     },
   );
@@ -164,7 +163,6 @@ it("moves the mark of an organization's public model by the organization's name 
     'gazelle',
     {
       urlElicitation: true,
-      waitForPage: true,
       pagePurpose: expect.any(Function),
     },
   );
@@ -310,7 +308,6 @@ describe('in an organization applied from git, where agent-manager opens pull re
       'gazelle',
       {
         urlElicitation: true,
-        waitForPage: true,
         pagePurpose: expect.any(Function),
       },
     );
