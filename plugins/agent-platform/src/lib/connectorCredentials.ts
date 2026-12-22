@@ -60,7 +60,6 @@ export async function replaceConnectorCredential(
   try {
     const result = await api.callTool(REPLACE_CREDENTIAL, args, installation, {
       urlElicitation: true,
-      waitForPage: true,
       pagePurpose: credentialPagePurpose,
     });
     return (

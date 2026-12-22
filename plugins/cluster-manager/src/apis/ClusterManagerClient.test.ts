@@ -260,7 +260,6 @@ describe('ClusterManagerClient app deployments', () => {
     });
     expect(callTool.mock.calls[0]).toContainEqual({
       urlElicitation: true,
-      waitForPage: true,
       approvalPage,
     });
   });
@@ -276,7 +275,6 @@ describe('ClusterManagerClient app deployments', () => {
     expect(callTool.mock.calls[0][1]).not.toHaveProperty('dryRun');
     expect(callTool.mock.calls[0]).toContainEqual({
       urlElicitation: true,
-      waitForPage: true,
       approvalPage,
     });
   });

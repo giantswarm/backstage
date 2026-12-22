@@ -232,6 +232,7 @@ export function NewConnectorSignInPage() {
     registeredName,
     registeredEtag,
     registeredInstallation,
+    registeredNamespace,
     startedFromEdit,
     markSaved,
     storedClientCredentials,
@@ -481,11 +482,18 @@ export function NewConnectorSignInPage() {
     const connect = wizardLinks('connect', {
       name: registeredName,
       installation: registeredInstallation,
+      namespace: registeredNamespace,
     });
     if (connect) {
       navigate(connect);
     }
-  }, [wizardLinks, navigate, registeredName, registeredInstallation]);
+  }, [
+    wizardLinks,
+    navigate,
+    registeredName,
+    registeredInstallation,
+    registeredNamespace,
+  ]);
 
   // Guarded: when this render only redirects, pushing
   // actions into the footer slot would flash controls for an unseen page.
@@ -500,6 +508,7 @@ export function NewConnectorSignInPage() {
           wizardLinks('connect', {
             name: registeredName,
             installation: registeredInstallation,
+            namespace: registeredNamespace,
           }) ?? '..'
         }
         replace

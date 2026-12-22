@@ -49,8 +49,7 @@ export class MusterInputRequiredError extends Error {
 }
 
 /**
- * A call that waits for its page (`waitForPage`) ended because the person
- * answered its page `decline` or `cancel` (MCP 2026-07-28): the server's own
+ * A call ended because the person answered its page `decline` or `cancel` (MCP 2026-07-28): the server's own
  * answer to that retry is `cause`, written for a model rather than a person.
  */
 export class MusterInputNotAcceptedError extends Error {
@@ -60,7 +59,12 @@ export class MusterInputNotAcceptedError extends Error {
     readonly action: Exclude<MusterElicitationAction, 'accept'>,
     options?: { cause?: unknown },
   ) {
-    super(`The page was answered ${action}; the tool did not finish.`, options);
+    super(
+      action === 'decline'
+        ? 'You declined to open the page this needs, so it did not finish.'
+        : 'You cancelled before the page was done, so this did not finish.',
+      options,
+    );
   }
 }
 
@@ -81,16 +85,12 @@ export function notAcceptedAction(
  * Puts the URL elicitations of one person's action -- a call they started
  * with a click, and its retries -- to them through the portal's consent
  * dialog, one after another, and answers each with their choice (`accept`
- * opens the page). A page is put to them once per action: when muster asks
- * for it again (a sign-in they accepted and did not finish), it is answered
- * `cancel` without a dialog, and the call ends in muster's answer to that
- * until they act again. Concurrent actions asking for the same page share
- * one dialog ({@link ExternalUrlConsentApi.open}).
- *
- * With `waitForPage` the page opens in a window of its own, and a page asked
- * for again is not done yet (MCP 2026-07-28: the server answers the retry
- * with another input request until the person is done there): the person is
- * asked to finish there and continue (`accept`), open it again, or cancel.
+ * opens the page in a window of its own). A page asked for again is not done
+ * yet (MCP 2026-07-28: the server answers the retry with another input
+ * request until the person is done there): they are asked to finish there
+ * and continue (`accept`), open it again, or cancel. Concurrent actions
+ * asking for the same page share one dialog
+ * ({@link ExternalUrlConsentApi.open}).
  */
 export class UrlElicitationAnswers {
   private readonly asked = new Set<string>();
@@ -106,7 +106,6 @@ export class UrlElicitationAnswers {
   constructor(
     private readonly consentApi: ExternalUrlConsentApi,
     private readonly options: {
-      waitForPage?: boolean;
       pagePurpose?: (url: string) => 'credential' | undefined;
       approvalPage?: MusterCallOptions['approvalPage'];
     } = {},
@@ -137,9 +136,6 @@ export class UrlElicitationAnswers {
     const requester = musterServerOfTool(tool) ?? 'muster';
     const key = JSON.stringify([requester, elicitation.url]);
     const waiting = this.asked.has(key);
-    if (waiting && !this.options.waitForPage) {
-      return 'cancel';
-    }
     this.asked.add(key);
     if (this.options.approvalPage && isMusterApprovalPage(elicitation.url)) {
       const action = await this.options.approvalPage({
@@ -159,7 +155,7 @@ export class UrlElicitationAnswers {
       requester,
       message: elicitation.message,
       ...(purpose ? { purpose } : {}),
-      ...(this.options.waitForPage ? { target: 'popup' as const } : {}),
+      target: 'popup',
       ...(waiting ? { waiting } : {}),
     });
   }
