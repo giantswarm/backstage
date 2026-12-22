@@ -219,6 +219,7 @@ describe("a model's key through model-manager", () => {
   async function replaceKey({
     namespace = PAYMENTS.namespace,
     answer = async (): Promise<unknown> => ({ mode: 'apply', dryRun: false }),
+    fields = ['name', 'requestId', 'organization'],
   } = {}) {
     const muster = fakeOrganizationsMuster({
       mine: { organizations: [PAYMENTS] },
@@ -236,7 +237,7 @@ describe("a model's key through model-manager", () => {
     const describeTool = jest.fn(async (name: string) => ({
       name,
       inputSchema: {
-        properties: { name: {}, newKeyRequestId: {}, organization: {} },
+        properties: Object.fromEntries(fields.map(field => [field, {}])),
       },
     }));
     const analyticsApi = mockApis.analytics.mock();
@@ -244,7 +245,15 @@ describe("a model's key through model-manager", () => {
       <TestApiProvider
         apis={[
           [musterApiRef, { ...muster.api, callTool, describeTool }],
-          [kubernetesApiRef, fakeOrganizationAccess()],
+          [
+            kubernetesApiRef,
+            fakeOrganizationAccess(undefined, {
+              'claude-sonnet': {
+                secret: 'tenant-credential-claude-sonnet',
+                key: 'apiKey',
+              },
+            }),
+          ],
           [analyticsApiRef, analyticsApi],
         ]}
       >
@@ -279,7 +288,7 @@ describe("a model's key through model-manager", () => {
         name: 'claude-sonnet',
         organization: 'payments',
         public: true,
-        newKeyRequestId: expect.any(String),
+        requestId: expect.any(String),
       },
       'gazelle',
       expect.objectContaining({ urlElicitation: true }),
@@ -316,6 +325,21 @@ describe("a model's key through model-manager", () => {
 
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
+  });
+
+  it('goes through agent-manager where the tool takes no requestId', async () => {
+    const { callTool } = await replaceKey({
+      fields: ['name', 'organization'],
+    });
+
+    await waitFor(() =>
+      expect(
+        toolCalls(callTool as jest.Mock, 'replace_organization_credential'),
+      ).toHaveLength(1),
+    );
+    expect(callTool.mock.calls.map(([tool]) => tool)).not.toContain(
+      REPLACE_KEY,
+    );
   });
 
   it('asks for no key when model-manager resolves another namespace', async () => {

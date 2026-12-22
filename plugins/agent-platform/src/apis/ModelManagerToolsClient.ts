@@ -139,6 +139,9 @@ export async function modelManagerWritesModels(
   if (!fields?.name || !fields.organization || fields.backend) {
     return false;
   }
+  if (tool === MODEL_MANAGER_TOOLS.replaceModelKey && !fields.requestId) {
+    return false;
+  }
   const resolved = await callModelManagerTool<{ namespace: string }>(
     musterApi,
     installation,
@@ -170,7 +173,7 @@ export async function replaceModelKey(
     organization?: string;
     public?: boolean;
     /** One replacement: the same ID answers with the same key page. */
-    newKeyRequestId: string;
+    requestId: string;
     mode?: 'apply' | 'commit';
   },
 ): Promise<ResourceResult> {

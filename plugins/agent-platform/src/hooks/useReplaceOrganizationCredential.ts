@@ -101,7 +101,7 @@ export function useReplaceOrganizationCredential(
         return replaceModelKey(musterApi, installation, {
           name: request.name,
           ...owner,
-          newKeyRequestId: requestId,
+          requestId,
           ...mode,
         });
       }

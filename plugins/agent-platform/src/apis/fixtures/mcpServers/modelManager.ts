@@ -113,7 +113,7 @@ export function modelManagerFixtureServer(
         namespace,
         secret: model.credentialSecret,
         key: model.credentialKey,
-        requestId: text(args, 'newKeyRequestId'),
+        requestId: text(args, 'requestId'),
         ...(mode === 'commit' && { mode }),
       });
       return { mode, dryRun: false, ...(commit && { commit }) };
@@ -243,13 +243,13 @@ export function modelManagerFixtureServer(
         type: 'object',
         properties: {
           name: { type: 'string' },
-          newKeyRequestId: { type: 'string' },
+          requestId: { type: 'string' },
           organization: { type: 'string' },
           public: { type: 'boolean' },
           dryRun: { type: 'boolean' },
           mode: { type: 'string', enum: ['apply', 'commit'] },
         },
-        required: ['name', 'newKeyRequestId'],
+        required: ['name', 'requestId'],
       },
       [MODEL_MANAGER_TOOLS.listAgentModels]: {
         type: 'object',
