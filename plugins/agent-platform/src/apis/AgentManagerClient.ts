@@ -353,7 +353,6 @@ export class AgentManagerClient {
           ? [
               {
                 urlElicitation: true,
-                waitForPage: true,
                 pagePurpose: credentialPagePurpose,
               },
             ]
