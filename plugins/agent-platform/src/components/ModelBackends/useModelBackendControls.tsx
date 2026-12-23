@@ -48,9 +48,10 @@ export type ModelBackendControls = {
   /** The Remove backend dialog; render once on the page. */
   dialogs: ReactNode;
   /**
-   * The trailing part of a Serving group's header: the backend's source and
-   * **Remove backend** — for a group whose backend is registered with a
-   * model-manager; nothing for a CR-only KServe group.
+   * The trailing part of a Serving group's header: the backend's source, for
+   * a group whose backend is registered with a model-manager, and **Remove
+   * backend** for one a person registered; nothing for a CR-only KServe
+   * group.
    */
   renderGroupActions: (group: {
     installation: string;
@@ -193,10 +194,10 @@ export function useModelBackendControls(): ModelBackendControls {
         return null;
       }
       const source = describeBackendSource(backend.source);
-      // A static backend is the chart's: model-manager refuses to remove it,
-      // so the action is not offered; the label says whose it is.
-      const removable =
-        backend.source === 'person' || backend.source === 'cluster-manager';
+      // model-manager refuses to remove a backend it does not own: a static
+      // one is the chart's, and cluster-manager removes its own with the
+      // cluster's model serving. The label says whose it is.
+      const removable = backend.source === 'person';
       return (
         <Flex align="center" gap="2">
           {source && (
