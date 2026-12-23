@@ -477,6 +477,24 @@ describe('the fixture model-manager', () => {
       expect(cleared.spec.apiKeySecret).not.toBe(after.spec.apiKeySecret);
     });
 
+    it('moves no stored key to a new address', async () => {
+      const { server } = setup();
+      await call(server, 'create_model', {
+        name: 'keyed',
+        provider: 'OpenAI',
+        model: 'gpt',
+        requestId: 'first',
+      });
+      const before = modelOf('keyed');
+      await expect(
+        call(server, 'update_model', {
+          name: 'keyed',
+          baseUrl: 'https://llm.example.com',
+        }),
+      ).rejects.toThrow(/replace_model_key/);
+      expect(modelOf('keyed')).toEqual(before);
+    });
+
     it('changes nothing live in mode commit', async () => {
       const { server } = setup();
       await call(server, 'create_model', {

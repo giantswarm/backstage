@@ -473,6 +473,81 @@ describe('useSaveOrganizationModel through model-manager', () => {
     ]);
   });
 
+  describe('in mode commit', () => {
+    const COMMIT = {
+      repository: 'giantswarm/configs',
+      pullRequest: 'https://github.com/giantswarm/configs/pull/7',
+    };
+    const original = stored(
+      { provider: 'Anthropic' },
+      PAYMENTS.namespace,
+      'model-manager',
+    );
+    const values = modelConfigFormValues(original)!;
+
+    beforeEach(() => {
+      mockMode = 'commit';
+    });
+
+    it('edits a model model-manager wrote by its pull request', async () => {
+      const { writes, opensPages, saved } = await save(
+        {
+          original,
+          organization: PAYMENTS,
+          values: { ...values, displayName: 'New' },
+        },
+        { update_model: () => ({ commit: COMMIT }) },
+      );
+      expect(writes).toEqual([
+        {
+          tool: 'update_model',
+          args: {
+            name: 'sonnet',
+            organization: 'payments',
+            displayName: 'New',
+            mode: 'commit',
+          },
+        },
+      ]);
+      expect(opensPages).toEqual(['update_model']);
+      expect(saved).toEqual({
+        isDefault: false,
+        changed: false,
+        commit: COMMIT,
+      });
+    });
+
+    it('replaces only its key by pull request', async () => {
+      const { writes, saved } = await save(
+        { original, organization: PAYMENTS, values, replaceKey: true },
+        { replace_model_key: () => ({ commit: COMMIT }) },
+      );
+      expect(writes).toEqual([
+        {
+          tool: 'replace_model_key',
+          args: {
+            name: 'sonnet',
+            organization: 'payments',
+            requestId: expect.any(String),
+            mode: 'commit',
+          },
+        },
+      ]);
+      expect(saved).toMatchObject({ keyReplaced: false, commit: COMMIT });
+    });
+
+    it('opens no two pull requests for the file of one model', async () => {
+      const { writes, error } = await save({
+        original,
+        organization: PAYMENTS,
+        values: { ...values, displayName: 'New' },
+        replaceKey: true,
+      });
+      expect(error?.message).toMatch(/two pull requests for the same file/);
+      expect(writes).toEqual([]);
+    });
+  });
+
   it('updates only what changed', async () => {
     const original = stored({
       provider: 'AnthropicVertexAI',

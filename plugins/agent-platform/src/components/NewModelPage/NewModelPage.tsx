@@ -271,8 +271,8 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     heldReason = platformModelsUnknown(organizationDirectory, installation);
   }
   const routed = isListenerRouted(namespace, directory, listing);
-  // An organization's model is saved through agent-manager, never with a
-  // Secret written from here; the platform's with the person's own writes.
+  // An organization's model is saved in the organization; the platform's is
+  // the installation's own.
   // One of its public namespace is saved with `public: true`.
   const organization = modelOrganizationOf(namespace, directory, listing);
   // An organization's model has its settings (token limit, prompt caching)

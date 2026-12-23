@@ -14,7 +14,7 @@ import {
   MusterInputNotAcceptedError,
   PortalSessionEndedError,
 } from '@giantswarm/backstage-plugin-muster-react';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ManagerNotConnectedAlert } from '../ConnectAgentManagerAlert';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
 import { KeyNotSavedError } from '../../lib/resourceResults';
 
@@ -66,16 +66,10 @@ export function OrganizationWriteError({
     error instanceof ModelManagerNotConnectedError
   ) {
     return (
-      <ConnectAgentManagerAlert
+      <ManagerNotConnectedAlert
+        error={error}
         installation={installation}
-        server={
-          error instanceof ModelManagerNotConnectedError
-            ? MODEL_MANAGER_SERVER
-            : undefined
-        }
-        message={error.message}
         action={signInAction}
-        signInRequired={error.signInRequired}
         onSignedIn={onSignedIn}
       />
     );

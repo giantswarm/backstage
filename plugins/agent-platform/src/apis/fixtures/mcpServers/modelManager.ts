@@ -101,6 +101,11 @@ export function modelManagerFixtureServer(
       if (!model) {
         throw new Error(`not_found: ModelConfig ${namespace}/${name}`);
       }
+      if (typeof args.baseUrl === 'string' && model.credentialSecret) {
+        throw new Error(
+          'invalid_request: a new baseUrl needs a new key, or the stored one is sent to the new address: use replace_model_key with baseUrl',
+        );
+      }
       return writeAgentModel(installation, args, {
         provider: model.provider,
         model: optional(args, 'model') ?? model.model,
