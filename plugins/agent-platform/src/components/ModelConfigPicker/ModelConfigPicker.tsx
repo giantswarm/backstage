@@ -15,7 +15,7 @@ import { underlyingModelLine } from '../../hooks/useUnderlyingModel';
 import { tenantInSentence } from '../../lib/tenants';
 import { useNewAgentForm } from '../NewAgentFormProvider';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import {
   isReportedDefault,
   preselectedModelConfig,
@@ -211,7 +211,7 @@ export function ModelConfigPicker({ error }: ModelConfigPickerProps = {}) {
       )}
 
       {modelManagerSignInRequired && (
-        <ConnectAgentManagerAlert
+        <ConnectManagerAlert
           installation={installation}
           server={MODEL_MANAGER_SERVER}
           action="Models are read"

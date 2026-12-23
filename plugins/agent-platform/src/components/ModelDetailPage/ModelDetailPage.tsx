@@ -57,11 +57,8 @@ import { areChangesOff } from '../OrganizationPage/OrganizationStatusAlert';
 import { useReplaceOrganizationCredential } from '../../hooks/useReplaceOrganizationCredential';
 import { modelProblem } from '../../lib/modelProblem';
 import { AgentManagerNotConnectedError } from '../../lib/agentManager';
-import {
-  MODEL_MANAGER_SERVER,
-  ModelManagerNotConnectedError,
-} from '../../lib/modelManagerBackends';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ModelManagerNotConnectedError } from '../../lib/modelManagerBackends';
+import { ManagerAccessAlert } from '../ManagerAccessAlert';
 import { OrganizationWriteError } from '../OrganizationWriteError';
 import { PullRequestOutcome } from '../PullRequestOutcome';
 import {
@@ -264,16 +261,10 @@ function DeleteCheckError({
     error instanceof ModelManagerNotConnectedError
   ) {
     return (
-      <ConnectAgentManagerAlert
+      <ManagerAccessAlert
+        error={error}
         installation={installation}
-        server={
-          error instanceof ModelManagerNotConnectedError
-            ? MODEL_MANAGER_SERVER
-            : undefined
-        }
-        message={error.message}
         action="Models are deleted"
-        signInRequired={error.signInRequired}
         onSignedIn={onRetry}
       />
     );

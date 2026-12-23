@@ -15,7 +15,7 @@
  * `internal/api` of giantswarm/toolchain-manager.
  */
 
-import type { WorkspaceProvider } from './workspaceManager';
+import { providersOfApps, type WorkspaceProvider } from './workspaceManager';
 import { looksNotConnected } from '@giantswarm/backstage-plugin-gs-common';
 
 /** The MCPServer name muster registers the toolchain-manager under. */
@@ -274,12 +274,7 @@ export function grantProviders(
   if (answer?.status !== 'grant_required') {
     return [];
   }
-  return [...new Set(answer.apps ?? [])].filter(Boolean).map(app => ({
-    name: app,
-    kind: 'github',
-    connected: false,
-    signIn: `core_auth_login app=${app}`,
-  }));
+  return providersOfApps(answer.apps ?? []);
 }
 
 /** `v0.2.0` as the version a Session names: the image's tag, `0.2.0`. */

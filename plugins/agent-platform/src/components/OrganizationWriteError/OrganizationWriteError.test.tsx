@@ -9,8 +9,14 @@ import {
   ModelManagerNotConnectedError,
   ModelManagerToolError,
 } from '../../lib/modelManagerBackends';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  MusterInputNotAcceptedError,
+  MusterUnauthorizedError,
+  PortalSessionEndedError,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { OrganizationWriteError } from './OrganizationWriteError';
+
+const mockSignIn = jest.fn();
 
 // The sign-in itself is the muster plugin's: what matters here is that it
 // is offered, and that its landing clears the error.
@@ -21,6 +27,7 @@ jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
       Sign-in lands
     </button>
   ),
+  useServerSignIn: (...args: unknown[]) => mockSignIn(...args),
   useConnectorLabel: (_: string, server: string) =>
     server === 'model-manager' ? 'Model Manager' : 'Agent Manager',
 }));
@@ -47,6 +54,50 @@ describe('OrganizationWriteError', () => {
 
     expect(screen.getByText('Your portal session ended')).toBeInTheDocument();
     expect(screen.queryByText('Not permitted')).toBeNull();
+  });
+
+  it('says a declined page is no failure', () => {
+    renderError(
+      new ModelManagerToolError('declined', undefined, {
+        cause: new MusterInputNotAcceptedError('decline'),
+      }),
+    );
+
+    expect(screen.getByText('Cancelled. Nothing was saved.')).toBeVisible();
+    expect(
+      screen.queryByText('Could not make this the default model'),
+    ).toBeNull();
+  });
+
+  it('offers the grant of the GitHub App muster names, not the sign-in to model-manager', async () => {
+    mockSignIn.mockReturnValue({ isConnected: true, signIn: jest.fn() });
+    const message =
+      "auth_required: server 'model-manager' requires authentication: it needs your grant of a provider App (github) for this call.";
+    const onSignedIn = renderError(
+      new ModelManagerNotConnectedError(message, {
+        cause: new MusterUnauthorizedError(
+          message,
+          'server_sign_in_required',
+          'model-manager',
+          'gazelle',
+          undefined,
+          [{ app: 'github' }],
+        ),
+      }),
+      'payments',
+    );
+
+    expect(screen.getByTestId('provider-connect-github')).toBeInTheDocument();
+    expect(screen.queryByText('Connect to Model Manager')).toBeNull();
+    expect(mockSignIn).toHaveBeenCalledWith(
+      'github',
+      'gazelle',
+      expect.objectContaining({ app: true }),
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: /Continue with GitHub/ }),
+    );
+    expect(onSignedIn).toHaveBeenCalledTimes(1);
   });
 
   it("offers the sign-in to agent-manager in the action's words, and clears the error once it lands", async () => {

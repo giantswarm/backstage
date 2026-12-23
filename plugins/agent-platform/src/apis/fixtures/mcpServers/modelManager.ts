@@ -1,3 +1,4 @@
+import type { OrganizationModelRequest } from '../../../lib/organizations';
 import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
@@ -30,6 +31,22 @@ function serveRequest(args: Record<string, unknown>) {
   };
 }
 
+/** The inputs `create_model` and `update_model` share, in part. */
+const AGENT_MODEL_INPUTS = {
+  name: { type: 'string' },
+  organization: { type: 'string' },
+  public: { type: 'boolean' },
+  model: { type: 'string' },
+  displayName: { type: 'string' },
+  baseUrl: { type: 'string' },
+  location: { type: 'string' },
+  maxTokens: { type: 'integer' },
+  promptCaching: { type: 'boolean' },
+  cacheTTL: { type: 'string' },
+  dryRun: { type: 'boolean' },
+  mode: { type: 'string', enum: ['apply', 'commit'] },
+};
+
 /**
  * model-manager's tools in fixture mode, on `state` (the shared one by
  * default): the backends, models, nodes, presets and pulls of the data set,
@@ -52,19 +69,51 @@ export function modelManagerFixtureServer(
       const models = agents.listModelConfigs(installation, namespace);
       return {
         namespace,
-        models: models.map(model => ({
-          namespace,
-          name: model.name,
-          provider: model.provider,
-          model: model.model,
-          displayName: model.displayName,
-          default: model.default,
-          accepted: model.accepted,
-          keyState: model.resolvedRefs === false ? 'unresolved' : 'resolved',
-          ready: model.accepted === true && model.resolvedRefs !== false,
-          message: model.message ?? '',
-        })),
+        models: models.map(model => agentModel(namespace, model)),
       };
+    },
+    [MODEL_MANAGER_TOOLS.getAgentModel]: (args, { installation }) => {
+      const agents = agentManagerFixtureState();
+      const { namespace } = organizationPlace(agents, installation, args, {
+        optional: true,
+      });
+      const name = text(args, 'name');
+      const model = agents
+        .listModelConfigs(installation, namespace)
+        .find(candidate => candidate.name === name);
+      if (!model) {
+        throw new Error(`not_found: ModelConfig ${namespace}/${name}`);
+      }
+      return agentModel(namespace, model);
+    },
+    [MODEL_MANAGER_TOOLS.createModel]: (args, { installation }) =>
+      writeAgentModel(installation, args, {
+        create: true,
+        provider: text(args, 'provider'),
+        noCredential: args.noCredential === true,
+      }),
+    [MODEL_MANAGER_TOOLS.updateModel]: (args, { installation }) => {
+      const agents = agentManagerFixtureState();
+      const { namespace } = organizationPlace(agents, installation, args, {
+        optional: true,
+      });
+      const name = text(args, 'name');
+      const model = agents
+        .listModelConfigs(installation, namespace)
+        .find(candidate => candidate.name === name);
+      if (!model) {
+        throw new Error(`not_found: ModelConfig ${namespace}/${name}`);
+      }
+      if (typeof args.baseUrl === 'string' && model.credentialSecret) {
+        throw new Error(
+          'invalid_request: a new baseUrl needs a new key, or the stored one is sent to the new address: use replace_model_key with baseUrl',
+        );
+      }
+      return writeAgentModel(installation, args, {
+        provider: model.provider,
+        model: optional(args, 'model') ?? model.model,
+        noCredential: !model.credentialSecret,
+      });
     },
     [MODEL_MANAGER_TOOLS.setDefaultModel]: (args, { installation }) => {
       const agents = agentManagerFixtureState();
@@ -99,22 +148,13 @@ export function modelManagerFixtureServer(
       const { namespace } = organizationPlace(agents, installation, args, {
         optional: true,
       });
-      const name = text(args, 'name');
-      const model = agents
-        .listModelConfigs(installation, namespace)
-        .find(candidate => candidate.name === name);
-      if (!model?.credentialSecret || !model.credentialKey) {
-        throw new Error(
-          'invalid_request: this model has no API key reference to replace',
-        );
-      }
-      const mode = args.mode === 'commit' ? 'commit' : 'apply';
-      const { commit } = agents.replaceCredential(installation, {
+      const { mode, commit } = agents.replaceModelKey(installation, {
         namespace,
-        secret: model.credentialSecret,
-        key: model.credentialKey,
+        name: text(args, 'name'),
         requestId: text(args, 'requestId'),
-        ...(mode === 'commit' && { mode }),
+        // "" returns to the provider's address; omitted keeps the stored one.
+        baseUrl: typeof args.baseUrl === 'string' ? args.baseUrl : undefined,
+        mode: args.mode === 'commit' ? 'commit' : 'apply',
       });
       return { mode, dryRun: false, ...(commit && { commit }) };
     },
@@ -217,6 +257,23 @@ export function modelManagerFixtureServer(
     server: MODEL_MANAGER_SERVER,
     tools: asJson(tools),
     inputSchemas: {
+      [MODEL_MANAGER_TOOLS.createModel]: {
+        type: 'object',
+        properties: {
+          ...AGENT_MODEL_INPUTS,
+          provider: { type: 'string' },
+          projectID: { type: 'string' },
+          credential: { type: 'object' },
+          requestId: { type: 'string' },
+          noCredential: { type: 'boolean' },
+        },
+        required: ['name', 'provider'],
+      },
+      [MODEL_MANAGER_TOOLS.updateModel]: {
+        type: 'object',
+        properties: AGENT_MODEL_INPUTS,
+        required: ['name'],
+      },
       [MODEL_MANAGER_TOOLS.setDefaultModel]: {
         type: 'object',
         properties: {
@@ -244,6 +301,7 @@ export function modelManagerFixtureServer(
         properties: {
           name: { type: 'string' },
           requestId: { type: 'string' },
+          baseUrl: { type: 'string' },
           organization: { type: 'string' },
           public: { type: 'boolean' },
           dryRun: { type: 'boolean' },
@@ -259,6 +317,57 @@ export function modelManagerFixtureServer(
         },
       },
     },
+  };
+}
+
+/** A model agents call, as `list_models` and `get_model` answer it. */
+function agentModel(
+  namespace: string,
+  model: ReturnType<
+    ReturnType<typeof agentManagerFixtureState>['listModelConfigs']
+  >[number],
+) {
+  return {
+    namespace,
+    name: model.name,
+    provider: model.provider,
+    model: model.model,
+    displayName: model.displayName,
+    default: model.default,
+    accepted: model.accepted,
+    keyState: model.resolvedRefs === false ? 'unresolved' : 'resolved',
+    ready: model.accepted === true && model.resolvedRefs !== false,
+    message: model.message ?? '',
+  };
+}
+
+/** `create_model` or `update_model` on the models agent-manager's state holds. */
+function writeAgentModel(
+  installation: string,
+  args: Record<string, unknown>,
+  fields: Partial<OrganizationModelRequest>,
+) {
+  const agents = agentManagerFixtureState();
+  const { namespace } = organizationPlace(agents, installation, args, {
+    optional: true,
+  });
+  const { baseUrl, credential, organization, ...rest } = args;
+  const reference = credential as { name: string; key: string } | undefined;
+  const { model, commit } = agents.writeAgentModel(installation, {
+    ...rest,
+    ...fields,
+    namespace,
+    ...(baseUrl !== undefined && { endpoint: baseUrl }),
+    ...(reference && {
+      credentialSecret: reference.name,
+      credentialKey: reference.key,
+    }),
+  } as OrganizationModelRequest);
+  return {
+    model,
+    mode: args.mode === 'commit' ? 'commit' : 'apply',
+    dryRun: args.dryRun === true,
+    ...(commit && { commit }),
   };
 }
 

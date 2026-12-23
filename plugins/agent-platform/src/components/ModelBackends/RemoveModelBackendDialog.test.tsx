@@ -40,8 +40,8 @@ jest.mock('../../hooks/useModelManagerBackends', () => ({
   },
 }));
 
-jest.mock('../ConnectAgentManagerAlert', () => ({
-  ConnectAgentManagerAlert: ({
+jest.mock('../ConnectManagerAlert', () => ({
+  ConnectManagerAlert: ({
     server,
     message,
     onSignedIn,

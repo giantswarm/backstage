@@ -86,9 +86,9 @@ const REFUSED = {
 };
 
 /** The refusal as the muster client throws it: the message, the structured block as `details`. */
-const structuredRefusal = () =>
+const structuredRefusal = (refused = REFUSED) =>
   Object.assign(new Error(REFUSAL), {
-    details: [JSON.stringify({ refused: REFUSED })],
+    details: [JSON.stringify({ refused })],
   });
 
 type Answer = Error | 'partial' | 'complete';
@@ -318,6 +318,20 @@ describe('RemoveGpuNodePoolDialog', () => {
     expect(onRemoved).toHaveBeenCalledWith(
       expect.objectContaining({ pool: 'gpu-l4', lastPool: true }),
     );
+  });
+
+  it('names the served models, not the nodes, where no node is busy', async () => {
+    const user = userEvent.setup();
+    await renderDialog([structuredRefusal({ ...REFUSED, nodes: [] })]);
+    await confirmRemove(user);
+
+    const refused = await screen.findByTestId('remove-refused');
+    expect(refused).toHaveTextContent(
+      'cluster-manager refused: models are still served on this cluster',
+    );
+    expect(refused).not.toHaveTextContent('the pool still runs');
+    expect(screen.queryByTestId('refused-nodes')).not.toBeInTheDocument();
+    expect(screen.getByTestId('refused-models')).toHaveTextContent('qwen3-4b');
   });
 
   it('Remove anyway is the second choice: force goes with the confirm, after the refusal', async () => {

@@ -137,7 +137,7 @@ describe('ModelsRouter · Edit model of an organization', () => {
 
     expect(
       await screen.findByRole('switch', {
-        name: 'Enter a new key after saving',
+        name: 'Enter a new key',
       }),
     ).toBeInTheDocument();
     expect(

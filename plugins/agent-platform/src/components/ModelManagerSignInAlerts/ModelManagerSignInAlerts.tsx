@@ -1,6 +1,6 @@
 import { useInvalidateModelManagerReadsFor } from '../../hooks/useServedModelAction';
 import { MODEL_MANAGER_SERVER } from '../../lib/modelManagerBackends';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 
 export type ModelManagerSignInAlertsProps = {
   /**
@@ -25,7 +25,7 @@ export function ModelManagerSignInAlerts({
   return (
     <>
       {installations.map(installation => (
-        <ConnectAgentManagerAlert
+        <ConnectManagerAlert
           key={installation}
           installation={installation}
           message=""

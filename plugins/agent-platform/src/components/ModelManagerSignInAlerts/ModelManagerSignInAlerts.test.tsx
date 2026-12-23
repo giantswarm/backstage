@@ -12,8 +12,8 @@ import { ModelManagerSignInAlerts } from './ModelManagerSignInAlerts';
 
 const signIns: Record<string, (signedIn: SignedIn) => void> = {};
 
-jest.mock('../ConnectAgentManagerAlert', () => ({
-  ConnectAgentManagerAlert: (props: {
+jest.mock('../ConnectManagerAlert', () => ({
+  ConnectManagerAlert: (props: {
     installation: string;
     server: string;
     action: string;

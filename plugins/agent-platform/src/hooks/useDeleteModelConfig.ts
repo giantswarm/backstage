@@ -13,8 +13,9 @@ import {
 import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
-  callModelManagerTool,
-  modelManagerWritesModels,
+  deleteAgentModel,
+  canWriteThroughModelManager,
+  needsGitHubConnection,
 } from '../apis/ModelManagerToolsClient';
 import { AgentManagerError } from '../lib/agentManager';
 import {
@@ -123,7 +124,9 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
       })
     : undefined;
 
-  const sendDelete = async (dryRun: boolean): Promise<ResourceResult> => {
+  const sendDelete = async (
+    dryRun: boolean,
+  ): Promise<Pick<ResourceResult, 'deleted' | 'commit'>> => {
     if (!client || !namespace || !name) {
       throw new Error('agent-manager is not reachable on this installation.');
     }
@@ -135,16 +138,15 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
     const tool = MODEL_MANAGER_TOOLS.deleteAgentModel;
     if (
       musterApi &&
-      (await modelManagerWritesModels(musterApi, cluster, {
+      (await canWriteThroughModelManager(musterApi, cluster, {
         tool,
+        inputs: Object.keys(options),
         namespace,
         place,
+        name,
       }))
     ) {
-      return callModelManagerTool<ResourceResult>(musterApi, cluster, tool, {
-        name,
-        ...options,
-      });
+      return deleteAgentModel(musterApi, cluster, { name, ...options });
     }
     return client.deleteModel(namespace, name, options);
   };
@@ -171,7 +173,13 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
         // How the model is applied stands in the way, not the person's
         // right: the delete stays offered, and its confirm shows
         // the manager's sentence.
-        if (code === 'conflict' || code === 'gitops_owned') {
+        // A missing GitHub connection does not either: the confirmed delete
+        // asks for it.
+        if (
+          code === 'conflict' ||
+          code === 'gitops_owned' ||
+          needsGitHubConnection(error)
+        ) {
           return true;
         }
         throw error;
