@@ -212,6 +212,33 @@ describe('SchemaViewer', () => {
     error.mockRestore();
   });
 
+  it('says at the top what holds for the whole schema', () => {
+    const missing = 'https://example.org/a.json';
+    const { rerender } = show({ schema: { $ref: missing }, refs: undefined });
+    expect(screen.getByText(missing)).toBeInTheDocument();
+    expect(
+      screen.queryByText('The schema names no values.'),
+    ).not.toBeInTheDocument();
+    rerender(
+      <SchemaViewer
+        schema={{
+          allOf: [{ $ref: missing }],
+          properties: { a: {} },
+          required: ['a', 'gone'],
+          minProperties: 2,
+          unevaluatedItems: false,
+        }}
+        defaultValues={{ other: 1 }}
+      />,
+    );
+    expect(screen.getByText(missing)).toBeInTheDocument();
+    expect(screen.getByText('gone')).toBeInTheDocument();
+    expect(screen.getByText(/at least 2 values/)).toBeInTheDocument();
+    expect(screen.getByText('{"other": 1}')).toBeInTheDocument();
+    expect(screen.getByText('More rules apply: see JSON.')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Values' })).toBeInTheDocument();
+  });
+
   it('says when the schema names no values', () => {
     show({ schema: { type: 'object' } });
     expect(screen.getByText('The schema names no values.')).toBeInTheDocument();

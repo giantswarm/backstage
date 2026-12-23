@@ -31,12 +31,33 @@ const useStyles = makeStyles({
     columnGap: 'var(--bui-space-4)',
     maxWidth: '100%',
     lineHeight: '20px',
+    '&:empty': {
+      display: 'none',
+    },
   },
   description: {
     whiteSpace: 'pre-line',
     unicodeBidi: 'isolate',
   },
 });
+
+/** What there is to say of the whole schema besides its rows, if anything. */
+export function hasTopFacts(tree: SchemaTree): boolean {
+  const facts = tree.factsOf(tree.root);
+  return (
+    !isPlainObject(facts.type) ||
+    facts.default !== undefined ||
+    facts.allowed.length > 0 ||
+    facts.constraints.length > 0 ||
+    facts.missing.length > 0 ||
+    facts.hasMoreRules
+  );
+}
+
+/** What everyone expects of a chart's values, with their rows below. */
+function isPlainObject(type: string): boolean {
+  return type === '' || type === 'any type' || /^object\b/.test(type);
+}
 
 /** What a row's schema says of it, all of it as text. */
 export const SchemaRowFacts = memo(function SchemaRowFacts({
@@ -48,34 +69,43 @@ export const SchemaRowFacts = memo(function SchemaRowFacts({
 }) {
   const classes = useStyles();
   const facts = tree.factsOf(row);
+  const isTop = row === tree.root;
+  const isDeprecated = facts.isDeprecated && !isTop;
+  const type = isTop && isPlainObject(facts.type) ? '' : facts.type;
   const [isDefaultLong, setDefaultLong] = useState(false);
-  const subject = row.label
-    .map(part => (typeof part === 'string' ? part : part.code))
-    .join('');
+  const subject = isTop
+    ? 'the whole schema'
+    : row.label
+        .map(part => (typeof part === 'string' ? part : part.code))
+        .join('');
   return (
     <div className={classes.facts}>
       <div className={classes.line}>
-        <Text variant="body-medium" color="secondary">
-          {facts.type}
-          {facts.isRequired && (
-            <>
-              {' · '}
-              <Text variant="body-medium" weight="bold">
-                required
-              </Text>
-            </>
-          )}
-          {facts.isDeprecated && ' · deprecated'}
-        </Text>
+        {(type || isDeprecated) && (
+          <Text variant="body-medium" color="secondary">
+            {type}
+            {facts.isRequired && (
+              <>
+                {' · '}
+                <Text variant="body-medium" weight="bold">
+                  required
+                </Text>
+              </>
+            )}
+            {isDeprecated && `${type && ' · '}deprecated`}
+          </Text>
+        )}
         {facts.default && (
           <Text variant="body-medium" color="secondary">
-            {facts.default.isFromSchema ? 'schema default ' : 'default '}
+            {facts.default.isRest && 'other '}
+            {facts.default.isFromSchema ? 'schema default' : 'default'}
+            {facts.default.isRest ? 's ' : ' '}
             <code>
               {isDefaultLong ? facts.default.long : facts.default.text}
             </code>
           </Text>
         )}
-        {facts.file && (
+        {facts.file && !isTop && (
           <Text variant="body-medium" color="secondary">
             from <code>{facts.file}</code>
           </Text>
@@ -102,13 +132,19 @@ export const SchemaRowFacts = memo(function SchemaRowFacts({
           ))}
         </Text>
       )}
-      {facts.description && (
+      {facts.description && !isTop && (
         <Description text={facts.description} subject={subject} />
       )}
-      {facts.sameAs !== undefined && (
+      {facts.sameAs.length > 0 && (
         <Text variant="body-small" color="secondary">
           Same as{' '}
-          {facts.sameAs ? <code>{facts.sameAs}</code> : 'the whole schema'}
+          {facts.sameAs.map((path, index) => (
+            <Fragment key={path}>
+              {index > 0 && ' and '}
+              {path ? <code>{path}</code> : 'the whole schema'}
+            </Fragment>
+          ))}
+          {facts.hasOwnRules && ', with rules of its own'}
         </Text>
       )}
       {facts.missing.map(ref => (
@@ -117,6 +153,11 @@ export const SchemaRowFacts = memo(function SchemaRowFacts({
           files
         </Text>
       ))}
+      {facts.hasMoreRules && (
+        <Text variant="body-small" color="secondary">
+          More rules apply: see JSON.
+        </Text>
+      )}
     </div>
   );
 });

@@ -1400,7 +1400,7 @@ export default [
       entity: 'observability-charts',
       chart: /prometheus-blackbox-exporter/,
       tab: 'Schema',
-      said: /^Refers to/,
+      said: /^Refers to .*common\.json/,
     },
     {
       name: 'chart files not read',

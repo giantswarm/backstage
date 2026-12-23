@@ -23,9 +23,24 @@ const BASE = 'schema://files/';
 /** A file of the schema, and the draft it is written in. */
 export type SchemaFile = {
   name: string;
-  /** Before 2019-09 only a description or a default counts beside a `$ref`. */
-  ignoresRefSiblings: boolean;
+  /** Its number, or its year from 2019-09 on: 2020-12 where it names none. */
+  draft: number;
 };
+
+/** Before 2019-09 only a description or a default counts beside a `$ref`. */
+export function ignoresRefSiblings({ draft }: SchemaFile): boolean {
+  return draft < 2019;
+}
+
+function draftOf(document: unknown): number {
+  const uri = isObject(document) ? document.$schema : undefined;
+  const name = typeof uri === 'string' ? uri : '';
+  const old = /draft-0([467])/.exec(name);
+  if (old) {
+    return Number(old[1]);
+  }
+  return name.includes('2019-09') ? 2019 : 2020;
+}
 
 /** A schema with where it stands, which its references are relative to. */
 export type PlacedSchema = { schema: unknown; base: string; file: SchemaFile };
@@ -50,15 +65,12 @@ export function schemaRefs(
   const byAddress = new Map<string, PlacedSchema>();
 
   const addFile = (document: unknown, name: string): PlacedSchema => {
-    const draft =
-      isObject(document) && typeof document.$schema === 'string'
-        ? document.$schema
-        : '';
+    const file = { name, draft: draftOf(document) };
     const address = fileAddress(name);
     const placed: PlacedSchema = {
       schema: document,
-      base: baseWithin(document, address),
-      file: { name, ignoresRefSiblings: /draft-0[467]/.test(draft) },
+      base: baseWithin(document, address, file),
+      file,
     };
     byAddress.set(address, placed);
     return placed;
@@ -109,7 +121,8 @@ export function schemaRefs(
 
 /** A schema inside another one, in the same file. */
 export function within(outer: PlacedSchema, schema: unknown): PlacedSchema {
-  return { schema, base: baseWithin(schema, outer.base), file: outer.file };
+  const { file } = outer;
+  return { schema, base: baseWithin(schema, outer.base, file), file };
 }
 
 function fileAddress(name: string): string {
@@ -128,10 +141,17 @@ function resolved(ref: string, base: string): string | undefined {
   }
 }
 
-/** The address references inside a schema are relative to: its `$id`, if any. */
-function baseWithin(schema: unknown, base: string): string {
-  const own = isObject(schema) && (schema.$id ?? schema.id);
-  if (typeof own !== 'string' || own.startsWith('#')) {
+/** A schema's own address: `id` in draft-04 alone, and `$id` since. */
+function idOf(schema: Schema, file: SchemaFile): string | undefined {
+  const id = file.draft === 4 ? schema.id : schema.$id;
+  const isIgnored = ignoresRefSiblings(file) && typeof schema.$ref === 'string';
+  return typeof id === 'string' && !isIgnored ? id : undefined;
+}
+
+/** The address references inside a schema are relative to: its own, if any. */
+function baseWithin(schema: unknown, base: string, file: SchemaFile): string {
+  const own = isObject(schema) ? idOf(schema, file) : undefined;
+  if (own === undefined || own.startsWith('#')) {
     return base;
   }
   return resolved(own, base)?.split('#')[0] ?? base;
@@ -156,21 +176,21 @@ function addNamed(file: PlacedSchema, byAddress: Map<string, PlacedSchema>) {
         left.push({ node: entry, base: outer, isNames: false }),
       );
     } else if (isObject(node)) {
-      const base = isNames ? outer : baseWithin(node, outer);
+      const base = isNames ? outer : baseWithin(node, outer, file.file);
       if (!isNames) {
         const placed = { schema: node, base, file: file.file };
         if (base !== outer) {
           add(base, placed);
         }
-        const { $id, id, $anchor, $dynamicAnchor } = node;
+        const { $anchor, $dynamicAnchor } = node;
         [$anchor, $dynamicAnchor].forEach(name => {
           if (typeof name === 'string') {
             add(`${base}#${name}`, placed);
           }
         });
         // An anchor was an id once.
-        const old = $id ?? id;
-        if (typeof old === 'string' && old.startsWith('#')) {
+        const old = idOf(node, file.file);
+        if (old?.startsWith('#')) {
           add(`${base}${old}`, placed);
         }
       }
@@ -204,7 +224,7 @@ function follow(
       return undefined;
     }
     schema = (schema as Schema)[key];
-    base = baseWithin(schema, base);
+    base = baseWithin(schema, base, document.file);
   }
   return { schema, base, file: document.file };
 }

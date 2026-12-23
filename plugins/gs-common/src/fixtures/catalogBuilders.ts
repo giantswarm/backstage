@@ -546,7 +546,7 @@ const TEMPLATES: Template[] = [
     lifecycle: 'production',
     tags: ['helm', 'observability', HELM_CHART_TAG, DEPLOYABLE_TAG],
     pageShows:
-      'Deploy of an entity that names three charts: the Version step offers a Chart picker. On the Configuration step, loki’s schema has a rule only the review checks and a value that refers to itself (route), grafana-agent’s defaults and schema fail their first read (Try again reads them) and its schema has about 2,000 values, and prometheus-blackbox-exporter’s schema refers to a file outside the chart, so it cannot be used: the Schema tab names the reference.',
+      'Deploy of an entity that names three charts: the Version step offers a Chart picker. On the Configuration step, loki’s schema has a rule only the review checks and a value that refers to itself (route), grafana-agent’s defaults and schema fail their first read (Try again reads them) and its schema has about 2,000 values, and prometheus-blackbox-exporter’s schema refers to a file outside the chart, so it cannot be used: the Schema tab names the references, one of them above the tree, and probe has a default for the whole object and a condition that also holds without kind.',
     deploymentsShows:
       'Three charts, deployed in every environment: the Chart column and the Chart filter, failing releases first when sorted by status.',
   },

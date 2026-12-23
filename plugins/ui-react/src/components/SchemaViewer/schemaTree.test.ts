@@ -64,8 +64,8 @@ describe('schemaTree', () => {
       type: 'string',
       allowed: ['"ClusterIP"', '"NodePort"', '"LoadBalancer"'],
     });
-    expect(example.facts('image').isExhaustive).toBe(true);
-    expect(example.facts('service').isExhaustive).toBe(false);
+    expect(example.facts('image').closed).toBe('listed');
+    expect(example.facts('service').closed).toBeUndefined();
   });
 
   it('names what arrays and maps hold', () => {
@@ -133,7 +133,7 @@ describe('schemaTree', () => {
 
   it('says when a condition applies', () => {
     expect(example.labels('storage').slice(3)).toEqual([
-      'When kind is "s3"',
+      'When kind is "s3" or not set',
       'Otherwise',
     ]);
     expect(example.facts('storage', 'Otherwise').type).toBe('');
@@ -196,9 +196,9 @@ describe('schemaTree', () => {
 
   it('ends a self-reference at the row it repeats', () => {
     const { facts, labels } = read(SELF_REFERENCING_SCHEMA);
-    expect(facts('extra')).toMatchObject({ type: 'object', sameAs: '' });
+    expect(facts('extra')).toMatchObject({ type: 'object', sameAs: [''] });
     expect(labels('extra')).toEqual([]);
-    expect(facts('route', 'routes', 'Each item').sameAs).toBe('route');
+    expect(facts('route', 'routes', 'Each item').sameAs).toEqual(['route']);
     expect(labels('route', 'routes', 'Each item')).toEqual([]);
   });
 
@@ -211,9 +211,9 @@ describe('schemaTree', () => {
         base: { properties: { child: { $ref: '#/$defs/base' } } },
       },
     });
-    expect(facts('a', 'child').sameAs).toBeUndefined();
+    expect(facts('a', 'child').sameAs).toEqual([]);
     expect(labels('a', 'child')).toEqual(['child']);
-    expect(facts('a', 'child', 'child').sameAs).toBe('a.child');
+    expect(facts('a', 'child', 'child').sameAs).toEqual(['a.child']);
   });
 
   it.each([
@@ -274,6 +274,274 @@ describe('schemaTree', () => {
       { defaultValues: { x: 1 } },
     );
     expect(chosen.facts('Option 1', 'x').default).toBeUndefined();
+  });
+
+  it('reads id as an address in draft-04 only, and $id from draft-06 on', () => {
+    const schema = (draft: string, key: string) => ({
+      $schema: `http://json-schema.org/${draft}/schema#`,
+      ...value({
+        [key]: 'svc',
+        properties: { port: { $ref: '#/definitions/p' } },
+        definitions: { p: { type: 'string' } },
+      }),
+      definitions: { p: { type: 'integer' } },
+    });
+    const type = (draft: string, key: string) =>
+      read(schema(draft, key)).facts('a', 'port').type;
+    expect(type('draft-07', 'id')).toBe('integer');
+    expect(type('draft-07', '$id')).toBe('string');
+    expect(type('draft-04', 'id')).toBe('string');
+    expect(type('draft-04', '$id')).toBe('integer');
+    const file = read(
+      {
+        $schema: 'http://json-schema.org/draft-07/schema#',
+        id: 'https://example.org/chart.json',
+        ...value({ $ref: 'b.json' }),
+      },
+      { refs: { 'b.json': { type: 'string' } } },
+    );
+    expect(file.facts('a')).toMatchObject({ type: 'string', missing: [] });
+  });
+
+  it('leaves out what the draft of the file does not know', () => {
+    const { facts, labels } = read({
+      $schema: 'http://json-schema.org/draft-04/schema#',
+      ...value({ const: 'x', if: {}, then: { required: ['b'] } }),
+    });
+    expect(facts('a')).toMatchObject({ type: 'any type', allowed: [] });
+    expect(labels('a')).toEqual([]);
+  });
+
+  it("passes an object's default on to its values, and keeps the rest of it", () => {
+    const image = {
+      default: { tag: 'x', other: 1 },
+      properties: { tag: { default: 'own' }, port: { default: 80 } },
+    };
+    const own = read(value(image));
+    expect(own.facts('a', 'tag').default?.text).toBe('"x"');
+    expect(own.facts('a', 'port').default?.text).toBe('80');
+    expect(own.facts('a').default).toMatchObject({
+      text: '{"other": 1}',
+      isRest: true,
+    });
+    const { facts, tree } = read(value(image), {
+      defaultValues: { a: { tag: 't', foo: 'bar' }, unnamed: true },
+    });
+    expect(facts('a', 'tag').default).toMatchObject({
+      text: '"t"',
+      isFromSchema: false,
+    });
+    expect(facts('a', 'port').default?.isFromSchema).toBe(true);
+    expect(facts('a').default).toMatchObject({
+      text: '{"foo": "bar"}',
+      isRest: true,
+      isFromSchema: false,
+    });
+    expect(tree.factsOf(tree.root).default?.text).toBe('{"unnamed": true}');
+  });
+
+  it('says where a condition also holds without the value', () => {
+    const labelsOf = (schema: object) => read(value(schema)).labels('a');
+    const kind = { properties: { kind: { const: 's3' } } };
+    const then = { required: ['b'] };
+    expect(labelsOf({ if: kind, then })).toEqual([
+      'When kind is "s3" or not set',
+    ]);
+    expect(labelsOf({ if: kind, else: then })).toEqual([
+      'Unless kind is "s3" or not set',
+    ]);
+    expect(labelsOf({ if: { ...kind, required: ['kind'] }, then })).toEqual([
+      'When kind is "s3"',
+    ]);
+    expect(labelsOf({ if: { ...kind, required: ['x'] }, then })).toEqual([
+      'When kind is "s3" or not set, and x is set',
+    ]);
+    expect(labelsOf({ if: { ...kind, type: 'array' }, then })).toEqual([
+      'Conditional',
+    ]);
+  });
+
+  it('applies the branch of a condition that is always the same', () => {
+    const a = (condition: boolean) =>
+      read(
+        value({ if: condition, then: { minimum: 1 }, else: { minimum: 2 } }),
+      ).constraints('a');
+    expect(a(true)).toEqual(['≥ 1']);
+    expect(a(false)).toEqual(['≥ 2']);
+  });
+
+  it('says what not forbids', () => {
+    const a = (not: unknown) => read(value({ not }));
+    expect(a({ required: ['x', 'y'] }).constraints('a')).toEqual([
+      'not allowed: x is set and y is set',
+    ]);
+    expect(a({ properties: { k: { const: 1 } } }).constraints('a')).toEqual([
+      'not allowed: k is 1 or not set',
+    ]);
+    expect(a({ enum: ['x', 'y'] }).constraints('a')).toEqual([
+      'not "x" or "y"',
+    ]);
+    expect(a({ type: 'string' }).labels('a')).toEqual(['Must not match']);
+    expect(a({}).facts('a').type).toBe('not allowed');
+    expect(a(true).facts('a').type).toBe('not allowed');
+    expect(a(false).facts('a').type).toBe('any type');
+  });
+
+  it('joins what several parts say of the type and the allowed values', () => {
+    const a = (...allOf: unknown[]) => read(value({ allOf })).facts('a');
+    expect(a({ type: ['string', 'number'] }, { type: 'integer' }).type).toBe(
+      'integer',
+    );
+    expect(a({ type: 'string' }, { type: 'integer' }).type).toBe(
+      'no value fits',
+    );
+    expect(a({ enum: ['x', 'y', 'z'] }, { enum: ['z', 'y'] }).allowed).toEqual([
+      '"y"',
+      '"z"',
+    ]);
+    expect(a({ enum: ['x', 'y'], const: 'y' }).allowed).toEqual(['"y"']);
+    expect(a({ enum: ['x'], const: 'y' }).type).toBe('no value fits');
+    const nullable = { anyOf: [{ enum: ['x'] }, { type: 'null' }] };
+    expect(a(nullable)).toMatchObject({
+      type: 'string or null',
+      allowed: ['"x"', 'null'],
+    });
+    expect(a(nullable, { type: 'string' })).toMatchObject({
+      type: 'string',
+      allowed: ['"x"'],
+    });
+  });
+
+  it('applies the closed part of an allOf to the values of the others', () => {
+    const closed = { properties: { b: {} }, additionalProperties: false };
+    const { facts } = read(
+      value({ allOf: [closed, { properties: { b: {}, c: {} } }] }),
+    );
+    expect(facts('a', 'b').type).toBe('any type');
+    expect(facts('a', 'c').type).toBe('not allowed');
+    const typed = read(
+      value({
+        properties: { b: {} },
+        allOf: [{ additionalProperties: { type: 'string' } }],
+      }),
+    );
+    expect(typed.facts('a', 'b').type).toBe('string');
+    // Whether a name matches a pattern is not looked up.
+    const patterned = { ...closed, patternProperties: { '^c': {} } };
+    expect(
+      read(value({ allOf: [patterned, { properties: { c: {} } }] })).facts('a')
+        .hasMoreRules,
+    ).toBe(true);
+  });
+
+  it('says how closed an object is', () => {
+    const a = (schema: object) => read(value(schema));
+    const named = { properties: { b: {} } };
+    const option = { oneOf: [{ properties: { c: {} } }, { type: 'object' }] };
+    expect(a({ ...named, additionalProperties: false }).facts('a').closed).toBe(
+      'listed',
+    );
+    expect(
+      a({ ...named, ...option, additionalProperties: false }).facts('a').closed,
+    ).toBe('named');
+    expect(
+      a({ ...named, ...option, unevaluatedProperties: false }).facts('a')
+        .closed,
+    ).toBe('listed');
+    expect(a({ additionalProperties: false }).constraints('a')).toEqual([
+      'no values allowed',
+    ]);
+    expect(
+      a({ patternProperties: { x: {} }, additionalProperties: false }).facts(
+        'a',
+      ).closed,
+    ).toBe('listed');
+    expect(
+      a({
+        allOf: [named, { unevaluatedProperties: false }],
+      }).facts('a').hasMoreRules,
+    ).toBe(true);
+  });
+
+  it('says what an array does not take', () => {
+    const a = (schema: object) => read(value(schema));
+    expect(a({ prefixItems: [{}], items: false }).constraints('a')).toEqual([
+      'no further items',
+    ]);
+    expect(a({ items: false }).constraints('a')).toEqual(['no items']);
+    expect(a({ contains: {}, minContains: 2 }).labels('a')).toEqual([
+      'At least 2 items',
+    ]);
+    expect(a({ contains: {}, maxContains: 3 }).labels('a')).toEqual([
+      '1 to 3 items',
+    ]);
+    expect(
+      a({
+        allOf: [{ items: { minLength: 1 } }, { items: { type: 'string' } }],
+      }).labels('a'),
+    ).toEqual(['Each item']);
+    // The first item is no string.
+    expect(
+      a({ prefixItems: [{}], items: { type: 'string' } }).facts('a').type,
+    ).toBe('array');
+  });
+
+  it('shows what a value brings with it', () => {
+    const { labels, facts, constraints } = read(
+      value({
+        dependentRequired: { b: ['c'] },
+        dependentSchemas: { d: { required: ['e'] }, f: false, g: true },
+      }),
+    );
+    expect(constraints('a')).toEqual(['b requires c']);
+    expect(labels('a')).toEqual(['When d is set', 'When f is set']);
+    expect(facts('a', 'When f is set').type).toBe('not allowed');
+  });
+
+  it('keeps both limits of a range, and points out rules it does not show', () => {
+    expect(
+      read(value({ minimum: 0, exclusiveMinimum: 1, maximum: 9 })).constraints(
+        'a',
+      ),
+    ).toEqual(['≥ 0', '> 1', '≤ 9']);
+    const more = (schema: object) =>
+      read(value(schema)).facts('a').hasMoreRules;
+    expect(more({ propertyNames: { maxLength: 3 } })).toBe(true);
+    expect(more({ propertyNames: { pattern: 'x' } })).toBe(false);
+    expect(more({ unevaluatedItems: false })).toBe(true);
+    expect(more({ type: 'string', 'x-own': 1 })).toBe(false);
+  });
+
+  it('does not call a map one of what only some of its names hold', () => {
+    const patternProperties = { '^x-': { type: 'string' } };
+    const type = (schema: object) => read(value(schema)).facts('a').type;
+    expect(type({ patternProperties })).toBe('object');
+    expect(type({ patternProperties, additionalProperties: false })).toBe(
+      'map of strings',
+    );
+  });
+
+  it('says when a row has more to it than the one it repeats', () => {
+    const { facts } = read({
+      ...value({
+        properties: {
+          b: { allOf: [{ $ref: '#/properties/a' }, { required: ['x'] }] },
+          c: { anyOf: [{ $ref: '#/properties/a' }, { type: 'null' }] },
+        },
+      }),
+    });
+    expect(facts('a', 'b')).toMatchObject({ sameAs: ['a'], hasOwnRules: true });
+    expect(facts('a', 'c')).toMatchObject({
+      sameAs: ['a'],
+      hasOwnRules: false,
+    });
+  });
+
+  it('keeps apart constants that are described', () => {
+    const { labels } = read(
+      value({ oneOf: [{ const: 1, description: 'Low' }, { const: 2 }] }),
+    );
+    expect(labels('a')).toEqual(['Option 1', 'Option 2']);
   });
 
   it('survives keywords of the wrong type and names of Object', () => {

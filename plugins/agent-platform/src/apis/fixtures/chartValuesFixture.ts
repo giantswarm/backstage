@@ -225,6 +225,21 @@ const SERVICE_MONITOR_SCHEMA = {
   },
 };
 
+/** A default set on the object, and a condition that holds without `kind`. */
+const PROBE_SCHEMA = {
+  type: 'object',
+  default: { interval: '30s', module: 'http_2xx' },
+  properties: {
+    kind: { enum: ['http', 'tcp'] },
+    interval: { type: 'string' },
+    path: { type: 'string' },
+    port: { type: 'integer' },
+  },
+  if: { properties: { kind: { const: 'http' } } },
+  then: { required: ['path'] },
+  else: { required: ['port'], not: { required: ['path'] } },
+};
+
 const TENANTS_VALUES = `
 # Who may write logs.
 tenants:
@@ -250,7 +265,8 @@ const TENANTS_SCHEMA = {
  * same defaults and schema, with one reference to another file of the chart,
  * and `serviceMonitor` from 2.0.0 on, except `ingress-nginx` (no schema),
  * `toolbox-agent` (no `values.yaml`), `prometheus-blackbox-exporter` (a
- * schema with a reference out of the chart), `loki` (`tenants`, with a rule
+ * schema with references out of the chart, one of them at its top, and `probe`,
+ * with a default for the whole object and a condition), `loki` (`tenants`, with a rule
  * the portal cannot check, and `route`, which refers to itself) and
  * `grafana-agent` (each file's first read fails, and `components` makes the
  * schema as large as the largest real ones).
@@ -288,7 +304,11 @@ export function chartValuesFilesOf(
           properties: {
             ...files.schema.properties,
             resources: { $ref: 'https://schemas.example.org/resources.json' },
+            probe: PROBE_SCHEMA,
           },
+          // Said of the whole schema, not of a value.
+          required: ['replicaCount', 'clusterName'],
+          allOf: [{ $ref: 'https://schemas.example.org/common.json' }],
         },
         compileError:
           "refused to load https://schemas.example.org/resources.json: a chart's schema may only reference files inside the chart archive",

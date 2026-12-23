@@ -13,7 +13,7 @@ import ChevronRight from '@material-ui/icons/ChevronRight';
 import classNames from 'classnames';
 import { countNoun } from '../../utils/countNoun';
 import { ShowMore } from '../ShowMore';
-import { SchemaRowFacts } from './SchemaRowFacts';
+import { hasTopFacts, SchemaRowFacts } from './SchemaRowFacts';
 import {
   indexOf,
   MAX_MATCHES,
@@ -128,6 +128,9 @@ const useStyles = makeStyles({
     borderRadius: 2,
     boxShadow: 'inset 0 -2px 0 var(--bui-warning-border)',
   },
+  top: {
+    paddingBottom: 'var(--bui-space-2)',
+  },
   note: {
     padding: 'var(--bui-space-2) 0 var(--bui-space-2) 24px',
   },
@@ -217,11 +220,21 @@ export function SchemaRows({
   const showWhole = (row: SchemaRow) =>
     setFilterState({ query, toggled, whole: new Set(whole).add(row.id) });
 
+  const top = hasTopFacts(tree) && (
+    <div className={classes.top}>
+      <SchemaRowFacts row={tree.root} tree={tree} />
+    </div>
+  );
   if (tree.childrenOf(tree.root).length === 0) {
     return (
-      <Text as="p" variant="body-medium" color="secondary">
-        The schema names no values.
-      </Text>
+      <>
+        {top}
+        {tree.factsOf(tree.root).missing.length === 0 && (
+          <Text as="p" variant="body-medium" color="secondary">
+            The schema names no values.
+          </Text>
+        )}
+      </>
     );
   }
   return (
@@ -229,6 +242,7 @@ export function SchemaRows({
       value={{ tree, found, isOpen, toggle, whole, showWhole }}
     >
       <div className={classes.root}>
+        {top}
         <div role="status">
           {found && (
             <Text as="p" variant="body-small" color="secondary">
@@ -265,6 +279,8 @@ function Level({ row, depth }: { row: SchemaRow; depth: number }) {
   const classes = useStyles();
   const { tree, found, whole, showWhole } = useRows();
   const all = tree.childrenOf(row);
+  const { closed } = tree.factsOf(row);
+  const where = depth > 0 && row.name ? ` in ${row.name}` : '';
   const matching = found ? all.filter(child => found.shown.has(child)) : [];
   const isNarrowed = matching.length > 0 && !whole.has(row.id);
   const list = (rows: SchemaRow[]) => (
@@ -302,15 +318,16 @@ function Level({ row, depth }: { row: SchemaRow; depth: number }) {
       <ShowMore items={all} initial={LEVEL_ROWS} noun="row">
         {list}
       </ShowMore>
-      {tree.factsOf(row).isExhaustive && (
+      {closed && (
         <Text
           as="p"
           variant="body-small"
           color="secondary"
           className={classes.note}
         >
-          No other values allowed
-          {depth > 0 && row.name ? ` in ${row.name}` : ''}.
+          {closed === 'listed'
+            ? `No other values allowed${where}.`
+            : `Only the values listed directly${where || ' here'} are allowed, even where an option or a condition names more.`}
         </Text>
       )}
     </>
