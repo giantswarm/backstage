@@ -15,6 +15,7 @@ import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 import {
   deleteAgentModel,
   canWriteThroughModelManager,
+  mayDeleteAgentModel,
   needsGitHubConnection,
 } from '../apis/ModelManagerToolsClient';
 import { AgentManagerError } from '../lib/agentManager';
@@ -63,11 +64,14 @@ export class AgentManagerUnavailableError extends Error {
  * Two gates decide the affordance: the CR must not be tool-owned (rendered by
  * Helm, applied by a Flux Kustomization, or asserted by agentlab — all of
  * which would fight the deletion or quietly re-create the model), and
- * the manager that deletes it must accept the deletion as this person: a dry
- * run of model-manager's `delete_model` where it writes the models agents
- * call, else of agent-manager's `delete_organization_object`. A `forbidden`
- * answer withholds the affordance; any other failure leaves the question open
- * (`checkError`), for the page to say why and to check again.
+ * the manager that deletes it must accept the deletion as this person: by the
+ * permission model-manager's `get_model` answers where it writes the models
+ * agents call, else by a dry run of agent-manager's
+ * `delete_organization_object`. muster may ask the person to approve any call
+ * of `delete_model`, a dry run too, so that one runs only when `get_model`
+ * could not tell. A `forbidden` answer withholds the affordance; any other
+ * failure leaves the question open (`checkError`), for the page to say why and
+ * to check again.
  *
  * The mutation refuses to delete a model an `Agent` still references. That
  * check reads a **fresh** list at mutation time, not the query cache — a
@@ -144,8 +148,24 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
         namespace,
         place,
         name,
+        opensPages: !dryRun,
       }))
     ) {
+      if (dryRun) {
+        const allowed = await mayDeleteAgentModel(musterApi, cluster, {
+          name,
+          ...place,
+        });
+        if (allowed === false) {
+          throw new ModelManagerToolError(
+            'forbidden: you may not delete this model',
+            'forbidden',
+          );
+        }
+        if (allowed) {
+          return { deleted: false };
+        }
+      }
       return deleteAgentModel(musterApi, cluster, { name, ...options });
     }
     return client.deleteModel(namespace, name, options);

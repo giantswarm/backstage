@@ -73,6 +73,7 @@ export function useSetDefaultModelConfig() {
             namespace,
             place,
             name: modelConfig.getName(),
+            opensPages: true,
           }))
         ) {
           const result = await setDefaultModel(musterApi, installation, {

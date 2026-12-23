@@ -20,6 +20,7 @@ import {
   INITIAL_MODEL_CONFIG_FORM,
   modelConfigFormValues,
 } from '../lib/modelConfigs';
+import { ModelManagerNotConnectedError } from '../lib/modelManagerBackends';
 import { type SaveModelInput, useSaveModel } from './useSaveModel';
 
 const PLATFORM = 'kagent';
@@ -34,6 +35,8 @@ let models: ListedModel[];
 let failsReads = false;
 let wiringDisabled = false;
 let mayNotList = false;
+let signedOut = false;
+let signsIn = false;
 /** The models that carry the default mark. */
 let marked: string[] = [];
 jest.mock('./useOrganizationContentMode', () => ({
@@ -152,6 +155,12 @@ async function save(
     options?: { urlElicitation?: boolean },
   ) => {
     tools.push(name);
+    if (signsIn && options?.urlElicitation) signedOut = false;
+    if (signedOut && name.startsWith('x_model-manager_')) {
+      throw new Error(
+        "auth_required: server 'model-manager' requires authentication; sign in to it to use its tools.",
+      );
+    }
     const tool = name.replace(/^x_(model|agent)-manager_/, '');
     if (tool === 'list_models' || tool === 'get_model') {
       if (tool === 'list_models' && mayNotList) {
@@ -176,7 +185,9 @@ async function save(
     const fields = name.startsWith('x_model-manager_')
       ? toolFields[name.replace('x_model-manager_', '')]
       : AGENT_MANAGER_FIELDS;
-    if (!fields) throw new Error(`tool not found: ${name}`);
+    if (!fields || (signedOut && name.startsWith('x_model-manager_'))) {
+      throw new Error(`Tool not found: ${name}`);
+    }
     return {
       inputSchema: {
         properties: Object.fromEntries(
@@ -235,6 +246,8 @@ beforeEach(() => {
   failsReads = false;
   wiringDisabled = false;
   mayNotList = false;
+  signedOut = false;
+  signsIn = false;
   marked = [];
 });
 
@@ -426,14 +439,15 @@ describe('useSaveModel through model-manager', () => {
     });
   });
 
-  it('says a name taken meanwhile is taken', async () => {
+  it.each([
+    'already_exists: already exists: create ModelConfig kagent/sonnet: modelconfigs.kagent.dev "sonnet" already exists',
+    'conflict: create ModelConfig kagent/sonnet: modelconfigs.kagent.dev "sonnet" already exists',
+  ])('says a name taken meanwhile is taken: %s', async refusal => {
     const { error } = await save(
       { values: NEW_MODEL },
       {
         create_model: () => {
-          throw new Error(
-            'conflict: create ModelConfig kagent/sonnet: modelconfigs.kagent.dev "sonnet" already exists',
-          );
+          throw new Error(refusal);
         },
       },
     );
@@ -487,6 +501,46 @@ describe('useSaveModel through model-manager', () => {
     );
     expect(error?.message).toContain('cannot replace its key');
     expect(writes).toEqual([]);
+  });
+
+  it.each(['a new model', 'a change', 'a new key'])(
+    'asks a person who is signed out of model-manager to sign in for %s',
+    async write => {
+      signedOut = true;
+      const original = stored(
+        { provider: 'Anthropic' },
+        PLATFORM,
+        'model-manager',
+      );
+      const values = modelConfigFormValues(original)!;
+      const { writes, error } = await save(
+        {
+          'a new model': { values: NEW_MODEL },
+          'a change': { original, values: { ...values, displayName: 'New' } },
+          'a new key': { original, values, replaceKey: true },
+        }[write]!,
+      );
+      expect(error).toBeInstanceOf(ModelManagerNotConnectedError);
+      expect(writes).toEqual([]);
+    },
+  );
+
+  it('goes on with the save once the person signed in to model-manager', async () => {
+    signedOut = true;
+    signsIn = true;
+    const original = stored(
+      { provider: 'Anthropic' },
+      PLATFORM,
+      'model-manager',
+    );
+    const { writes, error } = await save({
+      original,
+      values: { ...modelConfigFormValues(original)!, displayName: 'New' },
+    });
+    expect(error).toBeFalsy();
+    expect(writes).toEqual([
+      { tool: 'update_model', args: { name: 'sonnet', displayName: 'New' } },
+    ]);
   });
 
   it('sends agent-manager no endpoint for a change of the TLS verification alone', async () => {
@@ -636,6 +690,29 @@ describe('useSaveModel through model-manager', () => {
     ]);
     expect(saved).toEqual({ isDefault: false, changed: true });
   });
+
+  it.each(['agent-manager', 'model-manager'])(
+    "saves no new endpoint for %s's model where model-manager has none of the model tools",
+    async managedBy => {
+      const original = stored({ provider: 'Anthropic' }, PLATFORM, managedBy);
+      const { writes, error } = await save(
+        {
+          original,
+          values: {
+            ...modelConfigFormValues(original)!,
+            endpoint: 'https://llm.example.com',
+          },
+          replaceKey: true,
+        },
+        {},
+        {},
+      );
+      expect(error?.message).toContain(
+        'cannot save an endpoint together with its key',
+      );
+      expect(writes).toEqual([]);
+    },
+  );
 
   it('moves a model with a key to a new endpoint together with its new key', async () => {
     const original = stored({ provider: 'Anthropic' });
