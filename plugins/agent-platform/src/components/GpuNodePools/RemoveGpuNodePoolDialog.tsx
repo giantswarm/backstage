@@ -64,6 +64,16 @@ export type RemoveGpuNodePoolDialogProps = {
 
 const nodes = (count: number) => `${count} ${count === 1 ? 'node' : 'nodes'}`;
 
+/** What holds the removal: the pool's busy nodes, else the served models. */
+function refusalTitle(refused: Refusal): string {
+  if (refused.nodes.length > 0) {
+    return `cluster-manager refused: the pool still runs ${nodes(refused.nodes.length)}`;
+  }
+  return refused.models.length > 0
+    ? 'cluster-manager refused: models are still served on this cluster'
+    : 'cluster-manager refused';
+}
+
 /**
  * cluster-manager's structured refusal: the nodes the pool still runs, the
  * models to unload first (each a link to the Serving page), and the hint that
@@ -252,11 +262,7 @@ export function RemoveGpuNodePoolDialog({
           <Alert
             status="warning"
             data-testid="remove-refused"
-            title={
-              refused
-                ? `cluster-manager refused: the pool still runs ${nodes(refused.nodes.length)}`
-                : 'cluster-manager refused'
-            }
+            title={refused ? refusalTitle(refused) : 'cluster-manager refused'}
             description={
               <Flex direction="column" gap="2">
                 {refused ? (
