@@ -673,6 +673,99 @@ describe('OrganizationsIndexPage', () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows the person's own organizations first, and the rest they reach behind one switch", async () => {
+    await renderList(
+      {
+        mine: {
+          organizations: [
+            { namespace: 'agents-analytics-a1b2c', organization: 'analytics' },
+            { namespace: 'agents-payments-x7k2q', organization: 'payments' },
+            { namespace: 'agents-billing-d3e4f', organization: 'billing' },
+          ],
+        },
+        // A member of payments only; the other two it reaches with wider
+        // rights.
+        member: {
+          'agents-analytics-a1b2c': false,
+          'agents-payments-x7k2q': true,
+          'agents-billing-d3e4f': false,
+        },
+      },
+      withInstallations(['gazelle'], () => 'agent-manager'),
+    );
+
+    const names = () =>
+      within(screen.getByRole('grid', { name: 'Your organizations' }))
+        .getAllByRole('row')
+        .slice(1)
+        .map(row => row.children[0].textContent);
+    await screen.findByRole('grid', { name: 'Your organizations' });
+    expect(names()).toEqual([expect.stringMatching(/^payments/)]);
+    expect(
+      screen.getByText('2 organizations you are not a member of are hidden.'),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(names()).toEqual([
+      expect.stringMatching(/^analytics/),
+      expect.stringMatching(/^billing/),
+      expect.stringMatching(/^payments/),
+    ]);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Show only yours' }),
+    );
+    expect(names()).toEqual([expect.stringMatching(/^payments/)]);
+  });
+
+  it('shows the whole list, without the switch, to a person who is a member of none', async () => {
+    await renderList(
+      {
+        mine: {
+          organizations: [
+            { namespace: 'agents-analytics-a1b2c', organization: 'analytics' },
+            { namespace: 'agents-payments-x7k2q', organization: 'payments' },
+          ],
+        },
+        member: {
+          'agents-analytics-a1b2c': false,
+          'agents-payments-x7k2q': false,
+        },
+      },
+      withInstallations(['gazelle'], () => 'agent-manager'),
+    );
+
+    const table = await screen.findByRole('grid', {
+      name: 'Your organizations',
+    });
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(
+      screen.queryByRole('button', { name: 'Show all' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the whole list, without the switch, where agent-manager does not say who is a member', async () => {
+    await renderList(
+      {
+        mine: {
+          organizations: [
+            { namespace: 'agents-analytics-a1b2c', organization: 'analytics' },
+            { namespace: 'agents-payments-x7k2q', organization: 'payments' },
+          ],
+        },
+      },
+      withInstallations(['gazelle'], () => 'agent-manager'),
+    );
+
+    const table = await screen.findByRole('grid', {
+      name: 'Your organizations',
+    });
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(
+      screen.queryByRole('button', { name: 'Show all' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('puts the note on the environments it could not check above the table', async () => {
     await renderList(
       PAYMENTS,

@@ -133,7 +133,7 @@ it("moves the mark of an organization's public model by the organization's name 
         name: 'payments',
         namespace: 'agents-payments-x7k2q',
         publicNamespace: 'payments-shared-x7k2q',
-        permissions: { manage: false, member: true },
+        permissions: { updateOrganization: false, listAgents: true },
       },
     ],
   };
@@ -281,7 +281,7 @@ describe('in an organization applied from git, where agent-manager opens pull re
                 name: 'payments',
                 namespace: NAMESPACE,
                 ...(orphaned ? { orphaned } : {}),
-                permissions: { manage: false, member: true },
+                permissions: { updateOrganization: false, listAgents: true },
               },
             ],
           };

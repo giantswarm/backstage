@@ -559,7 +559,7 @@ describe('AgentManagerClient addresses an organization by its name', () => {
                   name: 'payments',
                   namespace: 'agents-payments',
                   publicNamespace: PAYMENTS_PUBLIC,
-                  permissions: { manage: true, member: true },
+                  permissions: { updateOrganization: true, listAgents: true },
                 },
               ],
             };

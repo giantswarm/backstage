@@ -25,7 +25,7 @@ export function publicOwnersOf(
     ): organization is ListedOrganization & {
       publicNamespace: string;
     } =>
-      organization.permissions.member &&
+      organization.permissions.listAgents &&
       !areChangesOff(organization) &&
       Boolean(organization.publicNamespace) &&
       (managed ?? []).includes(organization.publicNamespace ?? ''),

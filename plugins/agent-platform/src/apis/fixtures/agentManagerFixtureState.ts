@@ -1236,7 +1236,7 @@ export class AgentManagerFixtureState {
     const organization = state.organizations.find(
       candidate => candidate.name === owner,
     );
-    if (!organization || !permissionsOf(organization.role).manage) {
+    if (!organization || !permissionsOf(organization.role).updateOrganization) {
       throw refusal(
         'forbidden',
         `${FIXTURE_USER.email} may not write agents in the public namespace of the organization ${owner}: only its admins do.`,
@@ -1275,7 +1275,7 @@ export class AgentManagerFixtureState {
   }
 
   private mustManage(organization: FixtureOrganizationState): void {
-    if (!permissionsOf(organization.role).manage) {
+    if (!permissionsOf(organization.role).updateOrganization) {
       throw refusal(
         'forbidden',
         `${FIXTURE_USER.email} may not manage the organization ${organization.name}: that needs the admin role there.`,
@@ -3312,7 +3312,7 @@ export class AgentManagerFixtureState {
     if (!state.publicNamespaces.has(namespace)) {
       const organization = this.organizationIn(installation, namespace);
       const permissions = permissionsOf(organization.role);
-      if (!permissions.member && !permissions.manage) {
+      if (!permissions.listAgents && !permissions.updateOrganization) {
         throw refusal(
           'not_found',
           `organization ${organization.name} not found; list_organizations lists yours`,
@@ -3591,7 +3591,9 @@ export class AgentManagerFixtureState {
         organization.namespace ? [organization.namespace] : [],
       );
     const shared = writable
-      .filter(organization => permissionsOf(organization.role).manage)
+      .filter(
+        organization => permissionsOf(organization.role).updateOrganization,
+      )
       .flatMap(organization => {
         const namespace = this.publicNamespaceOf(state, organization.name);
         return namespace ? [namespace] : [];
@@ -3637,7 +3639,7 @@ export class AgentManagerFixtureState {
         const named = state.organizations.find(
           candidate => candidate.name === name,
         );
-        return Boolean(named && permissionsOf(named.role).manage);
+        return Boolean(named && permissionsOf(named.role).updateOrganization);
       }
       return undefined;
     }
@@ -3653,7 +3655,7 @@ export class AgentManagerFixtureState {
       );
       return Boolean(
         organization &&
-        permissionsOf(organization.role).manage &&
+        permissionsOf(organization.role).updateOrganization &&
         organization.state !== 'deleting',
       );
     }
@@ -3663,7 +3665,7 @@ export class AgentManagerFixtureState {
     if (organization && ADMIN_WRITES.has(`${group ?? ''}/${resource}`)) {
       return verb === 'get' || verb === 'list' || verb === 'watch'
         ? undefined
-        : permissionsOf(organization.role).manage;
+        : permissionsOf(organization.role).updateOrganization;
     }
     if (
       !organization ||
@@ -3674,7 +3676,7 @@ export class AgentManagerFixtureState {
       return undefined;
     }
     return (
-      permissionsOf(organization.role).manage &&
+      permissionsOf(organization.role).updateOrganization &&
       organization.state !== 'deleting'
     );
   }

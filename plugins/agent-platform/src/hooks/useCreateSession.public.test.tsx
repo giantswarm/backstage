@@ -62,7 +62,7 @@ const callTool = jest.fn(
               name: 'payments',
               namespace: 'agents-payments',
               publicNamespace: PAYMENTS_PUBLIC,
-              permissions: { manage: false, member: true },
+              permissions: { updateOrganization: false, listAgents: true },
             },
           ],
         };

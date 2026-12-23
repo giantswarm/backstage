@@ -205,7 +205,7 @@ async function openFor(
     .listOrganizations(INSTALLATION)
     .organizations.find(
       organization =>
-        organization.permissions.manage === (role === 'admin') &&
+        organization.permissions.updateOrganization === (role === 'admin') &&
         data.organizations.some(
           candidate =>
             candidate.name === organization.name &&
@@ -413,7 +413,7 @@ describe('New agent: an agent of an organization’s public namespace', () => {
       .listOrganizations(INSTALLATION)
       .organizations.find(
         organization =>
-          organization.permissions.manage &&
+          organization.permissions.updateOrganization &&
           organization.namespace &&
           organization.publicNamespace &&
           state.listModelConfigs(INSTALLATION, organization.publicNamespace)
@@ -665,7 +665,7 @@ describe('New agent: an agent of an organization’s public namespace', () => {
       .listOrganizations(INSTALLATION)
       .organizations.find(
         organization =>
-          organization.permissions.manage &&
+          organization.permissions.updateOrganization &&
           organization.namespace &&
           organization.publicNamespace &&
           state.listModelConfigs(INSTALLATION, organization.publicNamespace)

@@ -163,7 +163,7 @@ describe('OwnerValue', () => {
                 {
                   name: 'quince',
                   namespace: 'agents-quince',
-                  permissions: { manage: true, member: false },
+                  permissions: { updateOrganization: true, listAgents: false },
                 },
               ]
             : [],

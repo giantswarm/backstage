@@ -53,14 +53,22 @@ describe('publicOwnerOf', () => {
         displayName: 'Payments',
         namespace: 'agents-payments',
         publicNamespace: 'share-91c',
-        permissions: { manage: false, member: true },
+        permissions: { updateOrganization: false, listAgents: true },
       },
       // Managed, not a member of.
       {
         name: 'lumen',
         displayName: 'Lumen',
         namespace: 'agents-lumen',
-        permissions: { manage: true, member: false },
+        permissions: { updateOrganization: true, listAgents: false },
+      },
+      // Reached through cluster-wide rights, bound to none of its roles.
+      {
+        name: 'oak',
+        namespace: 'agents-oak',
+        publicNamespace: 'share-0a1',
+        member: false,
+        permissions: { updateOrganization: true, listAgents: true },
       },
     ],
   };
@@ -84,6 +92,12 @@ describe('publicOwnerOf', () => {
       'share-3fa',
       listing,
       { organization: 'lumen', displayName: 'Lumen', member: false },
+    ],
+    [
+      'an organization the person reaches through wider rights',
+      'share-0a1',
+      listing,
+      { organization: 'oak', member: false },
     ],
     [
       'an organization the listing does not name',

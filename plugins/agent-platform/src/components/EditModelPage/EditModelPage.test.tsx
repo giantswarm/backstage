@@ -260,7 +260,7 @@ describe('EditModelPage', () => {
           name: 'acme',
           namespace: 'org-acme',
           publicNamespace: 'acme-shared-x7k2q',
-          permissions: { manage: false, member: true },
+          permissions: { updateOrganization: false, listAgents: true },
         },
       ],
     };

@@ -9,7 +9,7 @@ const ORGANIZATION: ListedOrganization = {
   displayName: 'Bramble Heather',
   namespace: 'agents-bramble',
   publicNamespace: 'share-bramble',
-  permissions: { manage: true, member: true },
+  permissions: { updateOrganization: true, listAgents: true },
 };
 
 let mockOrganizations: ListedOrganization[] = [ORGANIZATION];

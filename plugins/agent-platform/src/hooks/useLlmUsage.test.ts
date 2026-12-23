@@ -593,7 +593,7 @@ describe('useLlmUsage over a calendar month', () => {
 });
 
 describe("useLlmUsage narrowed to an organization's two lines", () => {
-  const permissions = { manage: false, member: true };
+  const permissions = { updateOrganization: false, listAgents: true };
   const lines = ['agents-acme', 'public-agents-acme'];
 
   it('covers the public namespace list_organizations names for the organization, and reports both lines', () => {

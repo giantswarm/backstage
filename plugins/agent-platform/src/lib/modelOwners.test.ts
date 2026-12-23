@@ -27,13 +27,13 @@ const LISTING: OrganizationListing = {
       displayName: 'Acme Corp',
       namespace: 'org-acme',
       publicNamespace: ACME_PUBLIC,
-      permissions: { manage: false, member: true },
+      permissions: { updateOrganization: false, listAgents: true },
     },
     {
       name: 'globex',
       namespace: 'org-globex',
       publicNamespace: GLOBEX_PUBLIC,
-      permissions: { manage: false, member: true },
+      permissions: { updateOrganization: false, listAgents: true },
     },
   ],
 };

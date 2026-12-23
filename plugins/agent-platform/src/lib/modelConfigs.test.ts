@@ -42,7 +42,7 @@ const PUBLIC_LISTING: OrganizationListing = {
       name: 'acme',
       namespace: 'org-acme',
       publicNamespace: ACME_PUBLIC,
-      permissions: { manage: false, member: true },
+      permissions: { updateOrganization: false, listAgents: true },
     },
   ],
 };

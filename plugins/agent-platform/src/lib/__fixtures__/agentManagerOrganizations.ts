@@ -46,6 +46,11 @@ export type OrganizationsScenario = {
    * older than the field answers.
    */
   createAgents?: Record<string, boolean>;
+  /**
+   * `member` of each of `mine` and of `organization`, by organization
+   * namespace; left out (not known) for a namespace not named.
+   */
+  member?: Record<string, boolean>;
   /** How many `list_organizations` calls fail first, as a timeout would. */
   mineFailures?: number;
   /** `list_organization_members`. */
@@ -78,7 +83,7 @@ export type OrganizationsScenario = {
   organization?: OrganizationSummary;
   /**
    * `false`: the person may read `organization` but not manage it
-   * (`permissions.manage` false). The listing still carries its summary, so
+   * (`permissions.updateOrganization` false). The listing still carries its summary, so
    * a test pins that the page decides on `manage`, not on having the object.
    * Managed when left out.
    */
@@ -194,6 +199,7 @@ export function listedOrganizations(
       const readable = isManaged(organization.organization);
       const manage = readable && manages;
       const createAgents = scenario.createAgents?.[organization.namespace];
+      const member = scenario.member?.[organization.namespace];
       return {
         name: organization.organization,
         namespace: organization.namespace,
@@ -209,10 +215,11 @@ export function listedOrganizations(
             }
           : scenario.memberStatus),
         permissions: {
-          manage,
-          member: true,
+          updateOrganization: manage,
+          listAgents: true,
           ...(createAgents === undefined ? {} : { createAgents }),
         },
+        ...(member === undefined ? {} : { member }),
       };
     },
   );
@@ -223,7 +230,11 @@ export function listedOrganizations(
       namespace: managed.namespace,
       orphaned: managed.orphaned,
       deleting: managed.deleting,
-      permissions: { manage: manages, member: false },
+      permissions: { updateOrganization: manages, listAgents: false },
+      ...(managed.namespace &&
+      scenario.member?.[managed.namespace] !== undefined
+        ? { member: scenario.member[managed.namespace] }
+        : {}),
       organization: managed,
     });
   }
