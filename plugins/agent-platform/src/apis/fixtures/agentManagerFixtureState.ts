@@ -2056,8 +2056,6 @@ export class AgentManagerFixtureState {
       return { mode, commit: modelManagerPullRequest('replace-key', name) };
     }
     return this.once(installation, 'replace_model_key', requestId, () => {
-      model.secret = `tenant-credential-model-${requestId.slice(0, 5)}`;
-      delete model.keyMissing;
       if (baseUrl !== undefined) {
         this.configureModel(model, {
           namespace,
@@ -2065,6 +2063,8 @@ export class AgentManagerFixtureState {
           endpoint: baseUrl,
         } as OrganizationModelRequest);
       }
+      model.secret = `tenant-credential-model-${requestId.slice(0, 5)}`;
+      delete model.keyMissing;
       this.changed();
       return { mode };
     });

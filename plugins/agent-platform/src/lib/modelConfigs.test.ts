@@ -150,6 +150,14 @@ describe('validateModelConfigForm', () => {
     );
   });
 
+  it('takes the name of an existing model as it is', () => {
+    expect(
+      validateModelConfigForm(values({ name: 'sonnet.prod' }), {
+        isEdit: true,
+      }),
+    ).toEqual([]);
+  });
+
   it('requires the model id', () => {
     expect(validateModelConfigForm(values({ model: ' ' }))).toContainEqual(
       expect.stringContaining('Enter the model id.'),

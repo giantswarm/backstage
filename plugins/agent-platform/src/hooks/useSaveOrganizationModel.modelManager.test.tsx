@@ -231,8 +231,6 @@ describe('useSaveOrganizationModel through model-manager', () => {
           model: 'claude-sonnet-4-6',
           displayName: 'Sonnet',
           baseUrl: 'https://llm.example.com',
-          promptCaching: true,
-          cacheTTL: '5m',
           requestId: expect.any(String),
         },
       },
@@ -582,7 +580,7 @@ describe('useSaveOrganizationModel through model-manager', () => {
       values: { ...modelConfigFormValues(original)!, displayName: 'New' },
       replaceKey: true,
     });
-    expect(error?.message).toContain('one after the other');
+    expect(error?.message).toContain('two pull requests for the same file');
     expect(writes).toEqual([]);
   });
 

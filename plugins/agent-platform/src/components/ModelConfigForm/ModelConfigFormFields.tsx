@@ -106,6 +106,18 @@ export function ModelConfigFormFields({
     : MODEL_PROVIDER_OPTIONS;
   const hasEndpoint = providerHasEndpoint(values.provider) && !routed;
   const isOllama = values.provider === 'Ollama';
+  // A ChatGPT subscription model, only ever edited here, has no endpoint.
+  const requiresEndpoint =
+    isOllama ||
+    (mode === 'create' && values.provider === 'OpenAI' && values.noCredential);
+  let endpointDescription =
+    'Leave empty for the provider’s own endpoint, or set a compatible one like vLLM, llama.cpp or OpenRouter.';
+  if (isOllama) {
+    endpointDescription = 'Enter the Ollama server to talk to.';
+  } else if (requiresEndpoint) {
+    endpointDescription =
+      'Enter the endpoint that takes no key, like vLLM, llama.cpp or another compatible one.';
+  }
   const { textFieldProps } = validation;
   const isVertexAI = isVertexAIProvider(values.provider);
 
@@ -203,8 +215,8 @@ export function ModelConfigFormFields({
             {hasEndpoint && (
               <TextField
                 label={isOllama ? 'Host' : 'Base URL'}
-                secondaryLabel={isOllama ? undefined : 'optional'}
-                isRequired={isOllama}
+                secondaryLabel={requiresEndpoint ? undefined : 'optional'}
+                isRequired={requiresEndpoint}
                 value={values.endpoint}
                 onChange={endpoint => onChange({ endpoint })}
                 placeholder={
@@ -212,11 +224,7 @@ export function ModelConfigFormFields({
                     ? 'http://ollama.ollama:11434'
                     : 'https://vllm.example.com/v1'
                 }
-                description={
-                  isOllama
-                    ? 'Enter the Ollama server to talk to.'
-                    : 'Leave empty for the provider’s own endpoint, or set a compatible one like vLLM, llama.cpp or OpenRouter.'
-                }
+                description={endpointDescription}
                 {...textFieldProps('endpoint', errors.endpoint)}
               />
             )}

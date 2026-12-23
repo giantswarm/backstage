@@ -425,7 +425,8 @@ export function modelConfigFieldErrors(
     errors.displayName = 'Enter a name for the model.';
   }
 
-  const nameError = modelNameError(values.name);
+  // An existing model keeps its name, which may have dots.
+  const nameError = options.isEdit ? undefined : modelNameError(values.name);
   if (nameError) errors.name = nameError;
 
   if (!values.model.trim()) {

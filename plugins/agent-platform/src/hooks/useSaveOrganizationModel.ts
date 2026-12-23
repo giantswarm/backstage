@@ -354,7 +354,9 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           ...(configuration.endpoint
             ? { baseUrl: configuration.endpoint }
             : {}),
-          ...newModelSettingsArguments(values.provider, values),
+          ...(organization
+            ? newModelSettingsArguments(values.provider, values)
+            : {}),
           ...newModelCredential(values, existingCredential),
         };
         if (
@@ -505,7 +507,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         (await modeOf()).mode === 'commit'
       ) {
         throw new Error(
-          'Save the other changes and the new key one after the other: each opens a pull request for the same file, and the two can conflict. Nothing was saved.',
+          'The other changes and the new key would be two pull requests for the same file. Save the other changes first, and enter the new key once that pull request is merged and applied. Nothing was saved.',
         );
       }
       if (

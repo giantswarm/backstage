@@ -1634,8 +1634,9 @@ is saved. In mode commit the dialog shows the pull request instead. Edit
 model's "Enter a new key" switch asks for a new key: after
 the model's changes are saved, or, for a changed endpoint, before the endpoint
 is saved together with the key. In mode commit, a model model-manager wrote
-takes its changes and its new key one after the other: each is a pull request
-for the same file. The
+takes its new key only once the pull request of its other changes is merged and
+applied: both change the same file. A changed endpoint needs model-manager
+2.2.0-rc.34 or later. The
 organization page has no Models tab: an organization's models are on
 Customize › Models, filtered by Owner, and its former address
 (`/organizations/<installation>/<name>/models`) lands on Members. Above its
