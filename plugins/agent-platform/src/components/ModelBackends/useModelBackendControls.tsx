@@ -192,16 +192,16 @@ export function useModelBackendControls(): ModelBackendControls {
       if (!backend) {
         return null;
       }
-      const source = describeBackendSource(backend.source);
+      const sourceLabel = describeBackendSource(backend.source);
       // A static backend is the chart's, and cluster-manager removes its own
       // with the cluster's model serving. model-manager checks the rest on the
       // call.
       const showRemoveBackend = backend.source === 'person';
       return (
         <Flex align="center" gap="2">
-          {source && (
+          {sourceLabel && (
             <Text as="span" variant="body-small" color="secondary">
-              {source}
+              {sourceLabel}
             </Text>
           )}
           {showRemoveBackend && (
