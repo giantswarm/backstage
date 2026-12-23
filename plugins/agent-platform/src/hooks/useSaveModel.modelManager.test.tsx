@@ -670,6 +670,29 @@ describe('useSaveModel through model-manager', () => {
     expect(saved).toEqual({ isDefault: false, changed: true });
   });
 
+  it.each(['agent-manager', 'model-manager'])(
+    "saves no new endpoint for %s's model where model-manager has none of the model tools",
+    async managedBy => {
+      const original = stored({ provider: 'Anthropic' }, PLATFORM, managedBy);
+      const { writes, error } = await save(
+        {
+          original,
+          values: {
+            ...modelConfigFormValues(original)!,
+            endpoint: 'https://llm.example.com',
+          },
+          replaceKey: true,
+        },
+        {},
+        {},
+      );
+      expect(error?.message).toContain(
+        'cannot save an endpoint together with its key',
+      );
+      expect(writes).toEqual([]);
+    },
+  );
+
   it('moves a model with a key to a new endpoint together with its new key', async () => {
     const original = stored({ provider: 'Anthropic' });
     const values = {
