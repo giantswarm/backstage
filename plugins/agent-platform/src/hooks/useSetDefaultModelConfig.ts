@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
-  modelManagerAcceptsWriteArguments,
+  canWriteThroughModelManager,
   setDefaultModel,
 } from '../apis/ModelManagerToolsClient';
 import { MODEL_MANAGER_TOOLS } from '../lib/modelManagerBackends';
@@ -67,7 +67,7 @@ export function useSetDefaultModelConfig() {
         );
         if (
           musterApi &&
-          (await modelManagerAcceptsWriteArguments(musterApi, installation, {
+          (await canWriteThroughModelManager(musterApi, installation, {
             tool: MODEL_MANAGER_TOOLS.setDefaultModel,
             inputs: Object.keys(modeArgument(mode)),
             namespace,

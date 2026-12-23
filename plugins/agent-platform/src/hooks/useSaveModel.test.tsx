@@ -16,15 +16,13 @@ import {
 } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
-  type AgentManagerModelConfig,
-  AgentManagerError,
-} from '../lib/agentManager';
+  clusterModel,
+  type ListedModel,
+} from '../lib/__fixtures__/clusterModel';
+import { AgentManagerError } from '../lib/agentManager';
 import { INITIAL_MODEL_CONFIG_FORM } from '../lib/modelConfigs';
 import { organizationsRouteRef, modelsRouteRef } from '../routes';
-import {
-  type SaveOrganizationModelInput,
-  useSaveOrganizationModel,
-} from './useSaveOrganizationModel';
+import { type SaveModelInput, useSaveModel } from './useSaveModel';
 
 const PAYMENTS = {
   namespace: 'agents-payments-x7k2q',
@@ -92,8 +90,8 @@ jest.mock('../components/OrganizationDirectoryProvider', () => {
 });
 
 /** Saves `input` on a click, and shows what the save answered. */
-function Harness({ input }: { input: SaveOrganizationModelInput }) {
-  const { save, error } = useSaveOrganizationModel('gazelle');
+function Harness({ input }: { input: SaveModelInput }) {
+  const { save, error } = useSaveModel('gazelle');
   const [answer, setAnswer] = useState<string>();
   return (
     <>
@@ -119,11 +117,11 @@ function Harness({ input }: { input: SaveOrganizationModelInput }) {
 }
 
 async function saveWith(
-  input: SaveOrganizationModelInput,
+  input: SaveModelInput,
   /** What a write tool answers, by tool. */
   answer: (tool: string, args?: Record<string, unknown>) => Promise<unknown>,
-  /** The organization's models `list_model_configs` answers. */
-  existing: (Partial<AgentManagerModelConfig> & { name: string })[] = [],
+  /** The models of the namespace. */
+  existing: ListedModel[] = [],
   /**
    * Whether the installation's `set_organization_model` takes `create`;
    * agent-manager 2.24.0 and older do not.
@@ -143,9 +141,6 @@ async function saveWith(
       _installation: string,
       _options?: { urlElicitation?: boolean },
     ) => {
-      if (tool === 'x_agent-manager_list_model_configs') {
-        return { modelConfigs: existing };
-      }
       // agent-manager without commit mode, unless `answer` says otherwise:
       // the writes are live.
       // Its platform namespace is `kagent`, unless `answer` names another.
@@ -164,7 +159,15 @@ async function saveWith(
   await renderInTestApp(
     <TestApiProvider
       apis={[
-        [kubernetesApiRef, { proxy: jest.fn() } as never],
+        [
+          kubernetesApiRef,
+          {
+            proxy: async () => ({
+              ok: true,
+              json: async () => ({ items: existing.map(clusterModel) }),
+            }),
+          } as never,
+        ],
         [
           musterApiRef,
           {
@@ -295,7 +298,7 @@ beforeEach(() => {
   mockPlatformUnknown = false;
 });
 
-describe('useSaveOrganizationModel', () => {
+describe('useSaveModel', () => {
   it('creates a model with the selected Secret reference', async () => {
     const existingCredential = {
       secret: 'tenant-credential-shared',

@@ -116,7 +116,7 @@ export type AgentModelWriteTool =
  * Throws when model-manager resolves `place` to another namespace: the write
  * would land there.
  */
-export async function modelManagerAcceptsWriteArguments(
+export async function canWriteThroughModelManager(
   musterApi: Pick<MusterApi, 'callTool' | 'listTools' | 'describeTool'>,
   installation: string,
   {

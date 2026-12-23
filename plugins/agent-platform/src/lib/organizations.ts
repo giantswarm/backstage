@@ -939,6 +939,21 @@ export const MODEL_OPERATION_FIELDS = [
   'noCredential',
 ] as const;
 
+/** What the installation's `set_organization_model` takes beyond the fields. */
+export type ModelOperations = {
+  /**
+   * It takes `create`: a new model's write refuses a name that exists by
+   * then (`already_exists`) instead of changing that model.
+   */
+  createOnly: boolean;
+  /**
+   * It takes the model settings (`maxTokens`, `promptCaching`, `cacheTTL`):
+   * the forms send them only then.
+   */
+  settings: boolean;
+  dryRun: boolean;
+};
+
 /** Whether a `set_organization_model` input schema takes every model field. */
 export function hasModelOperations(
   inputSchema: { properties?: Record<string, unknown> } | undefined,

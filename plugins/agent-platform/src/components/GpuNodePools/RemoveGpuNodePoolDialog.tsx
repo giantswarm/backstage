@@ -20,7 +20,7 @@ import type { ServedModel } from '../../lib/serving';
 import { servingRouteRef } from '../../routes';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { ClusterManagerCommitOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { PartialWriteOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 
@@ -297,7 +297,7 @@ export function RemoveGpuNodePoolDialog({
           />
         )}
         {notConnected && (
-          <ConnectAgentManagerAlert
+          <ConnectManagerAlert
             installation={row.installation}
             message={failure.message}
             signInRequired={failure.signInRequired}

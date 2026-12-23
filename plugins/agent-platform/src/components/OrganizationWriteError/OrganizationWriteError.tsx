@@ -14,7 +14,7 @@ import {
   MusterInputNotAcceptedError,
   PortalSessionEndedError,
 } from '@giantswarm/backstage-plugin-muster-react';
-import { ManagerNotConnectedAlert } from '../ManagerNotConnectedAlert';
+import { ManagerAccessAlert } from '../ManagerAccessAlert';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
 import { KeyNotSavedError } from '../../lib/resourceResults';
 
@@ -59,14 +59,14 @@ export function OrganizationWriteError({
   ) {
     return <Alert status="info" description="Cancelled. Nothing was saved." />;
   }
-  // The call declares no URL elicitation, so a missing sign-in comes back
-  // as this error, with the sign-in offered here.
+  // A missing sign-in to the manager, or grant of its GitHub App, is offered
+  // here, whether the write or a read before it found it missing.
   if (
     error instanceof AgentManagerNotConnectedError ||
     error instanceof ModelManagerNotConnectedError
   ) {
     return (
-      <ManagerNotConnectedAlert
+      <ManagerAccessAlert
         error={error}
         installation={installation}
         action={signInAction}

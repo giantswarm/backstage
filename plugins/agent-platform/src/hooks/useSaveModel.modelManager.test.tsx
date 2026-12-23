@@ -11,15 +11,16 @@ import {
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 
+import {
+  clusterModel,
+  type ListedModel,
+} from '../lib/__fixtures__/clusterModel';
 import { DEFAULT_MODEL_ANNOTATION } from '../lib/defaultModel';
 import {
   INITIAL_MODEL_CONFIG_FORM,
   modelConfigFormValues,
 } from '../lib/modelConfigs';
-import {
-  type SaveOrganizationModelInput,
-  useSaveOrganizationModel,
-} from './useSaveOrganizationModel';
+import { type SaveModelInput, useSaveModel } from './useSaveModel';
 
 const PLATFORM = 'kagent';
 const PAYMENTS = {
@@ -28,7 +29,8 @@ const PAYMENTS = {
 };
 
 let mockMode: 'apply' | 'commit' = 'apply';
-let models: { name: string; default: boolean; [field: string]: unknown }[];
+/** The models of the namespace, unmarked. */
+let models: ListedModel[];
 let failsReads = false;
 let wiringDisabled = false;
 let mayNotList = false;
@@ -136,18 +138,20 @@ const markedModel = (name: string) => ({
 
 /** Saves `input`; answers the write calls and what the save resolved to. */
 async function save(
-  input: SaveOrganizationModelInput,
+  input: SaveModelInput,
   answers: Record<string, () => unknown> = {},
   toolFields = TOOL_FIELDS,
 ) {
   const writes: { tool: string; args: Record<string, unknown> }[] = [];
   const opensPages: string[] = [];
+  const tools: string[] = [];
   const callTool = async (
     name: string,
     args: Record<string, unknown>,
     _installation: string,
     options?: { urlElicitation?: boolean },
   ) => {
+    tools.push(name);
     const tool = name.replace(/^x_(model|agent)-manager_/, '');
     if (tool === 'list_models' || tool === 'get_model') {
       if (tool === 'list_models' && mayNotList) {
@@ -162,13 +166,13 @@ async function save(
       };
     }
     if (failsReads) throw new Error('unavailable: try again');
-    if (tool === 'list_model_configs') return { modelConfigs: models };
     if (tool === 'get_info') return { namespaces: { default: PLATFORM } };
     writes.push({ tool, args });
     if (options?.urlElicitation) opensPages.push(tool);
     return answers[tool]?.() ?? { model: { name: 'sonnet' } };
   };
   const describeTool = async (name: string) => {
+    tools.push(name);
     const fields = name.startsWith('x_model-manager_')
       ? toolFields[name.replace('x_model-manager_', '')]
       : AGENT_MANAGER_FIELDS;
@@ -189,9 +193,14 @@ async function save(
         json: async () => ({ message: 'unavailable' }),
       };
     }
-    return { ok: true, json: async () => ({ items: marked.map(markedModel) }) };
+    return {
+      ok: true,
+      json: async () => ({
+        items: [...models.map(clusterModel), ...marked.map(markedModel)],
+      }),
+    };
   };
-  const { result } = renderHook(() => useSaveOrganizationModel('gazelle'), {
+  const { result } = renderHook(() => useSaveModel('gazelle'), {
     wrapper: ({ children }: { children: ReactNode }) => (
       <TestApiProvider
         apis={[
@@ -210,9 +219,11 @@ async function save(
     saved => ({ saved }),
     (error: Error) => ({ error }),
   );
-  return { writes, opensPages, ...outcome } as {
+  return { writes, opensPages, tools, ...outcome } as {
     writes: typeof writes;
     opensPages: string[];
+    /** Every tool called or described. */
+    tools: string[];
     saved?: unknown;
     error?: Error;
   };
@@ -220,14 +231,14 @@ async function save(
 
 beforeEach(() => {
   mockMode = 'apply';
-  models = [{ name: 'opus', default: true }];
+  models = [{ name: 'opus' }];
   failsReads = false;
   wiringDisabled = false;
   mayNotList = false;
   marked = [];
 });
 
-describe('useSaveOrganizationModel through model-manager', () => {
+describe('useSaveModel through model-manager', () => {
   it("creates an installation's model with its endpoint and asks for the key", async () => {
     const { writes, saved } = await save({
       values: { ...NEW_MODEL, endpoint: 'https://llm.example.com' },
@@ -291,7 +302,6 @@ describe('useSaveOrganizationModel through model-manager', () => {
     models = [
       {
         name: 'opus',
-        default: true,
         namespace: PAYMENTS.namespace,
         provider: 'Anthropic',
         model: 'claude-opus-4-8',
@@ -312,6 +322,15 @@ describe('useSaveOrganizationModel through model-manager', () => {
     const gone = await save(input);
     expect(gone.error?.message).toMatch(/no longer available/);
     expect(gone.writes).toEqual([]);
+  });
+
+  it("adds a model without agent-manager's model tools", async () => {
+    const { writes, error, tools } = await save({ values: NEW_MODEL });
+    expect(error).toBeUndefined();
+    expect(writes.map(({ tool }) => tool)).toEqual(['create_model']);
+    expect(tools.filter(tool => tool.startsWith('x_agent-manager_'))).toEqual(
+      [],
+    );
   });
 
   it('creates a keyless Ollama model without a key request', async () => {
@@ -340,17 +359,14 @@ describe('useSaveOrganizationModel through model-manager', () => {
   });
 
   it('leaves a namespace with several default marks alone', async () => {
-    models = [
-      { name: 'opus', default: false },
-      { name: 'haiku', default: false },
-    ];
+    models = [{ name: 'opus' }, { name: 'haiku' }];
     const { writes, saved } = await save({ values: NEW_MODEL });
     expect(writes.map(({ tool }) => tool)).toEqual(['create_model']);
     expect(saved).toEqual({ isDefault: false });
   });
 
   it('makes the new model the default beside unmarked ones', async () => {
-    models = [{ name: 'default-model-config', default: false }];
+    models = [{ name: 'default-model-config' }];
     const { writes, saved } = await save({
       values: NEW_MODEL,
       defaultIfNone: true,

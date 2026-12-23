@@ -58,7 +58,7 @@ import { useReplaceOrganizationCredential } from '../../hooks/useReplaceOrganiza
 import { modelProblem } from '../../lib/modelProblem';
 import { AgentManagerNotConnectedError } from '../../lib/agentManager';
 import { ModelManagerNotConnectedError } from '../../lib/modelManagerBackends';
-import { ManagerNotConnectedAlert } from '../ManagerNotConnectedAlert';
+import { ManagerAccessAlert } from '../ManagerAccessAlert';
 import { OrganizationWriteError } from '../OrganizationWriteError';
 import { PullRequestOutcome } from '../PullRequestOutcome';
 import {
@@ -261,7 +261,7 @@ function DeleteCheckError({
     error instanceof ModelManagerNotConnectedError
   ) {
     return (
-      <ManagerNotConnectedAlert
+      <ManagerAccessAlert
         error={error}
         installation={installation}
         action="Models are deleted"

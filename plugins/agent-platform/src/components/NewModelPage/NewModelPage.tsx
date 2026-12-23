@@ -66,11 +66,11 @@ import {
 import { ModelOwnerField, ModelOwnerSummary } from './ModelOwnerField';
 import { platformModelsUnknown } from '../../hooks/modelScope';
 import { useAgentManagerModelConfigs } from '../../hooks/useAgentManagerModelConfigs';
-import { useSaveOrganizationModel } from '../../hooks/useSaveOrganizationModel';
+import { useSaveModel } from '../../hooks/useSaveModel';
 import { useModelSettingsSupport } from '../../hooks/useModelSettingsSupport';
 import { refusedSettingErrors } from '../../lib/modelSettings';
 import { ModelGitOpsNameError } from '../../lib/credentialRequestErrors';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import { OrganizationWriteError } from '../OrganizationWriteError';
 import { PullRequestOutcome } from '../PullRequestOutcome';
 import type { CommitResult } from '../../lib/resourceResults';
@@ -205,7 +205,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     initialValues.insecureSkipTlsVerify,
   );
 
-  const organizationSave = useSaveOrganizationModel(installation);
+  const organizationSave = useSaveModel(installation);
   const organizationDirectory = useOrganizationDirectory();
   const { directory } = organizationDirectory;
   // The platform's namespace on the installation, as its `get_info` names
@@ -759,7 +759,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
       )}
 
       {ownerSignIn && installation && (
-        <ConnectAgentManagerAlert
+        <ConnectManagerAlert
           installation={installation}
           message={ownerSignIn.message}
           action="Which Organizations you may add a model for is read"

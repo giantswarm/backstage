@@ -80,8 +80,8 @@ jest.mock('../../hooks/useModelSettingsSupport', () => ({
   useModelSettingsSupport: () => true,
 }));
 
-jest.mock('../../hooks/useSaveOrganizationModel', () => ({
-  useSaveOrganizationModel: () => ({
+jest.mock('../../hooks/useSaveModel', () => ({
+  useSaveModel: () => ({
     save: mockSave,
     isSaving: false,
     error: null,

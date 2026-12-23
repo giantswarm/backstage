@@ -522,6 +522,35 @@ export function modelConfigFormChanged(
   );
 }
 
+/** The Google project and location of a Vertex AI model. */
+export function vertexFields(values: ModelConfigFormValues): {
+  projectID?: string;
+  location?: string;
+} {
+  return isVertexAIProvider(values.provider)
+    ? {
+        projectID: values.projectID.trim(),
+        location: values.location.trim(),
+      }
+    : {};
+}
+
+/**
+ * Whether the form changes the TLS verification of the model's own endpoint;
+ * a new model verifies it unless told otherwise.
+ */
+export function changesTlsVerification(
+  values: ModelConfigFormValues,
+  initial: ModelConfigFormValues | undefined,
+  isOrganizationModel: boolean,
+): boolean {
+  return (
+    !isOrganizationModel &&
+    providerHasEndpoint(values.provider) &&
+    values.insecureSkipTlsVerify !== (initial?.insecureSkipTlsVerify ?? false)
+  );
+}
+
 /**
  * Prefill for the edit form. `undefined` when the CR's provider is not one
  * this form speaks — the model then offers no edit.
@@ -600,6 +629,11 @@ export const AGENT_MANAGER_MANAGED_BY = 'agent-manager';
 
 /** The `app.kubernetes.io/managed-by` value of what model-manager writes. */
 export const MODEL_MANAGER_MANAGED_BY = 'model-manager';
+
+/** Whether model-manager wrote this model, also where Flux applies it. */
+export function isManagedByModelManager(modelConfig: ModelConfig): boolean {
+  return readProvenance(modelConfig).managedBy === MODEL_MANAGER_MANAGED_BY;
+}
 
 /** The label model-manager puts on the ModelConfig of a model it serves. */
 const SERVING_BACKEND_LABEL = 'model-manager.giantswarm.io/backend';

@@ -5,25 +5,21 @@ import {
   ModelConfig,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 
-import { markedIn } from '../lib/defaultModel';
 import { musterAgentManagerModelConfigsQueryKey } from '../lib/queryKeys';
 
-/** The models of `namespace` marked as its default, read fresh. */
-export async function readDefaultMarks(
+/** The models of `namespace`, read fresh from the cluster as the person. */
+export async function readModelConfigs(
   kubernetesApi: KubernetesApi,
   installation: string,
   namespace: string,
-): Promise<string[]> {
+): Promise<ModelConfig[]> {
   const items = await fetchResourceList<ModelConfig['jsonData']>({
     kubernetesApi,
     cluster: installation,
     gvk: ModelConfig.getGVK(),
     namespace,
   });
-  return markedIn(
-    items.map(item => new ModelConfig(item, installation)),
-    namespace,
-  );
+  return items.map(item => new ModelConfig(item, installation));
 }
 
 export async function invalidateModelReads(

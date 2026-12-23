@@ -6,15 +6,15 @@ import {
   MODEL_MANAGER_SERVER,
   ModelManagerNotConnectedError,
 } from '../../lib/modelManagerBackends';
-import { grantProviders } from '../../lib/toolchainManager';
+import { providersOfApps } from '../../lib/workspaceManager';
 import { ProviderConnectPrompt } from '../ProviderConnectPrompt';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 
 /**
  * What the person signs in to before a manager can write a model: the
  * provider Apps muster names, or the manager itself.
  */
-export function ManagerNotConnectedAlert({
+export function ManagerAccessAlert({
   error,
   installation,
   action,
@@ -27,10 +27,9 @@ export function ManagerNotConnectedAlert({
   /** Called once a sign-in lands. */
   onSignedIn: () => void;
 }) {
-  const providers = grantProviders({
-    status: 'grant_required',
-    apps: providerAppGrantsOf(error)?.map(({ app }) => app),
-  });
+  const providers = providersOfApps(
+    (providerAppGrantsOf(error) ?? []).map(({ app }) => app),
+  );
   if (providers.length > 0) {
     return (
       <Flex direction="column" gap="2">
@@ -49,7 +48,7 @@ export function ManagerNotConnectedAlert({
     );
   }
   return (
-    <ConnectAgentManagerAlert
+    <ConnectManagerAlert
       installation={installation}
       server={
         error instanceof ModelManagerNotConnectedError

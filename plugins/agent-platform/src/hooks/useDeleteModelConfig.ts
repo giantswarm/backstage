@@ -14,7 +14,7 @@ import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   deleteAgentModel,
-  modelManagerAcceptsWriteArguments,
+  canWriteThroughModelManager,
   needsGitHubConnection,
 } from '../apis/ModelManagerToolsClient';
 import { AgentManagerError } from '../lib/agentManager';
@@ -138,7 +138,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
     const tool = MODEL_MANAGER_TOOLS.deleteAgentModel;
     if (
       musterApi &&
-      (await modelManagerAcceptsWriteArguments(musterApi, cluster, {
+      (await canWriteThroughModelManager(musterApi, cluster, {
         tool,
         inputs: Object.keys(options),
         namespace,

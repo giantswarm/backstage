@@ -33,8 +33,8 @@ jest.mock('../OrganizationDirectoryProvider', () => ({
 
 // The alert's own sign-in is the muster plugin's: what it calls once the
 // sign-in lands is what matters here.
-jest.mock('../ConnectAgentManagerAlert', () => ({
-  ConnectAgentManagerAlert: ({
+jest.mock('../ConnectManagerAlert', () => ({
+  ConnectManagerAlert: ({
     installation,
     message,
     onSignedIn,
@@ -99,8 +99,8 @@ type MockModel = {
 };
 const mockOrganizationSave = jest.fn();
 let mockOrganizationError: Error | null = null;
-jest.mock('../../hooks/useSaveOrganizationModel', () => ({
-  useSaveOrganizationModel: () => ({
+jest.mock('../../hooks/useSaveModel', () => ({
+  useSaveModel: () => ({
     save: (input: { organization?: unknown }) =>
       input.organization ? mockOrganizationSave(input) : mockSave(input),
     isSaving: false,
