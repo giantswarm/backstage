@@ -555,6 +555,23 @@ describe('useSaveOrganizationModel through model-manager', () => {
     },
   );
 
+  it('opens no two pull requests for the file of one model', async () => {
+    mockMode = 'commit';
+    const original = stored(
+      { provider: 'Anthropic' },
+      PAYMENTS.namespace,
+      'model-manager',
+    );
+    const { writes, error } = await save({
+      organization: PAYMENTS,
+      original,
+      values: { ...modelConfigFormValues(original)!, displayName: 'New' },
+      replaceKey: true,
+    });
+    expect(error?.message).toContain('one after the other');
+    expect(writes).toEqual([]);
+  });
+
   it.each([
     ['model-manager', 'update_model', ['update_model']],
     ['agent-manager', 'set_organization_model', []],

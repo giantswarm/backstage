@@ -1633,7 +1633,9 @@ key on credential-api's page, in a new window, and the dialog closes once it
 is saved. In mode commit the dialog shows the pull request instead. Edit
 model's "Enter a new key" switch asks for a new key: after
 the model's changes are saved, or, for a changed endpoint, before the endpoint
-is saved together with the key. The
+is saved together with the key. In mode commit, a model model-manager wrote
+takes its changes and its new key one after the other: each is a pull request
+for the same file. The
 organization page has no Models tab: an organization's models are on
 Customize › Models, filtered by Owner, and its former address
 (`/organizations/<installation>/<name>/models`) lands on Members. Above its

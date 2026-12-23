@@ -501,6 +501,15 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       const changesModel = modelConfigFormChanged(edited, initial);
       if (
         changesModel &&
+        modelManagerReplacesKey &&
+        (await modeOf()).mode === 'commit'
+      ) {
+        throw new Error(
+          'Save the other changes and the new key one after the other: each opens a pull request for the same file, and the two can conflict. Nothing was saved.',
+        );
+      }
+      if (
+        changesModel &&
         musterApi &&
         !changesTls &&
         (await modelManagerTakes(MODEL_MANAGER_TOOLS.updateModel, fields))
