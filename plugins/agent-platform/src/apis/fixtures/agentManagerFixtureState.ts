@@ -2016,8 +2016,9 @@ export class AgentManagerFixtureState {
     const written = this.modelsIn(installation, namespace).find(
       model => model.name === name,
     );
-    if (written && request.create && before === undefined) {
-      written.default = false;
+    if (written && request.create) {
+      written.managedBy = 'model-manager';
+      if (before === undefined) written.default = false;
     }
     return {
       model: { name, default: written?.default === true },
@@ -3953,6 +3954,7 @@ function fixtureModelOf(model: FixtureModelConfig): FixtureModel {
         key: keyNameOf('GeminiVertexAI'),
         projectID: 'fixture-models',
         location: 'europe-west1',
+        managedBy: 'model-manager',
       };
     case 'incomplete':
     case 'organizationIncomplete':

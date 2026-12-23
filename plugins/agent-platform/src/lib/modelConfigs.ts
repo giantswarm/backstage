@@ -452,7 +452,9 @@ export function modelConfigFieldErrors(
       } else if (
         values.noCredential &&
         values.provider === 'OpenAI' &&
-        !values.endpoint.trim()
+        !values.endpoint.trim() &&
+        // A ChatGPT subscription model has neither a key nor an endpoint.
+        !(original?.noCredential && !original.endpoint.trim())
       ) {
         errors.endpoint =
           'Enter the endpoint: without a key, the model needs one of its own.';

@@ -277,7 +277,7 @@ export function ModelConfigFormFields({
             )}
             {!values.noCredential && mode === 'edit' && (
               <Switch
-                label="Enter a new key after saving"
+                label="Enter a new key"
                 isSelected={replaceKey}
                 isDisabled={requiresNewKey}
                 onChange={selected => onReplaceKeyChange?.(selected)}

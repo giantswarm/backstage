@@ -498,6 +498,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     resetOrganization();
     let saved: {
       isDefault: boolean;
+      defaultProblem?: string;
       commit?: CommitResult;
       keyCommit?: CommitResult;
     };
@@ -528,7 +529,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
       // own, stays in a toast until closed.
       toastApi.post({
         title: `Pull request${saved.keyCommit.number ? ` #${saved.keyCommit.number}` : ''} opened`,
-        description: `The new key is in it. ${CONTENT_PULL_REQUEST_NEXT}`,
+        description: `The new key is in it, apart from the other changes: merge both. ${CONTENT_PULL_REQUEST_NEXT}`,
         status: 'success',
         links: [
           { label: 'Review pull request', href: saved.keyCommit.pullRequest },
@@ -547,6 +548,17 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
         timeout: TOAST_TIMEOUT_MS,
       });
       navigate(edit.detailHref);
+      return;
+    }
+    if (saved.defaultProblem) {
+      toastApi.post({
+        title: `Model "${label}" connected, but it is not the default`,
+        description: saved.defaultProblem,
+        status: 'warning',
+      });
+      if (modelsLink) {
+        navigate(modelsLink());
+      }
       return;
     }
     toastApi.post({

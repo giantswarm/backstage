@@ -26,7 +26,7 @@ const PAYMENTS = {
 };
 
 let mockMode: 'apply' | 'commit' = 'apply';
-let hasDefault = true;
+let models: { name: string; default: boolean }[];
 let failsReads = false;
 jest.mock('./useOrganizationContentMode', () => ({
   useOrganizationContentMode: () => async () => mockMode,
@@ -139,10 +139,7 @@ async function save(
       };
     }
     if (failsReads) throw new Error('unavailable: try again');
-    if (tool === 'list_model_configs')
-      return {
-        modelConfigs: hasDefault ? [{ name: 'opus', default: true }] : [],
-      };
+    if (tool === 'list_model_configs') return { modelConfigs: models };
     if (tool === 'get_info') return { namespaces: { default: PLATFORM } };
     writes.push({ tool, args });
     if (options?.urlElicitation) opensPages.push(tool);
@@ -189,7 +186,7 @@ async function save(
 
 beforeEach(() => {
   mockMode = 'apply';
-  hasDefault = true;
+  models = [{ name: 'opus', default: true }];
   failsReads = false;
 });
 
@@ -253,8 +250,18 @@ describe('useSaveOrganizationModel through model-manager', () => {
     expect(saved).toEqual({ isDefault: true });
   });
 
+  it('leaves a namespace whose models have no single default alone', async () => {
+    models = [
+      { name: 'opus', default: false },
+      { name: 'haiku', default: false },
+    ];
+    const { writes, saved } = await save({ values: NEW_MODEL });
+    expect(writes.map(({ tool }) => tool)).toEqual(['create_model']);
+    expect(saved).toEqual({ isDefault: false });
+  });
+
   it('makes the first model of a namespace the default', async () => {
-    hasDefault = false;
+    models = [];
     const { writes, saved } = await save({ values: NEW_MODEL });
     expect(writes.map(({ tool }) => tool)).toEqual([
       'create_model',
@@ -263,13 +270,13 @@ describe('useSaveOrganizationModel through model-manager', () => {
     expect(saved).toEqual({ isDefault: true });
   });
 
-  it('leaves a default chosen while the key was entered', async () => {
-    hasDefault = false;
+  it('is no longer the first beside a model added while the key was entered', async () => {
+    models = [];
     const { writes, saved } = await save(
       { values: NEW_MODEL },
       {
         create_model: () => {
-          hasDefault = true;
+          models = [{ name: 'opus', default: true }];
           return { model: { name: 'sonnet' } };
         },
       },
@@ -279,7 +286,7 @@ describe('useSaveOrganizationModel through model-manager', () => {
   });
 
   it('says the model is added when only the default failed', async () => {
-    const { error } = await save(
+    const { saved } = await save(
       { values: NEW_MODEL, makeDefault: true },
       {
         set_default_model: () => {
@@ -287,14 +294,15 @@ describe('useSaveOrganizationModel through model-manager', () => {
         },
       },
     );
-    expect(error?.message).toMatch(
-      /^The model is added, but it is not the default\./,
-    );
+    expect(saved).toEqual({
+      isDefault: false,
+      defaultProblem: expect.stringContaining('unavailable: try again'),
+    });
   });
 
   it('says the model is added when the default cannot be read again', async () => {
-    hasDefault = false;
-    const { error } = await save(
+    models = [];
+    const { saved } = await save(
       { values: NEW_MODEL },
       {
         create_model: () => {
@@ -303,7 +311,9 @@ describe('useSaveOrganizationModel through model-manager', () => {
         },
       },
     );
-    expect(error?.message).toMatch(/^The model is added/);
+    expect(saved).toMatchObject({
+      defaultProblem: expect.stringContaining('unavailable'),
+    });
   });
 
   it('says a name taken meanwhile is taken', async () => {
@@ -320,6 +330,34 @@ describe('useSaveOrganizationModel through model-manager', () => {
     expect(error?.message).toContain('sonnet');
     expect(error?.message).not.toContain('modelconfigs.kagent.dev');
   });
+
+  it.each([
+    ['TLS verification', { insecureSkipTlsVerify: true }, TOOL_FIELDS],
+    [
+      'these fields',
+      { displayName: 'New' },
+      { ...TOOL_FIELDS, update_model: ['model', 'mode', 'public'] },
+    ],
+  ])(
+    'refuses a change of %s model-manager cannot make to a model it wrote',
+    async (what, change, toolFields) => {
+      const original = stored(
+        { provider: 'Anthropic' },
+        PLATFORM,
+        'model-manager',
+      );
+      const { writes, error } = await save(
+        {
+          original,
+          values: { ...modelConfigFormValues(original)!, ...change },
+        },
+        {},
+        toolFields,
+      );
+      expect(error?.message).toContain(what);
+      expect(writes).toEqual([]);
+    },
+  );
 
   it('updates only what changed', async () => {
     const original = stored({

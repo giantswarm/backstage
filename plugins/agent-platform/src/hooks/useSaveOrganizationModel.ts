@@ -83,6 +83,8 @@ export type SaveOrganizationModelInput = {
 export type SaveOrganizationModelResult = {
   /** Whether the organization's default model is this one after the write. */
   isDefault: boolean;
+  /** Create only: why the model that was added is not the default. */
+  defaultProblem?: string;
   /** Edit only: the model's change is written (before any new key). */
   changed?: boolean;
   /** Edit only: the new key is saved, live. */
@@ -110,7 +112,9 @@ export type SaveOrganizationModelResult = {
  * it elsewhere, and in two cases: a changed TLS verification, which
  * model-manager has no input for, and mode commit, unless model-manager wrote
  * the model. Each manager edits only the files in its own directory of the
- * repository, so a model stays with the one that added its file.
+ * repository, so a model stays with the one that added its file. agent-manager
+ * refuses a model that model-manager wrote, so an edit of one that
+ * model-manager cannot save is refused before anything is written.
  *
  * A stored key is never sent to another address: a changed endpoint of a model
  * with a key is saved together with its new key, by `replace_model_key`, or
@@ -274,14 +278,15 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         providerHasEndpoint(values.provider) &&
         values.insecureSkipTlsVerify !==
           (initial?.insecureSkipTlsVerify ?? false);
+      const isModelManagers =
+        original?.getLabels()?.['app.kubernetes.io/managed-by'] ===
+        MODEL_MANAGER_MANAGED_BY;
       const modelManagerTakes = async (
         tool: AgentModelWriteTool,
         args: Record<string, unknown>,
       ) =>
         musterApi !== undefined &&
-        ((await modeOf()).mode !== 'commit' ||
-          original?.getLabels()?.['app.kubernetes.io/managed-by'] ===
-            MODEL_MANAGER_MANAGED_BY) &&
+        ((await modeOf()).mode !== 'commit' || isModelManagers) &&
         (await modelManagerSupportsModelWrite(musterApi, installation, {
           tool,
           inputs: Object.keys({ ...args, ...place, ...(await modeOf()) }),
@@ -322,10 +327,10 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             'The selected key is no longer available for this provider in the organization namespace. Choose a key again.',
           );
         }
-        const hasDefault = (models: typeof existing) =>
-          models.some(model => model.default);
-        // The first model of a namespace becomes its default.
-        const mayBecomeDefault = makeDefault || !hasDefault(existing);
+        // The first model of a namespace becomes its default. Beside other
+        // models only the person chooses: with several marks agent-manager
+        // reports none of them as the default.
+        const mayBecomeDefault = makeDefault || existing.length === 0;
         const fields = {
           provider: values.provider,
           model: values.model.trim(),
@@ -361,13 +366,15 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             }
             throw modelSettingRefusal(error, values.provider) ?? error;
           });
-          // Entering the key takes a while: a default someone chose meanwhile
-          // stays, unless the person asked for this one.
+          // Entering the key takes a while: with a model someone added
+          // meanwhile, this one is no longer the first.
           try {
             const setsDefault =
               makeDefault ||
               (mayBecomeDefault &&
-                !hasDefault(await client.listModelConfigs(namespace)));
+                (await client.listModelConfigs(namespace)).every(
+                  model => model.name === name,
+                ));
             if (setsDefault) {
               await callModelManagerTool(
                 musterApi,
@@ -380,11 +387,10 @@ export function useSaveOrganizationModel(installation: string | undefined) {
               isDefault: setsDefault || answer.model?.default === true,
             };
           } catch (error) {
-            await invalidateModelReads(queryClient, installation, namespace);
-            throw new Error(
-              `The model is added, but it is not the default. Make it the default on its page. ${(error as Error).message}`,
-              { cause: error },
-            );
+            return {
+              isDefault: false,
+              defaultProblem: `Make it the default on its page. ${(error as Error).message}`,
+            };
           }
         }
         const result = await setModel(
@@ -448,7 +454,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       if (newEndpoint !== undefined) {
         if (!replaceKey) {
           throw new Error(
-            'The new endpoint needs its key: turn on "Enter a new key after saving".',
+            'The new endpoint needs its key: turn on "Enter a new key".',
           );
         }
         if (changesTls) {
@@ -492,6 +498,13 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           changed = !commit;
         }
       } else if (modelConfigFormChanged(edited, initial)) {
+        if (isModelManagers) {
+          throw new Error(
+            `Model Manager added this model and cannot change ${
+              changesTls ? 'its TLS verification' : 'all of these fields'
+            } on this installation yet. Nothing was saved.`,
+          );
+        }
         const displayName = values.displayName.trim();
         const result = await setModel(
           {

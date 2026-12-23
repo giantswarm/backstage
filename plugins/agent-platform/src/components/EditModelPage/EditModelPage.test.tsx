@@ -245,7 +245,7 @@ describe('EditModelPage', () => {
     await renderPage();
 
     expect(
-      screen.getByRole('switch', { name: 'Enter a new key after saving' }),
+      screen.getByRole('switch', { name: 'Enter a new key' }),
     ).toBeInTheDocument();
     expect(
       screen.queryByText('This model cannot be edited from here'),
@@ -369,7 +369,7 @@ describe('EditModelPage', () => {
 
     // The next change, a new key, waits for the merge, and says so.
     await userEvent.click(
-      screen.getByRole('switch', { name: 'Enter a new key after saving' }),
+      screen.getByRole('switch', { name: 'Enter a new key' }),
     );
     const next = screen.getByRole('button', { name: 'Save and enter key' });
     expect(next).toBeDisabled();

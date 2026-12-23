@@ -603,7 +603,7 @@ describe('NewModelPage · editing a model', () => {
       'https://llm.example.com',
     );
     const newKey = screen.getByRole('switch', {
-      name: 'Enter a new key after saving',
+      name: 'Enter a new key',
     });
     expect(newKey).toBeChecked();
     expect(newKey).toBeDisabled();
@@ -654,7 +654,7 @@ describe("NewModelPage · editing an organization's model", () => {
     const save = screen.getByRole('button', { name: 'Save changes' });
     expect(save).toBeDisabled();
     await userEvent.click(
-      screen.getByRole('switch', { name: 'Enter a new key after saving' }),
+      screen.getByRole('switch', { name: 'Enter a new key' }),
     );
     await userEvent.click(
       screen.getByRole('button', { name: 'Save and enter key' }),

@@ -185,6 +185,16 @@ describe('validateModelConfigForm', () => {
     ).toMatch(/^Enter the endpoint/);
   });
 
+  it('saves a ChatGPT subscription model, which has no key and no endpoint', () => {
+    const original = values({ noCredential: true, endpoint: '' });
+    expect(
+      modelConfigFieldErrors(
+        { ...original, displayName: 'Renamed' },
+        { isEdit: true, original },
+      ).endpoint,
+    ).toBeUndefined();
+  });
+
   it('requires the display name on create only', () => {
     // The technical name is filled in from it on create; an existing model
     // made with kubectl may have none and stays saveable as it is.
