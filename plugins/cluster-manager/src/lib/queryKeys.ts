@@ -65,3 +65,35 @@ export function musterChartVersionsQueryKey(
     prereleases,
   ] as const;
 }
+
+/** `get_chart_default_values` of one chart version, as one installation reads it. */
+export function musterChartDefaultValuesQueryKey(
+  installation: string,
+  chart: string,
+  version: string,
+) {
+  return [
+    'muster',
+    'agent-platform',
+    'chart-default-values',
+    installation,
+    chart,
+    version,
+  ] as const;
+}
+
+/** `get_chart_values_schema` of one chart version, as one installation reads it. */
+export function musterChartValuesSchemaQueryKey(
+  installation: string,
+  chart: string,
+  version: string,
+) {
+  return [
+    'muster',
+    'agent-platform',
+    'chart-values-schema',
+    installation,
+    chart,
+    version,
+  ] as const;
+}

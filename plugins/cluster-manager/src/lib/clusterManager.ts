@@ -37,6 +37,8 @@ export const CLUSTER_MANAGER_TOOLS = {
   deleteNodePool: 'delete_node_pool',
   removeModelCache: 'remove_model_cache',
   listChartVersions: 'list_chart_versions',
+  getChartDefaultValues: 'get_chart_default_values',
+  getChartValuesSchema: 'get_chart_values_schema',
   checkAppDeployment: 'check_app_deployment',
   deployApp: 'deploy_app',
 } as const;

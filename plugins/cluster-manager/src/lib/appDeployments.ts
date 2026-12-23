@@ -1,14 +1,14 @@
 /**
  * App deployments: a catalog chart deployed to a workload cluster through
  * cluster-manager (0.41+), as the Software section's Deploy flow sends and
- * reads them. The tools: `list_chart_versions` and `get_chart_default_values`
- * read a chart of a registry on cluster-manager's allow list;
+ * reads them. The tools: `list_chart_versions`, `get_chart_default_values` and
+ * `get_chart_values_schema` read a chart of a registry on cluster-manager's
+ * allow list;
  * `check_app_deployment` is `deploy_app`'s dry run, a tool of its own so
  * muster does not ask the person for it; `deploy_app` writes, after the
  * person approved it where muster asks (giantswarm/giantswarm#40048).
  */
 
-import { load, YAML11_SCHEMA } from 'js-yaml';
 import { parseChartRef } from '@giantswarm/backstage-plugin-gs-common';
 
 import {
@@ -17,6 +17,7 @@ import {
   type ClusterManagerInfo,
   type ClusterWriteResult,
 } from './clusterManager';
+import { loadHelmYaml, yamlErrorPlace } from './helmYaml';
 
 /** `list_chart_versions`: the chart's tags that are a strict semantic version, newest first. */
 export type ChartVersions = {
@@ -36,6 +37,26 @@ export type ChartDefaultValues = {
   version: string;
   hasValues: boolean;
   values: string;
+  note?: string;
+};
+
+/**
+ * `get_chart_values_schema`: the chart version's `values.schema.json` as
+ * shipped, not bundled.
+ */
+export type ChartValuesSchema = {
+  chart: string;
+  version: string;
+  hasSchema: boolean;
+  schema?: unknown;
+  /** The chart's other files the schema references, by their path in the chart. */
+  refs?: Record<string, unknown>;
+  /**
+   * Whether the schema compiles with its references resolved inside the
+   * chart. Where it does not (a reference out of the archive), `note` says
+   * why and `deploy_app` refuses the version.
+   */
+  compiles: boolean;
   note?: string;
 };
 
@@ -76,6 +97,11 @@ export type DeployAppInput = {
    * parsed here, those values would arrive changed.
    */
   values?: string;
+  /**
+   * Values for the deployment's values Secret, as the person's YAML text like
+   * `values`, which wins where both set one: write-only.
+   */
+  secretValues?: string;
   /** Flux's pull credential for a chart from a private registry: write-only. */
   registryUsername?: string;
   registryPassword?: string;
@@ -286,35 +312,52 @@ export function versionSettingsProblem(
   return undefined;
 }
 
-/**
- * The values editor's text as `deploy_app` takes it: as written, none where
- * it holds no value, or why it is no YAML mapping. Only checked here, by the
- * rules of YAML 1.1 as Helm reads values, never sent parsed.
- */
-export function checkAppValues(text: string): {
+/** An editor's values: as `deploy_app` takes them, parsed, or why they cannot be. */
+export type CheckedValues = {
+  /** The text as written; none where it holds no value. */
   values?: string;
+  /** What the text says, for the check against the chart's schema only. */
+  parsed: Record<string, unknown>;
   problem?: string;
-} {
+};
+
+/**
+ * A values editor's text as `deploy_app` takes it: as written, none where it
+ * holds no value, or why it is no YAML mapping. Only checked here, as Helm
+ * reads values (`loadHelmYaml`), never sent parsed. A problem of `secret`
+ * values names its place alone: the parser's message quotes the text.
+ */
+export function checkAppValues(
+  text: string,
+  { secret = false }: { secret?: boolean } = {},
+): CheckedValues {
+  const what = secret ? 'The secret values' : 'The values';
   // Comments only, a hint such as `# replicaCount: 2`: no values. js-yaml
   // refuses a document without content.
   const content = text
     .split('\n')
     .some(line => line.trim() !== '' && !line.trim().startsWith('#'));
   if (!content) {
-    return {};
+    return { parsed: {} };
   }
   try {
-    const parsed = load(text, { schema: YAML11_SCHEMA });
+    const parsed = loadHelmYaml(text);
     if (parsed === null || parsed === undefined) {
-      return {};
+      return { parsed: {} };
     }
     if (typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { problem: 'The values must be a mapping (key: value).' };
+      return {
+        parsed: {},
+        problem: `${what} must be a mapping (key: value).`,
+      };
     }
-    return { values: text };
+    return { values: text, parsed: parsed as Record<string, unknown> };
   } catch (error) {
     return {
-      problem: `The values are no valid YAML: ${(error as Error).message}`,
+      parsed: {},
+      problem: secret
+        ? `${what} are no valid YAML${yamlErrorPlace(error)}.`
+        : `${what} are no valid YAML: ${(error as Error).message}`,
     };
   }
 }

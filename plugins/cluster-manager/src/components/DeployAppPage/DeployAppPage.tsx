@@ -300,6 +300,7 @@ function Frame({
     !form.isDone &&
     Boolean(
       form.valuesText ||
+      form.secretValuesText ||
       form.registryUsername ||
       form.range ||
       form.semverFilter ||
