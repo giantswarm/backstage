@@ -20,8 +20,9 @@ import type {
   DeployAppForm,
 } from '../../../hooks/useDeployAppForm';
 import { useChartValuesFiles } from '../../../hooks/useChartValuesFiles';
-import { bundleChartSchema } from '../../../lib/valuesSchema';
+import { bundleChartSchema } from '../../../lib/chartSchema';
 import { ChartFileTab } from '../ChartFileTab';
+import { NoVersionNote } from '../NoVersionNote';
 import { ValuesSchemaStatus } from '../ValuesSchemaStatus';
 
 /** The editor keeps the last schema it was given: none is an empty one. */
@@ -70,56 +71,68 @@ export function DeployAppConfigurationFields({
         <TabPanel id="values">
           <Flex direction="column" gap="2" pt="3">
             <ValuesField form={form} completions={completions} />
-            <ValuesSchemaStatus form={form} files={files} />
+            {chosenVersion ? (
+              <ValuesSchemaStatus form={form} files={files} />
+            ) : (
+              <NoVersionNote form={form} />
+            )}
           </Flex>
         </TabPanel>
         <TabPanel id="defaults">
           <Flex direction="column" gap="2" pt="3">
-            <ChartFileTab
-              read={files.defaults}
-              what="the chart's default values"
-              isMissing={data => !data.hasValues}
-              missing="This chart ships no values.yaml: it has no default values."
-            >
-              {data => (
-                <FileView
-                  filename="values.yaml"
-                  path={chosenVersion}
-                  content={data.values}
-                  language="yaml"
-                />
-              )}
-            </ChartFileTab>
+            {chosenVersion ? (
+              <ChartFileTab
+                read={files.defaults}
+                what="the chart's default values"
+                isMissing={data => !data.hasValues}
+                missing="This chart ships no values.yaml: it has no default values."
+              >
+                {data => (
+                  <FileView
+                    filename="values.yaml"
+                    path={chosenVersion}
+                    content={data.values}
+                    language="yaml"
+                  />
+                )}
+              </ChartFileTab>
+            ) : (
+              <NoVersionNote form={form} />
+            )}
           </Flex>
         </TabPanel>
         <TabPanel id="schema">
           <Flex direction="column" gap="4" pt="3">
-            <ChartFileTab
-              read={files.schema}
-              what="the chart's schema"
-              isMissing={data => !data.hasSchema}
-              missing="This chart ships no values.schema.json: nothing says which values it takes."
-            >
-              {data => (
-                <>
-                  <FileView
-                    filename="values.schema.json"
-                    path={chosenVersion}
-                    content={JSON.stringify(data.schema, null, 2)}
-                    language="json"
-                  />
-                  {Object.entries(data.refs ?? {}).map(([file, content]) => (
+            {chosenVersion ? (
+              <ChartFileTab
+                read={files.schema}
+                what="the chart's schema"
+                isMissing={data => !data.hasSchema}
+                missing="This chart ships no values.schema.json: nothing says which values it takes."
+              >
+                {data => (
+                  <>
                     <FileView
-                      key={file}
-                      filename={file}
+                      filename="values.schema.json"
                       path={chosenVersion}
-                      content={JSON.stringify(content, null, 2)}
+                      content={JSON.stringify(data.schema, null, 2)}
                       language="json"
                     />
-                  ))}
-                </>
-              )}
-            </ChartFileTab>
+                    {Object.entries(data.refs ?? {}).map(([file, content]) => (
+                      <FileView
+                        key={file}
+                        filename={file}
+                        path={chosenVersion}
+                        content={JSON.stringify(content, null, 2)}
+                        language="json"
+                      />
+                    ))}
+                  </>
+                )}
+              </ChartFileTab>
+            ) : (
+              <NoVersionNote form={form} />
+            )}
           </Flex>
         </TabPanel>
       </Tabs>

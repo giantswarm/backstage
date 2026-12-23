@@ -604,6 +604,22 @@ const TEMPLATES: Template[] = [
   },
   {
     kind: 'Component',
+    name: 'preview-tool',
+    description: 'A tool without a stable release yet.',
+    type: 'helm-chart',
+    annotations: {
+      'giantswarm.io/helmcharts':
+        'gsoci.azurecr.io/charts/giantswarm/preview-tool',
+    },
+    owner: 'team-cedar',
+    lifecycle: 'experimental',
+    tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
+    pageShows:
+      'Deploy of a chart with pre-releases only: the Version step lists none until they are included. With a version range (Advanced) and no version, the Configuration step says that no version is known, so there are no defaults and no schema to show.',
+    deploymentsShows: 'A chart no environment runs: Not deployed.',
+  },
+  {
+    kind: 'Component',
     name: 'search',
     description: 'Full-text search over the shop’s products.',
     type: 'service',

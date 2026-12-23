@@ -8700,6 +8700,7 @@ __metadata:
     ajv-draft-04: "npm:^1.0.0"
     ajv-formats: "npm:^3.0.1"
     js-yaml: "npm:^5.0.0"
+    re2js: "npm:^2.11.0"
     react: "npm:^16.13.1 || ^17.0.0 || ^18.0.0"
   peerDependencies:
     react: ^16.13.1 || ^17.0.0 || ^18.0.0
@@ -40497,6 +40498,13 @@ __metadata:
   version: 1.0.2
   resolution: "re2-wasm@npm:1.0.2"
   checksum: 10c0/49f2026e4ad12da3d34cc27004f7005b6986123be6f60e8f5621717e8d6bdd1e74b5ac1ea79e47a6740023d11dc8ac91f5e6e1f5f18382642ce58074d304ad16
+  languageName: node
+  linkType: hard
+
+"re2js@npm:^2.11.0":
+  version: 2.11.0
+  resolution: "re2js@npm:2.11.0"
+  checksum: 10c0/02b07ac9bc73559be825e04fb6eaed833a517f86bd083b04dc7551d6fff0c8b94ab04f6b402aac685859aa08af8a145a8916589d79885f71927caebbb76c3b83
   languageName: node
   linkType: hard
 

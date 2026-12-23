@@ -1359,6 +1359,12 @@ export default [
       said: /only checked by the review/,
     },
     {
+      name: 'no version known',
+      entity: 'preview-tool',
+      range: '>=2.5.0-0',
+      said: /No version of this chart is known/,
+    },
+    {
       name: 'schema out of the chart',
       entity: 'observability-charts',
       chart: /prometheus-blackbox-exporter/,
@@ -1370,7 +1376,7 @@ export default [
       chart: /grafana-agent/,
       said: /Could not read the chart's schema/,
     },
-  ].map(({ name, entity, chart, tab, said }) => ({
+  ].map(({ name, entity, chart, range, tab, said }) => ({
     // The Configuration step where the chart's files are not the usual ones.
     name: `Deploy app · ${name}`,
     path: `/software/apps/deploy?entity=component%3Adefault%2F${entity}`,
@@ -1382,6 +1388,10 @@ export default [
         await page.locator('.bui-SelectTrigger').first().click();
         await page.getByRole('option', { name: chart }).click();
         await page.getByRole('listbox').waitFor({ state: 'hidden' });
+      }
+      if (range) {
+        await page.getByRole('button', { name: /^Advanced/ }).click();
+        await page.getByRole('textbox', { name: /Version range/ }).fill(range);
       }
       await footerButton(page, 'Next').press('Enter');
       await page.getByRole('button', { name: /Workload cluster/ }).click();

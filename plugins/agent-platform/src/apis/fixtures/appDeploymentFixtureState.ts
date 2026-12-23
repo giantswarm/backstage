@@ -106,6 +106,9 @@ const VERSIONS = [
   '1.9.3',
 ];
 
+/** Charts (by their name) without a stable release: none is listed at first. */
+const PRERELEASES_ONLY = new Set(['preview-tool']);
+
 /** `deploy_app`'s arguments, as the portal sends them. */
 type DeployAppArgs = Record<string, unknown>;
 
@@ -161,12 +164,15 @@ export class AppDeploymentFixtureState {
 
   listChartVersions(args: Record<string, unknown>): ChartVersions {
     const chart = String(args.chart ?? '');
-    this.allowed(chart);
+    const { name } = this.allowed(chart);
     const prereleases = args.includePrereleases === true;
+    const versions = PRERELEASES_ONLY.has(name)
+      ? VERSIONS.filter(isPrerelease)
+      : VERSIONS;
     return {
       chart,
-      versions: prereleases ? VERSIONS : VERSIONS.filter(v => !isPrerelease(v)),
-      latestStable: VERSIONS.find(v => !isPrerelease(v)),
+      versions: prereleases ? versions : versions.filter(v => !isPrerelease(v)),
+      latestStable: versions.find(v => !isPrerelease(v)),
       prereleases,
       ignoredTags: 1,
     };

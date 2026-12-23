@@ -15,10 +15,16 @@ import Ajv2019 from 'ajv/dist/2019';
 import Ajv2020 from 'ajv/dist/2020';
 import Ajv04 from 'ajv-draft-04';
 import addFormats from 'ajv-formats';
+import { RE2JS } from 're2js';
 
 import type { ChartValuesSchema } from './appDeployments';
+import {
+  bundleChartSchema,
+  draftOf,
+  isObject,
+  isOldDraft,
+} from './chartSchema';
 import { CHECKED_FORMATS, checkableSchema } from './checkableSchema';
-import { goRegExp } from './goRegExp';
 
 type Values = Record<string, unknown>;
 
@@ -37,101 +43,6 @@ export type ValuesCheck = {
   isPartial: boolean;
 };
 
-/** Where the chart's referenced files sit in the bundled schema. */
-const FILES_KEY = 'x-chart-files';
-
-/** What a reference may point into beside a `$ref`. */
-const KEPT_WITH_REF = new Set(['$ref', '$defs', 'definitions']);
-
-/** A chart file as a URL, for relative references only: nothing reads it. */
-const CHART_BASE = 'chart://archive/';
-
-/**
- * The schema and the chart files it references as one document: a relative
- * `$ref` to a file cluster-manager sent becomes a reference inside the
- * document. Any other reference stays as it is, and resolves to nothing.
- */
-export function bundleChartSchema(
-  schema: unknown,
-  refs: Record<string, unknown> = {},
-): unknown {
-  const names = Object.keys(refs);
-  const pointers = new Map([
-    [`${CHART_BASE}values.schema.json`, '#'],
-    ...names.map((name, index): [string, string] => [
-      new URL(encodeURI(name), CHART_BASE).href,
-      `#/${FILES_KEY}/${index}`,
-    ]),
-  ]);
-
-  const isRootOld = isOldDraft(schema);
-
-  const bundled = (document: unknown, file: string): unknown => {
-    if (!isObject(document)) {
-      return document;
-    }
-    // The document's own address, which its references may use: they are
-    // rewritten to where it sits now. Its draft is the root's.
-    const { $id, id, $schema: _draft, ...rest } = document;
-    const own = $id ?? id;
-    const isOld = isOldDraft(document);
-    const fileUrl = new URL(encodeURI(file), CHART_BASE).href;
-    const base = (typeof own === 'string' && resolved(own, fileUrl)) || fileUrl;
-    const here = pointers.get(fileUrl) ?? '#';
-
-    const pointerOf = (ref: string): string | undefined => {
-      const target = resolved(ref, base);
-      if (!target) {
-        return undefined;
-      }
-      const [address, fragment = ''] = target.split('#');
-      const pointer =
-        address === base.split('#')[0] ? here : pointers.get(address);
-      if (pointer === undefined) {
-        return undefined;
-      }
-      // An anchor's name holds in the whole document.
-      return fragment && !fragment.startsWith('/')
-        ? `#${fragment}`
-        : `${pointer}${fragment}`;
-    };
-    const rewrite = (node: unknown): unknown => {
-      if (Array.isArray(node)) {
-        return node.map(rewrite);
-      }
-      if (!isObject(node)) {
-        return node;
-      }
-      // Up to draft-07 what stands beside a `$ref` is ignored. Ajv's option
-      // for it holds for the root's draft, and never for a `type`.
-      const isIgnored = (key: string) =>
-        isOld &&
-        typeof node.$ref === 'string' &&
-        (key === 'type' || (!isRootOld && !KEPT_WITH_REF.has(key)));
-      const entries = Object.entries(node).filter(([key]) => !isIgnored(key));
-      return Object.fromEntries(
-        entries.map(([key, value]) => [
-          key,
-          key === '$ref' && typeof value === 'string'
-            ? (pointerOf(value) ?? value)
-            : rewrite(value),
-        ]),
-      );
-    };
-    return rewrite(rest);
-  };
-
-  const root = bundled(schema, 'values.schema.json');
-  return names.length > 0 && isObject(root)
-    ? {
-        ...root,
-        [FILES_KEY]: Object.fromEntries(
-          names.map((name, index) => [index, bundled(refs[name], name)]),
-        ),
-      }
-    : root;
-}
-
 /**
  * The check of a chart version's schema; `undefined` where the portal cannot
  * run it (a reference to nothing it has). Neither compiling nor checking
@@ -143,11 +54,6 @@ export function compileValuesCheck(
   try {
     const { schema, isPartial } = checkableSchema(
       bundleChartSchema(answer.schema, answer.refs),
-      {
-        root: isOldDraft(answer.schema),
-        files: Object.values(answer.refs ?? {}).map(isOldDraft),
-      },
-      FILES_KEY,
     );
     const validate = ajvFor(answer.schema).compile(schema as object | boolean);
     return {
@@ -177,9 +83,10 @@ export function compileValuesCheck(
 function ajvFor(schema: unknown): Ajv {
   const draft = draftOf(schema);
   const isOld = isOldDraft(schema);
-  // Reached for patterns `checkableSchema` left in only.
-  const regExp = (pattern: string) => goRegExp(pattern) ?? new RegExp(pattern);
-  regExp.code = 'goRegExp';
+  // Go's own syntax, and as there no pattern takes more than linear time:
+  // JavaScript's engine would let a chart's `^(a+)*$` freeze the page.
+  const regExp = (pattern: string) => RE2JS.compile(pattern);
+  regExp.code = 'RE2JS.compile';
   const options: Options = {
     allErrors: true,
     strict: false,
@@ -210,18 +117,8 @@ function ajvFor(schema: unknown): Ajv {
       message: ({ schemaCode }) => str`must be multiple of ${schemaCode}`,
     },
   });
+  ajv.addFormat('regex', isGoPattern);
   return addFormats(ajv, [...CHECKED_FORMATS]);
-}
-
-function draftOf(schema: unknown): string {
-  return isObject(schema) && typeof schema.$schema === 'string'
-    ? schema.$schema
-    : '';
-}
-
-/** Up to draft-07. */
-function isOldDraft(schema: unknown): boolean {
-  return /draft-0[467]/.test(draftOf(schema));
 }
 
 /**
@@ -328,14 +225,11 @@ function isInLayer(layer: Values, pointer: string): boolean {
   return true;
 }
 
-function resolved(ref: string, base: string): string | undefined {
+function isGoPattern(text: string): boolean {
   try {
-    return new URL(ref, base).href;
+    RE2JS.compile(text);
+    return true;
   } catch {
-    return undefined;
+    return false;
   }
-}
-
-function isObject(value: unknown): value is Values {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

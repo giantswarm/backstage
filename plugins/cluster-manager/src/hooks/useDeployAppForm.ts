@@ -199,6 +199,10 @@ export function useDeployAppForm({
   const valuesText = valuesOf[chart?.url ?? ''] ?? '';
   const setValuesText = (text: string) =>
     setValuesOf(all => ({ ...all, [chart?.url ?? '']: text }));
+  /** Text typed for any chart: leaving the flow loses it. */
+  const hasTypedValues = [...Object.values(valuesOf), secretValuesText].some(
+    text => text !== '',
+  );
   const checkedValues = checkAppValues(valuesText);
   const checkedSecretValues = checkAppValues(secretValuesText, {
     secret: true,
@@ -567,6 +571,7 @@ export function useDeployAppForm({
     // Configuration
     valuesText,
     setValuesText: changed(setValuesText),
+    hasTypedValues,
     checkedValues,
     secretValuesText,
     setSecretValuesText: changed(changeSecretValues),

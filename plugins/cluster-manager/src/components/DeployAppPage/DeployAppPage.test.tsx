@@ -64,6 +64,8 @@ const UNLISTED: DeployableChart = {
   name: 'toolbox',
 };
 
+/** The versions listed of every chart, set per test. */
+let mockVersions: string[];
 /** The entity's charts and where they are offered, set per test. */
 let mockCharts: DeployableChart[] = [CHART];
 let mockOffers: AppDeploymentOffers;
@@ -119,8 +121,8 @@ jest.mock('../../hooks/useAppDeploymentOffer', () => ({
   useChartVersions: () => ({
     versions: {
       chart: CHART.url,
-      versions: ['1.1.0', '1.0.0'],
-      latestStable: '1.1.0',
+      versions: mockVersions,
+      latestStable: mockVersions[0],
       prereleases: false,
     },
     isLoading: false,
@@ -450,6 +452,7 @@ beforeEach(() => {
     schema: async () => ({ hasSchema: true, schema: SCHEMA, compiles: true }),
   };
   mockCheckRefusal = undefined;
+  mockVersions = ['1.1.0', '1.0.0'];
   mockNotConnected = false;
   mockPartial = false;
   mockRequests.clear();
@@ -1298,7 +1301,7 @@ describe('DeployAppPage', () => {
       [
         'leaves a rule out',
         'hosts: a',
-        { pattern: '\\Qa\\E' },
+        { format: 'email' },
         /^No mismatch with the schema of 1\.1\.0 found\. Some/,
       ],
       [
@@ -1312,7 +1315,10 @@ describe('DeployAppPage', () => {
         values: async () => ({ hasValues: true, values: defaults }),
         schema: async () => ({
           hasSchema: true,
-          schema: { properties: { hosts } },
+          schema: {
+            $schema: 'http://json-schema.org/draft-07/schema#',
+            properties: { hosts },
+          },
           compiles: true,
         }),
       };
@@ -1438,6 +1444,60 @@ describe('DeployAppPage', () => {
       expect(
         screen.getByRole('textbox', { name: 'Secret values' }),
       ).toHaveValue('');
+    });
+
+    it('asks for nothing while no version is known, and goes on', async () => {
+      mockVersions = [];
+      const user = userEvent.setup();
+      const { callTool } = await renderPage();
+      await screen.findByRole('heading', { name: 'Choose the version' });
+      await user.click(screen.getByRole('button', { name: /^Advanced/ }));
+      await user.type(
+        screen.getByRole('textbox', { name: /Version range/ }),
+        '>=1.0.0-0',
+      );
+      await toConfiguration(user);
+      for (const tab of ['Values', 'Defaults', 'Schema']) {
+        await user.click(screen.getByRole('tab', { name: tab }));
+        expect(
+          await screen.findByText(/^No version of this chart is known yet/),
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByRole('button', { name: 'Try again' }),
+        ).not.toBeInTheDocument();
+      }
+      expect(
+        callTool.mock.calls.filter(([name]) => /get_chart/.test(name)),
+      ).toEqual([]);
+
+      await user.click(screen.getByRole('tab', { name: 'Values' }));
+      await user.type(await valuesEditor(), 'replicaCount: 2');
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      expect(
+        await screen.findByRole('heading', { name: 'Review and deploy' }),
+      ).toBeInTheDocument();
+    });
+
+    it('asks before Cancel discards the values of another chart', async () => {
+      mockCharts = [CHART, UNLISTED];
+      // Another environment deploys the second: the cluster goes too.
+      mockOffers = offered(mockCharts, chart =>
+        chart === CHART ? ['inst-1'] : ['inst-2'],
+      );
+      const user = userEvent.setup();
+      await renderPage();
+      await toConfiguration(user);
+      await user.type(await valuesEditor(), 'replicaCount: 2');
+      await user.click(screen.getByRole('button', { name: 'Back' }));
+      await user.click(await screen.findByRole('button', { name: 'Back' }));
+      await user.click(await screen.findByRole('button', { name: /Chart/ }));
+      await user.click(
+        await screen.findByRole('option', { name: /charts\.example\.org/ }),
+      );
+      await user.click(screen.getByRole('link', { name: 'Cancel' }));
+      expect(
+        await screen.findByRole('button', { name: 'Discard changes' }),
+      ).toBeInTheDocument();
     });
 
     it('sends the secret values as written and never shows them again', async () => {

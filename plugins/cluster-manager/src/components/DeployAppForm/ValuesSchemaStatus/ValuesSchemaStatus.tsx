@@ -5,10 +5,8 @@ import { LoadingIndicator } from '@giantswarm/backstage-plugin-ui-react';
 import type { DeployAppForm } from '../../../hooks/useDeployAppForm';
 import type { useChartValuesFiles } from '../../../hooks/useChartValuesFiles';
 import { loadHelmYaml } from '../../../lib/helmYaml';
-import {
-  compileValuesCheck,
-  type SchemaProblem,
-} from '../../../lib/valuesSchema';
+import { useCompiledValuesCheck } from '../../../hooks/useCompiledValuesCheck';
+import type { SchemaProblem } from '../../../lib/valuesSchema';
 import { ChartFileFailure } from '../ChartFileTab';
 
 /** How long the person pauses before the values are checked. */
@@ -31,10 +29,7 @@ export function ValuesSchemaStatus({
   files: ReturnType<typeof useChartValuesFiles>;
 }) {
   const answer = schema.data;
-  const check = useMemo(
-    () => (answer?.compiles ? compileValuesCheck(answer) : undefined),
-    [answer],
-  );
+  const { check, isLoading: isCompiling } = useCompiledValuesCheck(answer);
   const defaultValues = useMemo(
     () => parsedDefaults(defaults.data?.values),
     [defaults.data],
@@ -62,7 +57,11 @@ export function ValuesSchemaStatus({
     [check, defaultValues, settled],
   );
 
-  if (schema.isLoading || (answer?.compiles && defaults.isLoading)) {
+  if (
+    schema.isLoading ||
+    isCompiling ||
+    (answer?.compiles && defaults.isLoading)
+  ) {
     return <LoadingIndicator label="Reading the chart's schema…" />;
   }
   if (!answer) {

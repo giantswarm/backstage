@@ -117,15 +117,19 @@ const TENANTS_VALUES = `
 # Who may write logs.
 tenants:
   - name: bramble-heather
+    contact: ops@localhost
   - name: nettle-ivy
 `;
 
-/** Objects to compare, and a pattern only Go matches: checked in part. */
+/** Objects to compare, and a format the portal leaves to the review. */
 const TENANTS_SCHEMA = {
   uniqueItems: true,
   items: {
     type: 'object',
-    properties: { name: { type: 'string', pattern: '^(?-s).+$' } },
+    properties: {
+      name: { type: 'string' },
+      contact: { type: 'string', format: 'email' },
+    },
   },
 };
 
@@ -181,6 +185,8 @@ export function chartValuesFilesOf(
         values: `${files.values}${TENANTS_VALUES}`,
         schema: {
           ...files.schema,
+          // Formats are checked up to this draft only.
+          $schema: 'http://json-schema.org/draft-07/schema#',
           properties: { ...files.schema.properties, tenants: TENANTS_SCHEMA },
         },
         refs: files.refs,

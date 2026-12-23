@@ -1,5 +1,6 @@
+import { bundleChartSchema } from './chartSchema';
 import { loadHelmYaml } from './helmYaml';
-import { bundleChartSchema, compileValuesCheck } from './valuesSchema';
+import { compileValuesCheck } from './valuesSchema';
 
 const yaml = (text: string) =>
   (text ? loadHelmYaml(text) : {}) as Record<string, unknown>;
@@ -123,11 +124,6 @@ describe('compileValuesCheck', () => {
     ).toEqual(['/ref: must be string']);
   });
 
-  it('takes a pattern that escapes as Go allows', () => {
-    const pattern = { properties: { a: { pattern: '^[a-z\\-]+$' } } };
-    expect(problems(pattern, 'a: b-c')).toEqual([]);
-  });
-
   const isPartial = (schemaOf: unknown) =>
     compileValuesCheck({ schema: schemaOf })?.isPartial;
 
@@ -192,35 +188,68 @@ describe('compileValuesCheck', () => {
     expect(isPartial(patterns)).toBe(false);
   });
 
-  it('leaves out a pattern JavaScript cannot match, and nothing else', () => {
-    const patterns = {
+  it.each([
+    ['^\\pL+$', 'ä', true],
+    ['^[[:alpha:]]+$', 'a1', false],
+    ['^\\Qa.b\\E$', 'axb', false],
+    ['^(?-s).$', 'a', true],
+    ['(?i)^AbC$', 'aBc', true],
+    ['^\\s$', '\u00a0', false],
+    ['^[a-z\\-]+$', 'b-c', true],
+  ])("reads the pattern %s in Go's syntax", (pattern, value, matches) => {
+    const check = compileValuesCheck({
+      schema: { properties: { a: { pattern } } },
+    });
+    const found = check?.problemsOf({
+      defaults: {},
+      secretValues: {},
+      values: { a: value },
+    });
+    expect(found).toHaveLength(matches ? 0 : 1);
+    expect(check?.isPartial).toBe(false);
+  });
+
+  it('matches a pattern of nested repeats in linear time', () => {
+    // JavaScript's own engine takes 15 seconds for 32 letters.
+    const started = performance.now();
+    expect(
+      problems(
+        { properties: { a: { pattern: '^([a-z0-9]+)*$' } } },
+        `a: ${'a'.repeat(20_000)}_`,
+      ),
+    ).toHaveLength(1);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('leaves out a format it cannot check, and nothing else', () => {
+    const formats = {
+      $schema: 'http://json-schema.org/draft-07/schema#',
       properties: {
-        a: { type: 'string', pattern: '\\Qa.b\\E' },
-        // A key of these names is no rule.
+        a: { type: 'string', format: 'email' },
+        // Keys of these names are no rules.
         pattern: { type: 'string' },
         format: { type: 'string' },
       },
-      default: { pattern: '\\Qa\\E' },
+      default: { format: 'email' },
     };
-    expect(problems(patterns, 'a: x')).toEqual([]);
-    expect(problems(patterns, 'a: 1\npattern: 1')).toEqual([
+    expect(problems(formats, 'a: x')).toEqual([]);
+    expect(problems(formats, 'a: 1\nformat: 1')).toEqual([
       '/a: must be string',
-      '/pattern: must be string',
+      '/format: must be string',
     ]);
-    expect(isPartial(patterns)).toBe(true);
-    expect(
-      isPartial({ ...patterns, properties: { a: { type: 'string' } } }),
-    ).toBe(false);
+    expect(isPartial(formats)).toBe(true);
+    expect(isPartial({ ...formats, properties: {} })).toBe(false);
   });
 
   it.each<[string, object]>([
-    ['not', { not: { pattern: '\\Qa\\E' } }],
-    ['not by $ref', { not: { $ref: '#/$defs/quoted' } }],
-    ['oneOf', { oneOf: [{ pattern: '\\Qa\\E' }, { pattern: '^b$' }] }],
-    ['if', { if: { pattern: '\\Qa\\E' }, then: { const: 'a' } }],
+    ['not', { not: { format: 'email' } }],
+    ['not by $ref', { not: { $ref: '#/definitions/mail' } }],
+    ['oneOf', { oneOf: [{ format: 'email' }, { pattern: '^b$' }] }],
+    ['if', { if: { format: 'email' }, then: { const: 'a' } }],
   ])('reports no mismatch for a rule left out under %s', (_, rule) => {
     const schemaOf = {
-      $defs: { quoted: { pattern: '\\Qa\\E' } },
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      definitions: { mail: { format: 'email' } },
       properties: { v: { ...rule, type: 'string' } },
     };
     expect(problems(schemaOf, 'v: b')).toEqual([]);
@@ -228,16 +257,11 @@ describe('compileValuesCheck', () => {
     expect(isPartial(schemaOf)).toBe(true);
   });
 
-  it('reports no key as additional that a pattern left out may allow', () => {
-    expect(
-      problems(
-        {
-          patternProperties: { '\\Qa.b\\E': {} },
-          additionalProperties: false,
-        },
-        'a.b: 1',
-      ),
-    ).toEqual([]);
+  it('leaves a value that looks like a schema alone', () => {
+    const data = {
+      properties: { a: { enum: [{ format: 'email', $ref: 'x' }] } },
+    };
+    expect(problems(data, 'a: { format: email, $ref: x }')).toEqual([]);
   });
 
   // Checked against cluster-manager's validator, jsonschema v6.0.3.
@@ -247,7 +271,7 @@ describe('compileValuesCheck', () => {
     ['iso-time', 'x', false],
     ['email', 'a@localhost', true],
     ['uri', 'https://ä.example', true],
-    ['regex', '(?i)a', true],
+    ['regex', '(?i)a', false],
   ])('refuses nothing for the format %s', (format, value, partial) => {
     const formats = {
       $schema: 'http://json-schema.org/draft-07/schema#',
