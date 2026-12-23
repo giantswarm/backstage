@@ -354,9 +354,9 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           ...(configuration.endpoint
             ? { baseUrl: configuration.endpoint }
             : {}),
-          ...(organization
-            ? newModelSettingsArguments(values.provider, values)
-            : {}),
+          // For the installation's models too: agent-manager turns prompt caching
+          // on for every new Anthropic model, model-manager only when asked.
+          ...newModelSettingsArguments(values.provider, values),
           ...newModelCredential(values, existingCredential),
         };
         if (
@@ -474,13 +474,13 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           );
         }
       }
-      const newBaseUrl =
+      const newEndpointArgument =
         newEndpoint === undefined ? {} : { baseUrl: newEndpoint };
       const modelManagerReplacesKey =
         replaceKey &&
         (await modelManagerTakes(MODEL_MANAGER_TOOLS.replaceModelKey, {
           requestId: '',
-          ...newBaseUrl,
+          ...newEndpointArgument,
         }));
       if (replaceKey && !modelManagerReplacesKey) {
         if (newEndpoint !== undefined) {
@@ -587,7 +587,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
               name,
               ...place,
               requestId,
-              ...newBaseUrl,
+              ...newEndpointArgument,
               ...writeMode,
             });
           }
