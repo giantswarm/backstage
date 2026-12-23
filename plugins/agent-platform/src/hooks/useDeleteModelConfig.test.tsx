@@ -578,7 +578,7 @@ describe('through model-manager', () => {
     mockDescribeTool.mockResolvedValue(agentModels);
     mockCallTool.mockImplementation(async (tool: string, args) => {
       switch (tool) {
-        case 'x_model-manager_list_models':
+        case 'x_model-manager_get_model':
           return { namespace, models: [] };
         case DELETE_MODEL:
           return onDelete(args);

@@ -124,6 +124,7 @@ export async function modelManagerAcceptsWriteArguments(
     inputs = [],
     namespace,
     place,
+    name,
   }: {
     tool: AgentModelWriteTool;
     /** The arguments the write sends beyond the model's name and place. */
@@ -131,6 +132,8 @@ export async function modelManagerAcceptsWriteArguments(
     namespace: string;
     /** The model's organization, as the model tools take it. */
     place: { organization?: string; public?: true };
+    /** The stored model the write is for; none for a create. */
+    name?: string;
   },
 ): Promise<boolean> {
   const detail = await musterApi
@@ -152,8 +155,11 @@ export async function modelManagerAcceptsWriteArguments(
   const resolved = await callModelManagerTool<{ namespace: string }>(
     musterApi,
     installation,
-    MODEL_MANAGER_TOOLS.listAgentModels,
-    place,
+    // A person may hold rights on one named model only, which no list allows.
+    name === undefined
+      ? MODEL_MANAGER_TOOLS.listAgentModels
+      : MODEL_MANAGER_TOOLS.getAgentModel,
+    name === undefined ? place : { name, ...place },
   ).catch(error => {
     // model-manager with agent wiring off lists the tools and refuses them.
     if (

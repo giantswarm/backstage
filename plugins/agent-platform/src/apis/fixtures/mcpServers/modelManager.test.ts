@@ -492,6 +492,13 @@ describe('the fixture model-manager', () => {
           baseUrl: 'https://llm.example.com',
         }),
       ).rejects.toThrow(/replace_model_key/);
+      await expect(
+        call(server, 'replace_model_key', {
+          name: 'keyed',
+          requestId: 'second',
+          baseUrl: 'http://llm.example.com',
+        }),
+      ).rejects.toThrow(/https/);
       expect(modelOf('keyed')).toEqual(before);
     });
 

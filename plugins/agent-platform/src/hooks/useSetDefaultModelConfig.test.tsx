@@ -336,7 +336,7 @@ it('sets the default through Model Manager when the model operation is available
     inputSchema: { properties: { name: {}, organization: {} } },
   });
   mockCallTool.mockImplementation(async (tool: string) =>
-    tool === 'x_model-manager_list_models' ? { namespace: 'kagent' } : {},
+    tool === 'x_model-manager_get_model' ? { namespace: 'kagent' } : {},
   );
   const { result } = setup();
   await act(async () => {

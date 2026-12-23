@@ -226,7 +226,7 @@ describe("a model's key through model-manager", () => {
     });
     const callTool = jest.fn(async (tool: string, ...rest: unknown[]) => {
       switch (tool) {
-        case 'x_model-manager_list_models':
+        case 'x_model-manager_get_model':
           return { namespace, models: [] };
         case REPLACE_KEY:
           return answer();

@@ -111,7 +111,7 @@ export function ModelConfigFormFields({
     isOllama ||
     (mode === 'create' && values.provider === 'OpenAI' && values.noCredential);
   let endpointDescription =
-    'Leave empty for the provider’s own endpoint, or set a compatible one like vLLM, llama.cpp or OpenRouter.';
+    'Leave empty for the provider’s own endpoint, or set a compatible one like vLLM, llama.cpp or OpenRouter. One that takes a key needs https.';
   if (isOllama) {
     endpointDescription = 'Enter the Ollama server to talk to.';
   } else if (requiresEndpoint) {

@@ -69,19 +69,22 @@ export function modelManagerFixtureServer(
       const models = agents.listModelConfigs(installation, namespace);
       return {
         namespace,
-        models: models.map(model => ({
-          namespace,
-          name: model.name,
-          provider: model.provider,
-          model: model.model,
-          displayName: model.displayName,
-          default: model.default,
-          accepted: model.accepted,
-          keyState: model.resolvedRefs === false ? 'unresolved' : 'resolved',
-          ready: model.accepted === true && model.resolvedRefs !== false,
-          message: model.message ?? '',
-        })),
+        models: models.map(model => agentModel(namespace, model)),
       };
+    },
+    [MODEL_MANAGER_TOOLS.getAgentModel]: (args, { installation }) => {
+      const agents = agentManagerFixtureState();
+      const { namespace } = organizationPlace(agents, installation, args, {
+        optional: true,
+      });
+      const name = text(args, 'name');
+      const model = agents
+        .listModelConfigs(installation, namespace)
+        .find(candidate => candidate.name === name);
+      if (!model) {
+        throw new Error(`not_found: ModelConfig ${namespace}/${name}`);
+      }
+      return agentModel(namespace, model);
     },
     [MODEL_MANAGER_TOOLS.createModel]: (args, { installation }) =>
       writeAgentModel(installation, args, {
@@ -314,6 +317,27 @@ export function modelManagerFixtureServer(
         },
       },
     },
+  };
+}
+
+/** A model agents call, as `list_models` and `get_model` answer it. */
+function agentModel(
+  namespace: string,
+  model: ReturnType<
+    ReturnType<typeof agentManagerFixtureState>['listModelConfigs']
+  >[number],
+) {
+  return {
+    namespace,
+    name: model.name,
+    provider: model.provider,
+    model: model.model,
+    displayName: model.displayName,
+    default: model.default,
+    accepted: model.accepted,
+    keyState: model.resolvedRefs === false ? 'unresolved' : 'resolved',
+    ready: model.accepted === true && model.resolvedRefs !== false,
+    message: model.message ?? '',
   };
 }
 

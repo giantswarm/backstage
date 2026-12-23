@@ -72,6 +72,7 @@ export function useSetDefaultModelConfig() {
             inputs: Object.keys(modeArgument(mode)),
             namespace,
             place,
+            name: modelConfig.getName(),
           }))
         ) {
           const result = await setDefaultModel(musterApi, installation, {

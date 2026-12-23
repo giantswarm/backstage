@@ -2057,6 +2057,12 @@ export class AgentManagerFixtureState {
       );
     }
     this.mustNotBeHelms(model);
+    if (baseUrl?.toLowerCase().startsWith('http:')) {
+      throw refusal(
+        'invalid_request',
+        'a model with a key needs an https baseUrl, or the key is sent unencrypted',
+      );
+    }
     if (mode === 'commit') {
       return { mode, commit: modelManagerPullRequest('replace-key', name) };
     }

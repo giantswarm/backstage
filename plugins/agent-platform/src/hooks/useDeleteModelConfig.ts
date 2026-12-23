@@ -143,6 +143,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
         inputs: Object.keys(options),
         namespace,
         place,
+        name,
       }))
     ) {
       return deleteAgentModel(musterApi, cluster, { name, ...options });

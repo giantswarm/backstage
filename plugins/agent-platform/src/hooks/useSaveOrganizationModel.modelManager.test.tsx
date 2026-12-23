@@ -31,6 +31,7 @@ let mockMode: 'apply' | 'commit' = 'apply';
 let models: { name: string; default: boolean }[];
 let failsReads = false;
 let wiringDisabled = false;
+let mayNotList = false;
 /** The models that carry the default mark. */
 let marked: string[] = [];
 jest.mock('./useOrganizationContentMode', () => ({
@@ -148,7 +149,10 @@ async function save(
     options?: { urlElicitation?: boolean },
   ) => {
     const tool = name.replace(/^x_(model|agent)-manager_/, '');
-    if (tool === 'list_models') {
+    if (tool === 'list_models' || tool === 'get_model') {
+      if (tool === 'list_models' && mayNotList) {
+        throw new Error('forbidden: you may not list modelconfigs');
+      }
       if (wiringDisabled) {
         throw new Error('unsupported: agent wiring is disabled');
       }
@@ -219,6 +223,7 @@ beforeEach(() => {
   models = [{ name: 'opus', default: true }];
   failsReads = false;
   wiringDisabled = false;
+  mayNotList = false;
   marked = [];
 });
 
@@ -546,6 +551,18 @@ describe('useSaveOrganizationModel through model-manager', () => {
       expect(error?.message).toMatch(/two pull requests for the same file/);
       expect(writes).toEqual([]);
     });
+  });
+
+  it('edits a model for a person who may read and change only that one', async () => {
+    mayNotList = true;
+    const original = stored({ provider: 'Anthropic' });
+    const { writes } = await save({
+      original,
+      values: { ...modelConfigFormValues(original)!, displayName: 'New' },
+    });
+    expect(writes).toEqual([
+      { tool: 'update_model', args: { name: 'sonnet', displayName: 'New' } },
+    ]);
   });
 
   it('updates only what changed', async () => {

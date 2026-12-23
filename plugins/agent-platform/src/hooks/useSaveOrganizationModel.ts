@@ -311,6 +311,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           inputs: Object.keys({ ...args, ...place, ...(await modeOf()) }),
           namespace,
           place,
+          name: original?.getName(),
         }));
       const configuration = {
         ...vertexFields(values),

@@ -97,6 +97,7 @@ export function useReplaceOrganizationCredential(
           inputs: ['requestId', ...Object.keys(mode)],
           namespace,
           place: owner,
+          name: request.name,
         })
       ) {
         return replaceModelKey(musterApi, installation, {
