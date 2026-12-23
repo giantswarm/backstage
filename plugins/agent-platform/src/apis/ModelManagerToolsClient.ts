@@ -154,7 +154,19 @@ export async function modelManagerAcceptsWriteArguments(
     installation,
     MODEL_MANAGER_TOOLS.listAgentModels,
     place,
-  );
+  ).catch(error => {
+    // model-manager with agent wiring off lists the tools and refuses them.
+    if (
+      error instanceof ModelManagerToolError &&
+      error.code === 'unsupported'
+    ) {
+      return undefined;
+    }
+    throw error;
+  });
+  if (!resolved) {
+    return false;
+  }
   if (resolved.namespace !== namespace) {
     throw new ModelManagerToolError(
       `Model Manager resolved the namespace ${resolved.namespace} instead of ${namespace}. Nothing was changed.`,

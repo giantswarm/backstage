@@ -30,6 +30,7 @@ const PAYMENTS = {
 let mockMode: 'apply' | 'commit' = 'apply';
 let models: { name: string; default: boolean }[];
 let failsReads = false;
+let wiringDisabled = false;
 /** The models that carry the default mark. */
 let marked: string[] = [];
 jest.mock('./useOrganizationContentMode', () => ({
@@ -148,6 +149,9 @@ async function save(
   ) => {
     const tool = name.replace(/^x_(model|agent)-manager_/, '');
     if (tool === 'list_models') {
+      if (wiringDisabled) {
+        throw new Error('unsupported: agent wiring is disabled');
+      }
       return {
         namespace: args.organization ? PAYMENTS.namespace : PLATFORM,
         models: [],
@@ -214,6 +218,7 @@ beforeEach(() => {
   mockMode = 'apply';
   models = [{ name: 'opus', default: true }];
   failsReads = false;
+  wiringDisabled = false;
   marked = [];
 });
 
@@ -238,6 +243,12 @@ describe('useSaveOrganizationModel through model-manager', () => {
       },
     ]);
     expect(saved).toEqual({ isDefault: false });
+  });
+
+  it('goes through agent-manager where model-manager has agent wiring off', async () => {
+    wiringDisabled = true;
+    const { writes } = await save({ values: NEW_MODEL });
+    expect(writes.map(({ tool }) => tool)).toEqual(['set_organization_model']);
   });
 
   it('sends no endpoint typed before the provider changed to one without', async () => {
