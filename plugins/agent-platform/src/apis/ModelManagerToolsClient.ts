@@ -33,11 +33,7 @@ import {
 } from '../lib/modelManagerBackends';
 import { credentialPagePurpose, isToolNotFound } from '../lib/musterTools';
 import type { ModelSettingsArguments } from '../lib/modelSettings';
-import {
-  type CommitResult,
-  KeyNotSavedError,
-  type ResourceResult,
-} from '../lib/resourceResults';
+import { type CommitResult, KeyNotSavedError } from '../lib/resourceResults';
 
 /**
  * One model-manager tool call on one installation, as the signed-in person.
@@ -119,7 +115,7 @@ export type AgentModelWriteTool =
  * deletes downloaded weights, so the tool's schema decides, never its name. Throws when model-manager resolves `place`
  * to another namespace: the write would land there.
  */
-export async function modelManagerSupportsModelWrite(
+export async function modelManagerAcceptsWriteArguments(
   musterApi: Pick<MusterApi, 'callTool' | 'listTools' | 'describeTool'>,
   installation: string,
   {
@@ -183,7 +179,7 @@ export type ModelFields = ModelSettingsArguments & {
   displayName?: string;
   /** An installation's model only: its custom endpoint. */
   baseUrl?: string;
-  projectID?: string;
+  /** A Vertex AI model only: its Google location. */
   location?: string;
 };
 
@@ -201,7 +197,7 @@ export function createModel(
   musterApi: Pick<MusterApi, 'callTool' | 'listTools'>,
   installation: string,
   args: ModelWriteTarget &
-    ModelFields & { provider: string } & (
+    ModelFields & { provider: string; projectID?: string } & (
       | { requestId: string }
       | { credential: { name: string; key: string } }
       | { noCredential: true }
@@ -252,7 +248,7 @@ export function replaceModelKey(
     requestId: string;
     baseUrl?: string;
   },
-): Promise<ResourceResult> {
+): Promise<{ commit?: CommitResult }> {
   return callWithKeyPage(
     musterApi,
     installation,

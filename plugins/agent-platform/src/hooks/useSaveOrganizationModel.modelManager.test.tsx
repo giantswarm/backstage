@@ -250,7 +250,7 @@ describe('useSaveOrganizationModel through model-manager', () => {
     expect(saved).toEqual({ isDefault: true });
   });
 
-  it('leaves a namespace whose models have no single default alone', async () => {
+  it('leaves a namespace with several default marks alone', async () => {
     models = [
       { name: 'opus', default: false },
       { name: 'haiku', default: false },
@@ -260,9 +260,12 @@ describe('useSaveOrganizationModel through model-manager', () => {
     expect(saved).toEqual({ isDefault: false });
   });
 
-  it('makes the first model of a namespace the default', async () => {
-    models = [];
-    const { writes, saved } = await save({ values: NEW_MODEL });
+  it('makes the new model the default beside unmarked ones', async () => {
+    models = [{ name: 'default-model-config', default: false }];
+    const { writes, saved } = await save({
+      values: NEW_MODEL,
+      defaultIfNone: true,
+    });
     expect(writes.map(({ tool }) => tool)).toEqual([
       'create_model',
       'set_default_model',
@@ -270,10 +273,10 @@ describe('useSaveOrganizationModel through model-manager', () => {
     expect(saved).toEqual({ isDefault: true });
   });
 
-  it('is no longer the first beside a model added while the key was entered', async () => {
+  it('leaves a default chosen while the key was entered', async () => {
     models = [];
     const { writes, saved } = await save(
-      { values: NEW_MODEL },
+      { values: NEW_MODEL, defaultIfNone: true },
       {
         create_model: () => {
           models = [{ name: 'opus', default: true }];
@@ -303,7 +306,7 @@ describe('useSaveOrganizationModel through model-manager', () => {
   it('says the model is added when the default cannot be read again', async () => {
     models = [];
     const { saved } = await save(
-      { values: NEW_MODEL },
+      { values: NEW_MODEL, defaultIfNone: true },
       {
         create_model: () => {
           failsReads = true;
@@ -358,6 +361,47 @@ describe('useSaveOrganizationModel through model-manager', () => {
       expect(writes).toEqual([]);
     },
   );
+
+  it('refuses a new key for a model model-manager wrote where it cannot replace keys', async () => {
+    const original = stored(
+      { provider: 'Anthropic' },
+      PLATFORM,
+      'model-manager',
+    );
+    const { replace_model_key: _, ...toolFields } = TOOL_FIELDS;
+    const { writes, error } = await save(
+      {
+        original,
+        values: { ...modelConfigFormValues(original)!, displayName: 'New' },
+        replaceKey: true,
+      },
+      {},
+      toolFields,
+    );
+    expect(error?.message).toContain('cannot replace its key');
+    expect(writes).toEqual([]);
+  });
+
+  it('sends agent-manager no endpoint for a change of the TLS verification alone', async () => {
+    const original = stored({
+      provider: 'Anthropic',
+      anthropic: { baseUrl: 'https://former.example.com' },
+    });
+    const { writes } = await save({
+      original,
+      values: {
+        ...modelConfigFormValues(original)!,
+        insecureSkipTlsVerify: true,
+      },
+    });
+    expect(writes).toEqual([
+      {
+        tool: 'set_organization_model',
+        args: expect.objectContaining({ insecureSkipTLSVerify: true }),
+      },
+    ]);
+    expect(writes[0].args).not.toHaveProperty('endpoint');
+  });
 
   it('updates only what changed', async () => {
     const original = stored({

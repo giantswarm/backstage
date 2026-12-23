@@ -509,6 +509,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
         values,
         original: edit?.modelConfig,
         makeDefault,
+        defaultIfNone: marks.length === 0,
         replaceKey: Boolean(edit) && asksForKey,
         ...(existingCredential && {
           existingCredential: {
@@ -582,6 +583,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     organization,
     asksForKey,
     makeDefault,
+    marks,
     saveOrganization,
     existingCredential,
     resetOrganization,

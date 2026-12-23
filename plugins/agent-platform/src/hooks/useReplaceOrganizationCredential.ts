@@ -7,7 +7,7 @@ import { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
-  modelManagerSupportsModelWrite,
+  modelManagerAcceptsWriteArguments,
   replaceModelKey,
 } from '../apis/ModelManagerToolsClient';
 import { replaceConnectorCredential } from '../lib/connectorCredentials';
@@ -92,7 +92,7 @@ export function useReplaceOrganizationCredential(
     if (request.kind === 'model-key' && musterApi) {
       const owner = { organization: organization.organization, ...place };
       if (
-        await modelManagerSupportsModelWrite(musterApi, installation, {
+        await modelManagerAcceptsWriteArguments(musterApi, installation, {
           tool: MODEL_MANAGER_TOOLS.replaceModelKey,
           inputs: ['requestId'],
           namespace,

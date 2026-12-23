@@ -44,7 +44,7 @@ import {
   callModelManagerTool,
   createModel,
   type ModelFields,
-  modelManagerSupportsModelWrite,
+  modelManagerAcceptsWriteArguments,
   replaceModelKey,
   updateModel,
 } from '../apis/ModelManagerToolsClient';
@@ -74,6 +74,12 @@ export type SaveOrganizationModelInput = {
   original?: ModelConfig;
   /** Create only: move the organization's default mark to the new model. */
   makeDefault?: boolean;
+  /**
+   * Create only: no model of the namespace carries the default mark, so the
+   * new one becomes the default. agent-manager's list cannot say it: it
+   * reports no default for several marks either.
+   */
+  defaultIfNone?: boolean;
   /** Create only: a key already used by a model in the same organization namespace. */
   existingCredential?: ModelKeyReference;
   /** Edit only: ask the person for a new key. */
@@ -179,6 +185,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       values,
       original,
       makeDefault = false,
+      defaultIfNone = false,
       replaceKey = false,
       existingCredential,
     }) => {
@@ -278,7 +285,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         providerHasEndpoint(values.provider) &&
         values.insecureSkipTlsVerify !==
           (initial?.insecureSkipTlsVerify ?? false);
-      const isModelManagers =
+      const isManagedByModelManager =
         original?.getLabels()?.['app.kubernetes.io/managed-by'] ===
         MODEL_MANAGER_MANAGED_BY;
       const modelManagerTakes = async (
@@ -286,8 +293,8 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         args: Record<string, unknown>,
       ) =>
         musterApi !== undefined &&
-        ((await modeOf()).mode !== 'commit' || isModelManagers) &&
-        (await modelManagerSupportsModelWrite(musterApi, installation, {
+        ((await modeOf()).mode !== 'commit' || isManagedByModelManager) &&
+        (await modelManagerAcceptsWriteArguments(musterApi, installation, {
           tool,
           inputs: Object.keys({ ...args, ...place, ...(await modeOf()) }),
           namespace,
@@ -327,10 +334,10 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             'The selected key is no longer available for this provider in the organization namespace. Choose a key again.',
           );
         }
-        // The first model of a namespace becomes its default. Beside other
-        // models only the person chooses: with several marks agent-manager
-        // reports none of them as the default.
-        const mayBecomeDefault = makeDefault || existing.length === 0;
+        const hasDefault = (models: typeof existing) =>
+          models.some(model => model.default);
+        const mayBecomeDefault =
+          makeDefault || (defaultIfNone && !hasDefault(existing));
         const fields = {
           provider: values.provider,
           model: values.model.trim(),
@@ -366,15 +373,13 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             }
             throw modelSettingRefusal(error, values.provider) ?? error;
           });
-          // Entering the key takes a while: with a model someone added
-          // meanwhile, this one is no longer the first.
+          // Entering the key takes a while: a default someone chose meanwhile
+          // stays, unless the person asked for this one.
           try {
             const setsDefault =
               makeDefault ||
               (mayBecomeDefault &&
-                (await client.listModelConfigs(namespace)).every(
-                  model => model.name === name,
-                ));
+                !hasDefault(await client.listModelConfigs(namespace)));
             if (setsDefault) {
               await callModelManagerTool(
                 musterApi,
@@ -442,6 +447,17 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       const model = values.model.trim();
       if (!initial)
         throw new Error('This provider cannot be edited through this form.');
+      if (
+        replaceKey &&
+        isManagedByModelManager &&
+        !(await modelManagerTakes(MODEL_MANAGER_TOOLS.replaceModelKey, {
+          requestId: '',
+        }))
+      ) {
+        throw new Error(
+          'Model Manager added this model and cannot replace its key on this installation yet. Nothing was saved.',
+        );
+      }
       let changed = false;
       let isDefault = false;
       let commit: CommitResult | undefined;
@@ -498,7 +514,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           changed = !commit;
         }
       } else if (modelConfigFormChanged(edited, initial)) {
-        if (isModelManagers) {
+        if (isManagedByModelManager) {
           throw new Error(
             `Model Manager added this model and cannot change ${
               changesTls ? 'its TLS verification' : 'all of these fields'
@@ -512,9 +528,15 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             name,
             provider: values.provider,
             model,
-            ...configuration,
-            ...(newEndpoint !== undefined
-              ? { endpoint: initial.endpoint }
+            ...vertexFields(values),
+            // Only what changed: an endpoint moved since this form opened
+            // must not come back beside the key of the new one.
+            ...(!organization &&
+            edited.endpoint.trim() !== initial.endpoint.trim()
+              ? { endpoint: edited.endpoint.trim() }
+              : {}),
+            ...(changesTls
+              ? { insecureSkipTLSVerify: values.insecureSkipTlsVerify }
               : {}),
             // An omitted display name keeps the stored one; "" removes it.
             ...(displayName !== initial.displayName.trim()
@@ -645,9 +667,10 @@ export function useSaveOrganizationModel(installation: string | undefined) {
 }
 
 /** The Google project and location of a Vertex AI model. */
-function vertexFields(
-  values: ModelConfigFormValues,
-): Pick<ModelFields, 'projectID' | 'location'> {
+function vertexFields(values: ModelConfigFormValues): {
+  projectID?: string;
+  location?: string;
+} {
   return isVertexAIProvider(values.provider)
     ? {
         projectID: values.projectID.trim(),
