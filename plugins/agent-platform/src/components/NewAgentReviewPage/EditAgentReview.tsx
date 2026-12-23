@@ -58,7 +58,7 @@ import {
 import { declaredToolset, toolsetShape } from '../../lib/toolset';
 import { AgentWizardFrame, useAgentWizardLinks } from '../AgentWizardFrame';
 import { CommitOutcome } from '../CommitOutcome';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import { useRuntimeChoices } from '../HarnessPicker';
 import { type AgentWizardEdit, useNewAgentForm } from '../NewAgentFormProvider';
 import { ToolsetResolutionList } from '../ToolsetResolutionList';
@@ -118,7 +118,7 @@ function WriteFailure({
   const refused = classifyCommitFailure(failure);
   if (refused?.kind === 'connect') {
     return (
-      <ConnectAgentManagerAlert
+      <ConnectManagerAlert
         installation={installation}
         message={refused.message}
         signInRequired={refused.signInRequired}

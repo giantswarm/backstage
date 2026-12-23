@@ -558,7 +558,15 @@ describe("an organization's model, deleted in the organization's mode", () => {
 describe('through model-manager', () => {
   const DELETE_MODEL = 'x_model-manager_delete_model';
   const agentModels = {
-    inputSchema: { properties: { name: {}, organization: {}, public: {} } },
+    inputSchema: {
+      properties: {
+        name: {},
+        organization: {},
+        public: {},
+        dryRun: {},
+        mode: {},
+      },
+    },
   };
 
   function modelManager({
@@ -570,7 +578,7 @@ describe('through model-manager', () => {
     mockDescribeTool.mockResolvedValue(agentModels);
     mockCallTool.mockImplementation(async (tool: string, args) => {
       switch (tool) {
-        case 'x_model-manager_list_models':
+        case 'x_model-manager_get_model':
           return { namespace, models: [] };
         case DELETE_MODEL:
           return onDelete(args);
@@ -645,6 +653,29 @@ describe('through model-manager', () => {
     expect(result.current.isDeletable).toBe(false);
     expect(result.current.checkError).toBeNull();
     expect(mockDeleteModel).not.toHaveBeenCalled();
+  });
+
+  it('asks to connect GitHub on the confirmed delete, not on the check', async () => {
+    modelManager({
+      onDelete: async args => {
+        if (args.dryRun) {
+          throw new Error('auth_required: connect GitHub to model-manager');
+        }
+        return { commit: { pullRequest: 'https://github.com/a/b/pull/7' } };
+      },
+    });
+    const { result } = setup();
+    await waitFor(() => expect(result.current.isDeletable).toBe(true));
+    await act(async () => {
+      await result.current.deleteModelConfig();
+    });
+    const options = mockCallTool.mock.calls
+      .filter(([tool]) => tool === DELETE_MODEL)
+      .map(([, , , callOptions]) => callOptions);
+    expect(options).toEqual([
+      undefined,
+      expect.objectContaining({ urlElicitation: true }),
+    ]);
   });
 
   it.each(['conflict', 'gitops_owned'])(

@@ -219,14 +219,14 @@ describe("a model's key through model-manager", () => {
   async function replaceKey({
     namespace = PAYMENTS.namespace,
     answer = async (): Promise<unknown> => ({ mode: 'apply', dryRun: false }),
-    fields = ['name', 'requestId', 'organization'],
+    fields = ['name', 'requestId', 'organization', 'public'],
   } = {}) {
     const muster = fakeOrganizationsMuster({
       mine: { organizations: [PAYMENTS] },
     });
     const callTool = jest.fn(async (tool: string, ...rest: unknown[]) => {
       switch (tool) {
-        case 'x_model-manager_list_models':
+        case 'x_model-manager_get_model':
           return { namespace, models: [] };
         case REPLACE_KEY:
           return answer();

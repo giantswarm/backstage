@@ -66,11 +66,11 @@ import {
 import { ModelOwnerField, ModelOwnerSummary } from './ModelOwnerField';
 import { platformModelsUnknown } from '../../hooks/modelScope';
 import { useAgentManagerModelConfigs } from '../../hooks/useAgentManagerModelConfigs';
-import { useSaveOrganizationModel } from '../../hooks/useSaveOrganizationModel';
+import { useSaveModel } from '../../hooks/useSaveModel';
 import { useModelSettingsSupport } from '../../hooks/useModelSettingsSupport';
 import { refusedSettingErrors } from '../../lib/modelSettings';
 import { ModelGitOpsNameError } from '../../lib/credentialRequestErrors';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import { OrganizationWriteError } from '../OrganizationWriteError';
 import { PullRequestOutcome } from '../PullRequestOutcome';
 import type { CommitResult } from '../../lib/resourceResults';
@@ -198,11 +198,14 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   // submit moves the focus to the first one (the `forms` skill).
   const validation = useFieldValidation();
   const { reveal } = validation;
-  // More options (technical name, TLS verification) starts folded: its
-  // defaults fit most models.
-  const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
+  // More options (technical name, TLS verification) starts folded, as its
+  // defaults fit most models, unless TLS verification is off: a new endpoint
+  // keeps that setting.
+  const [moreOptionsOpen, setMoreOptionsOpen] = useState(
+    initialValues.insecureSkipTlsVerify,
+  );
 
-  const organizationSave = useSaveOrganizationModel(installation);
+  const organizationSave = useSaveModel(installation);
   const organizationDirectory = useOrganizationDirectory();
   const { directory } = organizationDirectory;
   // The platform's namespace on the installation, as its `get_info` names
@@ -268,8 +271,8 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     heldReason = platformModelsUnknown(organizationDirectory, installation);
   }
   const routed = isListenerRouted(namespace, directory, listing);
-  // An organization's model is saved through agent-manager, never with a
-  // Secret written from here; the platform's with the person's own writes.
+  // An organization's model is saved in the organization; the platform's is
+  // the installation's own.
   // One of its public namespace is saved with `public: true`.
   const organization = modelOrganizationOf(namespace, directory, listing);
   // An organization's model has its settings (token limit, prompt caching)
@@ -334,16 +337,22 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
       : [...offered, initialValues.provider];
   }, [namespace, edit, initialValues.provider, directory, listing]);
   // A provider the new place does not offer gives way to its first one.
-  // The listener is a routed model's endpoint, so a typed one goes too.
+  // The listener is a routed model's endpoint and takes its key, so a typed
+  // endpoint and its settings go too.
   useEffect(() => {
     if (!providers.includes(values.provider)) {
       setValues(prev => ({ ...prev, provider: providers[0] }));
     }
-    if (!edit && routed && (values.endpoint || values.insecureSkipTlsVerify)) {
+    if (
+      !edit &&
+      routed &&
+      (values.endpoint || values.insecureSkipTlsVerify || values.noCredential)
+    ) {
       setValues(prev => ({
         ...prev,
         endpoint: '',
         insecureSkipTlsVerify: false,
+        noCredential: false,
       }));
     }
   }, [
@@ -353,6 +362,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     routed,
     values.endpoint,
     values.insecureSkipTlsVerify,
+    values.noCredential,
   ]);
 
   // The namespace's default marks as listed, for the default choice. The save
@@ -457,13 +467,20 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   // so the button waits instead of pointing at one.
   const isChanged =
     !edit || modelConfigFormChanged(values, initialValues) || replaceKey;
+  // A stored key is not sent to another address: a changed endpoint asks for
+  // the key again.
+  const endpointNeedsKey =
+    Boolean(edit) &&
+    !initialValues.noCredential &&
+    values.endpoint.trim() !== initialValues.endpoint.trim();
+  const asksForKey = replaceKey || endpointNeedsKey;
   // A model whose save asks for its key in a new window: a new one, or one
   // whose key is replaced.
   const continuesToKey =
     values.provider !== 'Ollama' &&
     !values.noCredential &&
     !existingCredential &&
-    (!edit || replaceKey);
+    (!edit || asksForKey);
 
   // Where Close and Cancel leave to: the model itself when editing; else the
   // shell's Customize screen's Models tab, or, where the app binds none, the
@@ -484,6 +501,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     resetOrganization();
     let saved: {
       isDefault: boolean;
+      defaultProblem?: string;
       commit?: CommitResult;
       keyCommit?: CommitResult;
     };
@@ -491,10 +509,20 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
       saved = await saveOrganization({
         organization,
         namespace: target,
-        values,
+        // Settings typed for another Owner go nowhere once they are hidden.
+        values: showSettings
+          ? values
+          : {
+              ...values,
+              maxTokens: initialValues.maxTokens,
+              promptCaching: initialValues.promptCaching,
+              cacheTTL: initialValues.cacheTTL,
+            },
         original: edit?.modelConfig,
+        ...(edit && { initialValues }),
         makeDefault,
-        replaceKey: Boolean(edit) && replaceKey,
+        defaultIfNone: marks.length === 0,
+        replaceKey: Boolean(edit) && asksForKey,
         ...(existingCredential && {
           existingCredential: {
             secret: existingCredential.secret,
@@ -514,7 +542,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
       // own, stays in a toast until closed.
       toastApi.post({
         title: `Pull request${saved.keyCommit.number ? ` #${saved.keyCommit.number}` : ''} opened`,
-        description: `The new key is in it. ${CONTENT_PULL_REQUEST_NEXT}`,
+        description: `The new key is in it, apart from the other changes: merge both. ${CONTENT_PULL_REQUEST_NEXT}`,
         status: 'success',
         links: [
           { label: 'Review pull request', href: saved.keyCommit.pullRequest },
@@ -533,6 +561,17 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
         timeout: TOAST_TIMEOUT_MS,
       });
       navigate(edit.detailHref);
+      return;
+    }
+    if (saved.defaultProblem) {
+      toastApi.post({
+        title: `Model "${label}" connected, but it is not the default`,
+        description: saved.defaultProblem,
+        status: 'warning',
+      });
+      if (modelsLink) {
+        navigate(modelsLink());
+      }
       return;
     }
     toastApi.post({
@@ -554,8 +593,11 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     values,
     target,
     organization,
-    replaceKey,
+    asksForKey,
+    initialValues,
+    showSettings,
     makeDefault,
+    marks,
     saveOrganization,
     existingCredential,
     resetOrganization,
@@ -717,7 +759,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
       )}
 
       {ownerSignIn && installation && (
-        <ConnectAgentManagerAlert
+        <ConnectManagerAlert
           installation={installation}
           message={ownerSignIn.message}
           action="Which Organizations you may add a model for is read"
@@ -763,6 +805,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
       <ModelConfigFormFields
         providers={providers}
         routed={routed}
+        subscription={edit?.modelConfig.isSubscription()}
         values={values}
         onChange={onChange}
         mode={edit ? 'edit' : 'create'}
@@ -770,7 +813,8 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
         validation={validation}
         moreOptionsOpen={moreOptionsOpen}
         onMoreOptionsOpenChange={setMoreOptionsOpen}
-        replaceKey={replaceKey}
+        replaceKey={asksForKey}
+        requiresNewKey={endpointNeedsKey}
         onReplaceKeyChange={setReplaceKey}
         settings={showSettings}
         settingErrors={settingErrors}

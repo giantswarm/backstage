@@ -47,11 +47,15 @@ export type ModelConfigFormFieldsProps = {
    * Organization models use managed endpoints; the form asks for no override.
    */
   routed?: boolean;
+  /** Whether this is a ChatGPT subscription model, which takes no endpoint. */
+  subscription?: boolean;
   /**
    * Whether the save asks the person for a new key.
    */
   replaceKey?: boolean;
   onReplaceKeyChange?: (replaceKey: boolean) => void;
+  /** The changed endpoint needs its key: the person cannot keep the stored one. */
+  requiresNewKey?: boolean;
   /**
    * Whether to offer the model's settings (token limit, prompt caching): an
    * organization's model on an installation whose agent-manager takes them.
@@ -90,8 +94,10 @@ export function ModelConfigFormFields({
   onMoreOptionsOpenChange,
   providers,
   routed = false,
+  subscription = false,
   replaceKey = false,
   onReplaceKeyChange,
+  requiresNewKey = false,
   settings = false,
   settingErrors,
 }: ModelConfigFormFieldsProps) {
@@ -101,8 +107,21 @@ export function ModelConfigFormFields({
   const providerOptions = providers
     ? MODEL_PROVIDER_OPTIONS.filter(option => providers.includes(option.id))
     : MODEL_PROVIDER_OPTIONS;
-  const hasEndpoint = providerHasEndpoint(values.provider) && !routed;
+  const hasEndpoint =
+    providerHasEndpoint(values.provider) && !routed && !subscription;
   const isOllama = values.provider === 'Ollama';
+  // A ChatGPT subscription model, only ever edited here, has no endpoint.
+  const requiresEndpoint =
+    isOllama ||
+    (mode === 'create' && values.provider === 'OpenAI' && values.noCredential);
+  let endpointDescription =
+    'Leave empty for the provider’s own endpoint, or set a compatible one like vLLM, llama.cpp or OpenRouter. One that takes a key needs https.';
+  if (isOllama) {
+    endpointDescription = 'Enter the Ollama server to talk to.';
+  } else if (requiresEndpoint) {
+    endpointDescription =
+      'Enter the endpoint that takes no key, like vLLM, llama.cpp or another compatible one.';
+  }
   const { textFieldProps } = validation;
   const isVertexAI = isVertexAIProvider(values.provider);
 
@@ -200,8 +219,8 @@ export function ModelConfigFormFields({
             {hasEndpoint && (
               <TextField
                 label={isOllama ? 'Host' : 'Base URL'}
-                secondaryLabel={isOllama ? undefined : 'optional'}
-                isRequired={isOllama}
+                secondaryLabel={requiresEndpoint ? undefined : 'optional'}
+                isRequired={requiresEndpoint}
                 value={values.endpoint}
                 onChange={endpoint => onChange({ endpoint })}
                 placeholder={
@@ -209,11 +228,7 @@ export function ModelConfigFormFields({
                     ? 'http://ollama.ollama:11434'
                     : 'https://vllm.example.com/v1'
                 }
-                description={
-                  isOllama
-                    ? 'Enter the Ollama server to talk to.'
-                    : 'Leave empty for the provider’s own endpoint, or set a compatible one like vLLM, llama.cpp or OpenRouter.'
-                }
+                description={endpointDescription}
                 {...textFieldProps('endpoint', errors.endpoint)}
               />
             )}
@@ -256,7 +271,7 @@ export function ModelConfigFormFields({
               title="Credential"
               description="Entered in a separate window and never shown again."
             />
-            {mode === 'create' && values.provider === 'OpenAI' && (
+            {mode === 'create' && values.provider === 'OpenAI' && !routed && (
               <Switch
                 label="Endpoint requires no credential"
                 isSelected={values.noCredential}
@@ -274,8 +289,9 @@ export function ModelConfigFormFields({
             )}
             {!values.noCredential && mode === 'edit' && (
               <Switch
-                label="Enter a new key after saving"
+                label="Enter a new key"
                 isSelected={replaceKey}
+                isDisabled={requiresNewKey}
                 onChange={selected => onReplaceKeyChange?.(selected)}
               />
             )}
@@ -286,10 +302,9 @@ export function ModelConfigFormFields({
                 color="secondary"
                 style={{ marginTop: 'var(--bui-space-1)' }}
               >
-                Leave it off to keep the current key. After you save, a window
-                opens where you enter the new key; it replaces the current one
-                for every model, connector or egress policy that uses the same
-                credential. The portal never sees it.
+                {requiresNewKey
+                  ? 'The endpoint changed, and the stored key is not sent to a new address. After you save, a window opens where you enter its key; that finishes saving the endpoint. The portal never sees the key.'
+                  : 'Off keeps the current key. When it is on, a window opens after you save, where you enter the new key. The portal never sees it. If this model shares its key with other models or egress policies, they may get the new key too: that depends on the manager this installation runs.'}
               </Text>
             )}
           </CardBody>
@@ -339,7 +354,7 @@ export function ModelConfigFormFields({
               value={values.name}
               onChange={name => onChange({ name })}
               placeholder="e.g. sonnet-4-5"
-              description="Lowercase letters, numbers and hyphens. Names the resource and its key Secret."
+              description="Lowercase letters, numbers and hyphens. Names the resource in the cluster."
               {...textFieldProps('name', errors.name)}
             />
           )}

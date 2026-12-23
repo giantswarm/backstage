@@ -389,6 +389,16 @@ export type WorkspaceProvider = {
   login?: string;
 };
 
+/** GitHub Apps the person has yet to grant, as the sign-in prompt takes them. */
+export function providersOfApps(apps: readonly string[]): WorkspaceProvider[] {
+  return [...new Set(apps)].filter(Boolean).map(app => ({
+    name: app,
+    kind: 'github',
+    connected: false,
+    signIn: `core_auth_login app=${app}`,
+  }));
+}
+
 const PROVIDER_KIND_NAMES: Record<string, string> = {
   github: 'GitHub',
   gitlab: 'GitLab',
