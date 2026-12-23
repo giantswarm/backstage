@@ -346,6 +346,7 @@ it('sets the default through Model Manager when the model operation is available
     'x_model-manager_set_default_model',
     { name: 'sonnet' },
     'gazelle',
+    expect.objectContaining({ urlElicitation: true }),
   );
   expect(mockCallTool.mock.calls.map(([tool]) => tool)).not.toContain(
     'x_agent-manager_set_organization_model',

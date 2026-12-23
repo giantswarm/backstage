@@ -41,12 +41,12 @@ import {
 } from '@giantswarm/backstage-plugin-muster-react';
 import {
   type AgentModelWriteTool,
-  callModelManagerTool,
   createModel,
   type ModelFields,
   modelManagerAcceptsWriteArguments,
   replaceModelKey,
   updateModel,
+  setDefaultModel,
 } from '../apis/ModelManagerToolsClient';
 import {
   MODEL_MANAGER_TOOLS,
@@ -70,8 +70,13 @@ export type SaveOrganizationModelInput = {
   organization?: OrganizationNamespace & { public?: boolean };
   namespace?: string;
   values: ModelConfigFormValues;
-  /** The model being edited; absent for a create. */
+  /** The model being edited, as last read; absent for a create. */
   original?: ModelConfig;
+  /**
+   * Edit only: what the form opened with. The save sends what differs from
+   * it, never a field someone else changed since. Default: `original`'s.
+   */
+  initialValues?: ModelConfigFormValues;
   /** Create only: move the organization's default mark to the new model. */
   makeDefault?: boolean;
   /**
@@ -184,6 +189,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       namespace: requestedNamespace,
       values,
       original,
+      initialValues,
       makeDefault = false,
       defaultIfNone = false,
       replaceKey = false,
@@ -279,7 +285,9 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           throw modelSettingRefusal(error, request.provider) ?? error;
         }
       };
-      const initial = original ? modelConfigFormValues(original) : undefined;
+      const initial = original
+        ? (initialValues ?? modelConfigFormValues(original))
+        : undefined;
       const changesTls =
         !organization &&
         providerHasEndpoint(values.provider) &&
@@ -381,12 +389,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
               (mayBecomeDefault &&
                 !hasDefault(await client.listModelConfigs(namespace)));
             if (setsDefault) {
-              await callModelManagerTool(
-                musterApi,
-                installation,
-                MODEL_MANAGER_TOOLS.setDefaultModel,
-                target,
-              );
+              await setDefaultModel(musterApi, installation, target);
             }
             return {
               isDefault: setsDefault || answer.model?.default === true,
@@ -447,17 +450,6 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       const model = values.model.trim();
       if (!initial)
         throw new Error('This provider cannot be edited through this form.');
-      if (
-        replaceKey &&
-        isManagedByModelManager &&
-        !(await modelManagerTakes(MODEL_MANAGER_TOOLS.replaceModelKey, {
-          requestId: '',
-        }))
-      ) {
-        throw new Error(
-          'Model Manager added this model and cannot replace its key on this installation yet. Nothing was saved.',
-        );
-      }
       let changed = false;
       let isDefault = false;
       let commit: CommitResult | undefined;
@@ -488,6 +480,18 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             'Model Manager on this installation cannot save an endpoint together with its key yet. Add a new model for the endpoint instead. Nothing was saved.',
           );
         }
+      }
+      if (
+        replaceKey &&
+        newEndpoint === undefined &&
+        isManagedByModelManager &&
+        !(await modelManagerTakes(MODEL_MANAGER_TOOLS.replaceModelKey, {
+          requestId: '',
+        }))
+      ) {
+        throw new Error(
+          'Model Manager added this model and cannot replace its key on this installation yet. Nothing was saved.',
+        );
       }
       // The endpoint is saved with the new key, so not here.
       const edited =

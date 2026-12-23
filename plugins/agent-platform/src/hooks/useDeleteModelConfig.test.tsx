@@ -647,6 +647,29 @@ describe('through model-manager', () => {
     expect(mockDeleteModel).not.toHaveBeenCalled();
   });
 
+  it('asks to connect GitHub on the confirmed delete, not on the check', async () => {
+    modelManager({
+      onDelete: async args => {
+        if (args.dryRun) {
+          throw new Error('auth_required: connect GitHub to model-manager');
+        }
+        return { commit: { pullRequest: 'https://github.com/a/b/pull/7' } };
+      },
+    });
+    const { result } = setup();
+    await waitFor(() => expect(result.current.isDeletable).toBe(true));
+    await act(async () => {
+      await result.current.deleteModelConfig();
+    });
+    const options = mockCallTool.mock.calls
+      .filter(([tool]) => tool === DELETE_MODEL)
+      .map(([, , , callOptions]) => callOptions);
+    expect(options).toEqual([
+      undefined,
+      expect.objectContaining({ urlElicitation: true }),
+    ]);
+  });
+
   it.each(['conflict', 'gitops_owned'])(
     'keeps the delete offered when the dry run answers %s',
     async code => {

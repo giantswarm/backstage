@@ -2,8 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
-  callModelManagerTool,
   modelManagerAcceptsWriteArguments,
+  setDefaultModel,
 } from '../apis/ModelManagerToolsClient';
 import { MODEL_MANAGER_TOOLS } from '../lib/modelManagerBackends';
 import type { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
@@ -65,26 +65,19 @@ export function useSetDefaultModelConfig() {
             organizations.organizationsOf(installation),
           ),
         );
-        const tool = MODEL_MANAGER_TOOLS.setDefaultModel;
         if (
           musterApi &&
           (await modelManagerAcceptsWriteArguments(musterApi, installation, {
-            tool,
+            tool: MODEL_MANAGER_TOOLS.setDefaultModel,
             namespace,
             place,
           }))
         ) {
-          const result =
-            await callModelManagerTool<SetDefaultModelConfigResult>(
-              musterApi,
-              installation,
-              tool,
-              {
-                ...place,
-                name: modelConfig.getName(),
-                ...modeArgument(mode),
-              },
-            );
+          const result = await setDefaultModel(musterApi, installation, {
+            ...place,
+            name: modelConfig.getName(),
+            ...modeArgument(mode),
+          });
           return result.commit ? { commit: result.commit } : {};
         }
         if (!agentManagerOf) {

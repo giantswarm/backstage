@@ -233,6 +233,53 @@ export function updateModel(
   );
 }
 
+/** `set_default_model`: may first ask to connect GitHub, as `update_model`. */
+export function setDefaultModel(
+  musterApi: Pick<MusterApi, 'callTool' | 'listTools'>,
+  installation: string,
+  args: ModelWriteTarget,
+): Promise<{ commit?: CommitResult }> {
+  return callModelManagerTool(
+    musterApi,
+    installation,
+    MODEL_MANAGER_TOOLS.setDefaultModel,
+    args,
+    args,
+    PAGES,
+  );
+}
+
+/**
+ * `delete_model`: may first ask to connect GitHub, as `update_model`. A dry
+ * run runs without the person asking for it, so it opens no page.
+ */
+export function deleteAgentModel(
+  musterApi: Pick<MusterApi, 'callTool' | 'listTools'>,
+  installation: string,
+  args: ModelWriteTarget & { dryRun?: boolean },
+): Promise<{ deleted?: boolean; commit?: CommitResult }> {
+  return callModelManagerTool(
+    musterApi,
+    installation,
+    MODEL_MANAGER_TOOLS.deleteAgentModel,
+    args,
+    args,
+    args.dryRun ? undefined : PAGES,
+  );
+}
+
+/**
+ * Whether model-manager's refusal is about the person's GitHub connection,
+ * which the call itself offers to make when it may open a page.
+ */
+export function needsGitHubConnection(error: unknown): boolean {
+  return (
+    error instanceof ModelManagerToolError &&
+    (error.code === 'auth_required' ||
+      error.cause instanceof MusterInputRequiredError)
+  );
+}
+
 /**
  * `replace_model_key`: a new key for one model, entered on credential-api's
  * page. The call answers once the key is saved there. model-manager writes a

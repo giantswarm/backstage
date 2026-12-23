@@ -403,6 +403,22 @@ describe('useSaveOrganizationModel through model-manager', () => {
     expect(writes[0].args).not.toHaveProperty('endpoint');
   });
 
+  it('leaves what someone else changed since the form opened', async () => {
+    const opened = modelConfigFormValues(stored({ provider: 'Anthropic' }))!;
+    const { writes } = await save({
+      original: stored({
+        provider: 'Anthropic',
+        model: 'claude-opus-4-8',
+        anthropic: { baseUrl: 'https://moved.example.com' },
+      }),
+      initialValues: opened,
+      values: { ...opened, displayName: 'New' },
+    });
+    expect(writes).toEqual([
+      { tool: 'update_model', args: { name: 'sonnet', displayName: 'New' } },
+    ]);
+  });
+
   it('updates only what changed', async () => {
     const original = stored({
       provider: 'AnthropicVertexAI',
