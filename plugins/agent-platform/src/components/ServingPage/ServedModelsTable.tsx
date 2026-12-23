@@ -1464,8 +1464,8 @@ export type ServedModelsTableProps = {
    */
   renderActions?: (row: ServedModelRow) => ReactNode;
   /**
-   * What trails a group's header — the backend's source and Remove backend
-   * for a backend registered with a model-manager. Absent = plain headers.
+   * What trails a group's header: the backend's source and what the person may
+   * do with the backend. Absent = plain headers.
    */
   renderGroupActions?: (group: ServedModelGroup) => ReactNode;
   /** What goes under a group's table, inside its card: the opened row's steps. */
