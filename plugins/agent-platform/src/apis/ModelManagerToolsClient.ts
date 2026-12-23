@@ -215,7 +215,13 @@ export function createModel(
   );
 }
 
-/** `update_model`: an omitted field keeps the stored value. */
+/** The pages a model write may ask the person to open. */
+const PAGES = { urlElicitation: true, pagePurpose: credentialPagePurpose };
+
+/**
+ * `update_model`: an omitted field keeps the stored value. In mode commit
+ * model-manager may first ask the person to connect GitHub, on its own page.
+ */
 export function updateModel(
   musterApi: Pick<MusterApi, 'callTool' | 'listTools'>,
   installation: string,
@@ -226,6 +232,8 @@ export function updateModel(
     installation,
     MODEL_MANAGER_TOOLS.updateModel,
     args,
+    args,
+    PAGES,
   );
 }
 
@@ -267,7 +275,7 @@ async function callWithKeyPage<T>(
       tool,
       args,
       args,
-      { urlElicitation: true, pagePurpose: credentialPagePurpose },
+      PAGES,
     );
   } catch (error) {
     const cause = error instanceof Error ? error.cause : undefined;

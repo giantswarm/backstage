@@ -59,10 +59,19 @@ const TOOL_FIELDS: Record<string, string[]> = {
     'credential',
     'noCredential',
     'requestId',
+    'mode',
+    'public',
   ],
-  update_model: ['model', 'displayName', 'baseUrl', 'location'],
-  replace_model_key: ['requestId', 'baseUrl'],
-  set_default_model: [],
+  update_model: [
+    'model',
+    'displayName',
+    'baseUrl',
+    'location',
+    'mode',
+    'public',
+  ],
+  replace_model_key: ['requestId', 'baseUrl', 'mode', 'public'],
+  set_default_model: ['mode', 'public'],
 };
 
 const AGENT_MANAGER_FIELDS = [
@@ -109,7 +118,13 @@ async function save(
   toolFields = TOOL_FIELDS,
 ) {
   const writes: { tool: string; args: Record<string, unknown> }[] = [];
-  const callTool = async (name: string, args: Record<string, unknown>) => {
+  const opensPages: string[] = [];
+  const callTool = async (
+    name: string,
+    args: Record<string, unknown>,
+    _installation: string,
+    options?: { urlElicitation?: boolean },
+  ) => {
     const tool = name.replace(/^x_(model|agent)-manager_/, '');
     if (tool === 'list_models') {
       return {
@@ -123,6 +138,7 @@ async function save(
       };
     if (tool === 'get_info') return { namespaces: { default: PLATFORM } };
     writes.push({ tool, args });
+    if (options?.urlElicitation) opensPages.push(tool);
     return answers[tool]?.() ?? { model: { name: 'sonnet' } };
   };
   const describeTool = async (name: string) => {
@@ -156,8 +172,9 @@ async function save(
     saved => ({ saved }),
     (error: Error) => ({ error }),
   );
-  return { writes, ...outcome } as {
+  return { writes, opensPages, ...outcome } as {
     writes: typeof writes;
+    opensPages: string[];
     saved?: unknown;
     error?: Error;
   };
@@ -236,6 +253,21 @@ describe('useSaveOrganizationModel through model-manager', () => {
       'set_default_model',
     ]);
     expect(saved).toEqual({ isDefault: true });
+  });
+
+  it('leaves a default chosen while the key was entered', async () => {
+    hasDefault = false;
+    const { writes, saved } = await save(
+      { values: NEW_MODEL },
+      {
+        create_model: () => {
+          hasDefault = true;
+          return { model: { name: 'sonnet' } };
+        },
+      },
+    );
+    expect(writes.map(({ tool }) => tool)).toEqual(['create_model']);
+    expect(saved).toEqual({ isDefault: false });
   });
 
   it('says the model is added when only the default failed', async () => {
@@ -416,6 +448,21 @@ describe('useSaveOrganizationModel through model-manager', () => {
       ]);
     },
   );
+
+  it('can ask to connect GitHub for an edit by pull request', async () => {
+    mockMode = 'commit';
+    const original = stored({ provider: 'Anthropic' }, PAYMENTS.namespace);
+    const { writes, opensPages } = await save({
+      organization: PAYMENTS,
+      original,
+      values: { ...modelConfigFormValues(original)!, displayName: 'New' },
+    });
+    expect(writes[0]).toMatchObject({
+      tool: 'update_model',
+      args: { mode: 'commit' },
+    });
+    expect(opensPages).toEqual(['update_model']);
+  });
 
   it('adds a default model by one pull request, through agent-manager', async () => {
     mockMode = 'commit';

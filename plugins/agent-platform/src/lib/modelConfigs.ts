@@ -606,7 +606,7 @@ const SERVING_BACKEND_LABEL = 'model-manager.giantswarm.io/backend';
  * agent-manager, or model-manager unless the ModelConfig belongs to a serving
  * backend, which model-manager changes with the served model only.
  */
-function isWrittenByModelWriter(modelConfig: ModelConfig): boolean {
+function isEditableManagerModel(modelConfig: ModelConfig): boolean {
   const owner = modelConfigOwner(modelConfig);
   return (
     owner === AGENT_MANAGER_MANAGED_BY ||
@@ -635,7 +635,7 @@ export function isEditOwnerUndecided(
 ): boolean {
   return (
     !platform &&
-    isWrittenByModelWriter(modelConfig) &&
+    isEditableManagerModel(modelConfig) &&
     !modelOrganizationOf(modelConfig.getNamespace() ?? '', directory, listing)
   );
 }
@@ -682,7 +682,7 @@ export function modelConfigEditOwner(
   const isOrganizations =
     modelOrganizationOf(namespace, directory, listing) !== undefined;
   if (
-    isWrittenByModelWriter(modelConfig) &&
+    isEditableManagerModel(modelConfig) &&
     (isPlatformNamespace(namespace, platform) || isOrganizations)
   ) {
     return undefined;
@@ -691,7 +691,7 @@ export function modelConfigEditOwner(
     owner === 'Flux' &&
     contentMode === 'commit' &&
     isOrganizations &&
-    isWrittenInGitByModelWriter(modelConfig)
+    isEditableInGit(modelConfig)
   ) {
     return undefined;
   }
@@ -704,7 +704,7 @@ export function modelConfigEditOwner(
  * or model-manager's or the portal's, the owners mode commit writes for. A
  * model of a serving backend is none.
  */
-function isWrittenInGitByModelWriter(modelConfig: ModelConfig): boolean {
+function isEditableInGit(modelConfig: ModelConfig): boolean {
   const provenance = readProvenance(modelConfig);
   return (
     Boolean(provenance.fluxKustomization) &&

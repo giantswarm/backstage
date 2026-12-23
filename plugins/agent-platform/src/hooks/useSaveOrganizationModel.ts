@@ -279,7 +279,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         musterApi !== undefined &&
         (await modelManagerSupportsModelWrite(musterApi, installation, {
           tool,
-          inputs: Object.keys(args),
+          inputs: Object.keys({ ...args, ...place, ...(await modeOf()) }),
           namespace,
           place,
         }));
@@ -318,9 +318,10 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           );
         }
         const writeMode = await modeOf();
-        // The first model of a namespace is its default.
-        const becomesDefault =
-          makeDefault || !existing.some(model => model.default);
+        const hasDefault = (models: typeof existing) =>
+          models.some(model => model.default);
+        // The first model of a namespace becomes its default.
+        const mayBecomeDefault = makeDefault || !hasDefault(existing);
         const fields = {
           provider: values.provider,
           model: values.model.trim(),
@@ -335,8 +336,10 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         if (
           musterApi &&
           !changesTls &&
-          !(becomesDefault && writeMode.mode === 'commit') &&
-          (await modelManagerTakes(MODEL_MANAGER_TOOLS.createModel, fields))
+          !(mayBecomeDefault && writeMode.mode === 'commit') &&
+          (await modelManagerTakes(MODEL_MANAGER_TOOLS.createModel, fields)) &&
+          (!mayBecomeDefault ||
+            (await modelManagerTakes(MODEL_MANAGER_TOOLS.setDefaultModel, {})))
         ) {
           const target = { name, ...place, ...writeMode };
           const answer = await createModel(musterApi, installation, {
@@ -355,7 +358,13 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             }
             throw modelSettingRefusal(error, values.provider) ?? error;
           });
-          if (becomesDefault) {
+          // Entering the key takes a while: a default someone chose meanwhile
+          // stays, unless the person asked for this one.
+          const setsDefault =
+            makeDefault ||
+            (mayBecomeDefault &&
+              !hasDefault(await client.listModelConfigs(namespace)));
+          if (setsDefault) {
             await callModelManagerTool(
               musterApi,
               installation,
@@ -370,7 +379,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             });
           }
           return {
-            isDefault: becomesDefault || answer.model?.default === true,
+            isDefault: setsDefault || answer.model?.default === true,
             ...(answer.commit ? { commit: answer.commit } : {}),
           };
         }
@@ -426,13 +435,13 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       let changed = false;
       let isDefault = false;
       let commit: CommitResult | undefined;
-      const movedTo =
+      const newEndpoint =
         !organization &&
         original.getApiKeySecret() &&
         values.endpoint.trim() !== initial.endpoint.trim()
           ? values.endpoint.trim()
           : undefined;
-      if (movedTo !== undefined) {
+      if (newEndpoint !== undefined) {
         if (!replaceKey) {
           throw new Error(
             'The new endpoint needs its key: turn on "Enter a new key after saving".',
@@ -446,7 +455,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         if (
           !(await modelManagerTakes(MODEL_MANAGER_TOOLS.replaceModelKey, {
             requestId: '',
-            baseUrl: movedTo,
+            baseUrl: newEndpoint,
           }))
         ) {
           throw new Error(
@@ -456,7 +465,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       }
       // The endpoint is saved with the new key, so not here.
       const edited =
-        movedTo === undefined
+        newEndpoint === undefined
           ? values
           : { ...values, endpoint: initial.endpoint };
       const fields = changedModelFields(edited, initial, Boolean(organization));
@@ -487,7 +496,9 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             provider: values.provider,
             model,
             ...configuration,
-            ...(movedTo !== undefined ? { endpoint: initial.endpoint } : {}),
+            ...(newEndpoint !== undefined
+              ? { endpoint: initial.endpoint }
+              : {}),
             // An omitted display name keeps the stored one; "" removes it.
             ...(displayName !== initial.displayName.trim()
               ? { displayName }
@@ -518,11 +529,16 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           const writeMode = await modeOf();
           const key = {
             requestId,
-            ...(movedTo !== undefined ? { baseUrl: movedTo } : {}),
+            ...(newEndpoint !== undefined ? { baseUrl: newEndpoint } : {}),
           };
           if (
             musterApi &&
-            (await modelManagerTakes(MODEL_MANAGER_TOOLS.replaceModelKey, key))
+            // A new endpoint is saved by this tool only, checked above.
+            (newEndpoint !== undefined ||
+              (await modelManagerTakes(
+                MODEL_MANAGER_TOOLS.replaceModelKey,
+                key,
+              )))
           ) {
             return replaceModelKey(musterApi, installation, {
               name,

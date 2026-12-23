@@ -291,7 +291,7 @@ export function ModelConfigFormFields({
                 style={{ marginTop: 'var(--bui-space-1)' }}
               >
                 {requiresNewKey
-                  ? 'The endpoint changed, and the stored key is not sent to a new address. After you save, a window opens where you enter its key. The portal never sees it.'
+                  ? 'The endpoint changed, and the stored key is not sent to a new address. After you save, a window opens where you enter its key; that finishes saving the endpoint. The portal never sees the key.'
                   : 'Leave it off to keep the current key. After you save, a window opens where you enter the new key. Other models, connectors or egress policies that use the same credential may get it too. The portal never sees it.'}
               </Text>
             )}
