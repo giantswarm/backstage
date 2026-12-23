@@ -426,14 +426,15 @@ describe('useSaveModel through model-manager', () => {
     });
   });
 
-  it('says a name taken meanwhile is taken', async () => {
+  it.each([
+    'already_exists: already exists: create ModelConfig kagent/sonnet: modelconfigs.kagent.dev "sonnet" already exists',
+    'conflict: create ModelConfig kagent/sonnet: modelconfigs.kagent.dev "sonnet" already exists',
+  ])('says a name taken meanwhile is taken: %s', async refusal => {
     const { error } = await save(
       { values: NEW_MODEL },
       {
         create_model: () => {
-          throw new Error(
-            'conflict: create ModelConfig kagent/sonnet: modelconfigs.kagent.dev "sonnet" already exists',
-          );
+          throw new Error(refusal);
         },
       },
     );

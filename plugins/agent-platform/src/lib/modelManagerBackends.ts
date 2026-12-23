@@ -344,6 +344,7 @@ export const MODEL_MANAGER_ERROR_NAMES: Readonly<
   forbidden: 'ForbiddenError',
   unsupported: 'ForbiddenError',
   conflict: 'ConflictError',
+  already_exists: 'ConflictError',
   does_not_fit: 'PreconditionFailedError',
   backend_error: 'ServiceUnavailableError',
   no_backend: 'ServiceUnavailableError',
