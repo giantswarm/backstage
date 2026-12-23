@@ -21,6 +21,7 @@ import {
   isHostBackendKind,
   MODEL_MANAGER_LEGACY_TOOLS,
   MODEL_MANAGER_TOOLS,
+  ModelManagerNotConnectedError,
   ModelManagerToolError,
   modelManagerToolName,
   writeArgs,
@@ -114,7 +115,8 @@ export type AgentModelWriteTool =
  * through agent-manager otherwise. Up to 2.1, model-manager's `delete_model`
  * deletes downloaded weights, so the tool's schema decides, never its name.
  * Throws when model-manager resolves `place` to another namespace: the write
- * would land there.
+ * would land there. Throws `ModelManagerNotConnectedError` for a person who has
+ * not signed in to model-manager, to whom muster answers "tool not found" too.
  */
 export async function canWriteThroughModelManager(
   musterApi: Pick<MusterApi, 'callTool' | 'listTools' | 'describeTool'>,
@@ -145,6 +147,9 @@ export async function canWriteThroughModelManager(
         ? ended
         : classifyModelManagerToolError(error);
     });
+  if (!detail) {
+    await assertSignedInToModelManager(musterApi, installation);
+  }
   const fields = detail?.inputSchema?.properties;
   if (!fields?.name || !fields.organization || fields.backend) {
     return false;
@@ -179,6 +184,46 @@ export async function canWriteThroughModelManager(
     );
   }
   return true;
+}
+
+/**
+ * Throws `ModelManagerNotConnectedError` for a person who has not signed in to
+ * model-manager: only a call of one of its tools says so, whether or not the
+ * installation's version has that tool.
+ */
+async function assertSignedInToModelManager(
+  musterApi: Pick<MusterApi, 'callTool' | 'listTools'>,
+  installation: string,
+): Promise<void> {
+  try {
+    await callModelManagerTool(
+      musterApi,
+      installation,
+      MODEL_MANAGER_TOOLS.listAgentModels,
+    );
+  } catch (error) {
+    if (
+      error instanceof ModelManagerNotConnectedError ||
+      error instanceof PortalSessionEndedError
+    ) {
+      throw error;
+    }
+  }
+}
+
+/**
+ * Whether the person may delete the model, by model-manager's `get_model`;
+ * undefined when it could not tell.
+ */
+export async function mayDeleteAgentModel(
+  musterApi: Pick<MusterApi, 'callTool' | 'listTools'>,
+  installation: string,
+  target: Pick<ModelWriteTarget, 'name' | 'organization' | 'public'>,
+): Promise<boolean | undefined> {
+  const { permissions } = await callModelManagerTool<{
+    permissions?: { deleteModelConfig?: boolean };
+  }>(musterApi, installation, MODEL_MANAGER_TOOLS.getAgentModel, target);
+  return permissions?.deleteModelConfig;
 }
 
 /** model-manager's refusal of a call whose key page the person cancelled. */

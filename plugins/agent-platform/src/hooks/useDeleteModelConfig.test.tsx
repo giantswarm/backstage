@@ -9,6 +9,7 @@ import {
   ModelConfigInterface,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { AgentManagerError } from '../lib/agentManager';
+import { ModelManagerNotConnectedError } from '../lib/modelManagerBackends';
 import type { OrganizationListing } from '../lib/organizations';
 import {
   AgentManagerUnavailableError,
@@ -571,6 +572,7 @@ describe('through model-manager', () => {
 
   function modelManager({
     namespace = NAMESPACE,
+    permissions = undefined as { deleteModelConfig?: boolean } | undefined,
     onDelete = async (args: { dryRun?: boolean }): Promise<unknown> => ({
       deleted: !args.dryRun,
     }),
@@ -579,7 +581,7 @@ describe('through model-manager', () => {
     mockCallTool.mockImplementation(async (tool: string, args) => {
       switch (tool) {
         case 'x_model-manager_get_model':
-          return { namespace, models: [] };
+          return { namespace, permissions };
         case DELETE_MODEL:
           return onDelete(args);
         default:
@@ -592,7 +594,7 @@ describe('through model-manager', () => {
       .filter(([tool]) => tool === DELETE_MODEL)
       .map(([, args]) => args);
 
-  it('checks and deletes with its delete_model, not agent-manager', async () => {
+  it('checks with a dry run where get_model could not tell', async () => {
     modelManager();
     const { result } = setup();
     await waitFor(() => expect(result.current.isDeletable).toBe(true));
@@ -606,6 +608,46 @@ describe('through model-manager', () => {
     ]);
     expect(mockDeleteModel).not.toHaveBeenCalled();
     expect(analyticsApi.captureEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks by the permission of get_model, with no delete_model to approve', async () => {
+    modelManager({ permissions: { deleteModelConfig: true } });
+    const { result } = setup();
+    await waitFor(() => expect(result.current.isDeletable).toBe(true));
+    expect(deletes()).toEqual([]);
+
+    await act(async () => {
+      await result.current.deleteModelConfig();
+    });
+    expect(deletes()).toEqual([{ name: 'qwen3' }]);
+    expect(mockDeleteModel).not.toHaveBeenCalled();
+  });
+
+  it('withholds the deletion when get_model says this person may not', async () => {
+    modelManager({ permissions: { deleteModelConfig: false } });
+    const { result } = setup();
+
+    await waitFor(() => expect(result.current.isCheckingDeletable).toBe(false));
+    expect(result.current.isDeletable).toBe(false);
+    expect(result.current.checkError).toBeNull();
+    expect(deletes()).toEqual([]);
+  });
+
+  it('asks a person who is signed out of it to sign in', async () => {
+    mockCallTool.mockRejectedValue(
+      new Error(
+        "auth_required: server 'model-manager' requires authentication; sign in to it to use its tools.",
+      ),
+    );
+    const { result } = setup();
+
+    await waitFor(() =>
+      expect(result.current.checkError).toBeInstanceOf(
+        ModelManagerNotConnectedError,
+      ),
+    );
+    expect(result.current.isDeletable).toBe(false);
+    expect(mockDeleteModel).not.toHaveBeenCalled();
   });
 
   it('never calls the delete_model that deletes downloaded weights', async () => {

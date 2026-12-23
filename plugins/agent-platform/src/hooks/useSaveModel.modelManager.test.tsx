@@ -20,6 +20,7 @@ import {
   INITIAL_MODEL_CONFIG_FORM,
   modelConfigFormValues,
 } from '../lib/modelConfigs';
+import { ModelManagerNotConnectedError } from '../lib/modelManagerBackends';
 import { type SaveModelInput, useSaveModel } from './useSaveModel';
 
 const PLATFORM = 'kagent';
@@ -34,6 +35,7 @@ let models: ListedModel[];
 let failsReads = false;
 let wiringDisabled = false;
 let mayNotList = false;
+let signedOut = false;
 /** The models that carry the default mark. */
 let marked: string[] = [];
 jest.mock('./useOrganizationContentMode', () => ({
@@ -152,6 +154,11 @@ async function save(
     options?: { urlElicitation?: boolean },
   ) => {
     tools.push(name);
+    if (signedOut && name.startsWith('x_model-manager_')) {
+      throw new Error(
+        "auth_required: server 'model-manager' requires authentication; sign in to it to use its tools.",
+      );
+    }
     const tool = name.replace(/^x_(model|agent)-manager_/, '');
     if (tool === 'list_models' || tool === 'get_model') {
       if (tool === 'list_models' && mayNotList) {
@@ -176,7 +183,9 @@ async function save(
     const fields = name.startsWith('x_model-manager_')
       ? toolFields[name.replace('x_model-manager_', '')]
       : AGENT_MANAGER_FIELDS;
-    if (!fields) throw new Error(`tool not found: ${name}`);
+    if (!fields || (signedOut && name.startsWith('x_model-manager_'))) {
+      throw new Error(`Tool not found: ${name}`);
+    }
     return {
       inputSchema: {
         properties: Object.fromEntries(
@@ -235,6 +244,7 @@ beforeEach(() => {
   failsReads = false;
   wiringDisabled = false;
   mayNotList = false;
+  signedOut = false;
   marked = [];
 });
 
@@ -489,6 +499,28 @@ describe('useSaveModel through model-manager', () => {
     expect(error?.message).toContain('cannot replace its key');
     expect(writes).toEqual([]);
   });
+
+  it.each(['a new model', 'a change', 'a new key'])(
+    'asks a person who is signed out of model-manager to sign in for %s',
+    async write => {
+      signedOut = true;
+      const original = stored(
+        { provider: 'Anthropic' },
+        PLATFORM,
+        'model-manager',
+      );
+      const values = modelConfigFormValues(original)!;
+      const { writes, error } = await save(
+        {
+          'a new model': { values: NEW_MODEL },
+          'a change': { original, values: { ...values, displayName: 'New' } },
+          'a new key': { original, values, replaceKey: true },
+        }[write]!,
+      );
+      expect(error).toBeInstanceOf(ModelManagerNotConnectedError);
+      expect(writes).toEqual([]);
+    },
+  );
 
   it('sends agent-manager no endpoint for a change of the TLS verification alone', async () => {
     const original = stored({
