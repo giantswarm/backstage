@@ -10,6 +10,7 @@ import {
 import {
   isVertexAIProvider,
   modelConfigFormChanged,
+  MODEL_MANAGER_MANAGED_BY,
   modelConfigFormValues,
   modelPlaceArguments,
   providerHasEndpoint,
@@ -106,9 +107,10 @@ export type SaveOrganizationModelResult = {
  *
  * model-manager writes the model where the installation's has the tools
  * (`create_model`, `update_model`, `replace_model_key`). agent-manager writes
- * it elsewhere, and in the two cases model-manager has no input for: TLS
- * verification, and making a new model the default in the pull request that
- * adds it.
+ * it elsewhere, and in two cases: a changed TLS verification, which
+ * model-manager has no input for, and mode commit, unless model-manager wrote
+ * the model. Each manager edits only the files in its own directory of the
+ * repository, so a model stays with the one that added its file.
  *
  * A stored key is never sent to another address: a changed endpoint of a model
  * with a key is saved together with its new key, by `replace_model_key`, or
@@ -277,6 +279,9 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         args: Record<string, unknown>,
       ) =>
         musterApi !== undefined &&
+        ((await modeOf()).mode !== 'commit' ||
+          original?.getLabels()?.['app.kubernetes.io/managed-by'] ===
+            MODEL_MANAGER_MANAGED_BY) &&
         (await modelManagerSupportsModelWrite(musterApi, installation, {
           tool,
           inputs: Object.keys({ ...args, ...place, ...(await modeOf()) }),
@@ -317,7 +322,6 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             'The selected key is no longer available for this provider in the organization namespace. Choose a key again.',
           );
         }
-        const writeMode = await modeOf();
         const hasDefault = (models: typeof existing) =>
           models.some(model => model.default);
         // The first model of a namespace becomes its default.
@@ -336,12 +340,11 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         if (
           musterApi &&
           !changesTls &&
-          !(mayBecomeDefault && writeMode.mode === 'commit') &&
           (await modelManagerTakes(MODEL_MANAGER_TOOLS.createModel, fields)) &&
           (!mayBecomeDefault ||
             (await modelManagerTakes(MODEL_MANAGER_TOOLS.setDefaultModel, {})))
         ) {
-          const target = { name, ...place, ...writeMode };
+          const target = { name, ...place };
           const answer = await createModel(musterApi, installation, {
             ...target,
             ...fields,
@@ -360,28 +363,29 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           });
           // Entering the key takes a while: a default someone chose meanwhile
           // stays, unless the person asked for this one.
-          const setsDefault =
-            makeDefault ||
-            (mayBecomeDefault &&
-              !hasDefault(await client.listModelConfigs(namespace)));
-          if (setsDefault) {
-            await callModelManagerTool(
-              musterApi,
-              installation,
-              MODEL_MANAGER_TOOLS.setDefaultModel,
-              target,
-            ).catch(async error => {
-              await invalidateModelReads(queryClient, installation, namespace);
-              throw new Error(
-                `The model is added, but it is not the default. Make it the default on its page. ${(error as Error).message}`,
-                { cause: error },
+          try {
+            const setsDefault =
+              makeDefault ||
+              (mayBecomeDefault &&
+                !hasDefault(await client.listModelConfigs(namespace)));
+            if (setsDefault) {
+              await callModelManagerTool(
+                musterApi,
+                installation,
+                MODEL_MANAGER_TOOLS.setDefaultModel,
+                target,
               );
-            });
+            }
+            return {
+              isDefault: setsDefault || answer.model?.default === true,
+            };
+          } catch (error) {
+            await invalidateModelReads(queryClient, installation, namespace);
+            throw new Error(
+              `The model is added, but it is not the default. Make it the default on its page. ${(error as Error).message}`,
+              { cause: error },
+            );
           }
-          return {
-            isDefault: setsDefault || answer.model?.default === true,
-            ...(answer.commit ? { commit: answer.commit } : {}),
-          };
         }
         const result = await setModel(
           {

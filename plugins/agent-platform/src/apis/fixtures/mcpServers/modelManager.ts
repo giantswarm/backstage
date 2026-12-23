@@ -39,7 +39,6 @@ const AGENT_MODEL_INPUTS = {
   model: { type: 'string' },
   displayName: { type: 'string' },
   baseUrl: { type: 'string' },
-  projectID: { type: 'string' },
   location: { type: 'string' },
   maxTokens: { type: 'integer' },
   promptCaching: { type: 'boolean' },
@@ -254,6 +253,8 @@ export function modelManagerFixtureServer(
         properties: {
           ...AGENT_MODEL_INPUTS,
           provider: { type: 'string' },
+          projectID: { type: 'string' },
+          credential: { type: 'object' },
           requestId: { type: 'string' },
           noCredential: { type: 'boolean' },
         },

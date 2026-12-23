@@ -27,6 +27,7 @@ const PAYMENTS = {
 
 let mockMode: 'apply' | 'commit' = 'apply';
 let hasDefault = true;
+let failsReads = false;
 jest.mock('./useOrganizationContentMode', () => ({
   useOrganizationContentMode: () => async () => mockMode,
 }));
@@ -86,12 +87,17 @@ const AGENT_MANAGER_FIELDS = [
 function stored(
   spec: Record<string, unknown>,
   namespace = PLATFORM,
+  managedBy = 'agent-manager',
 ): ModelConfig {
   return new ModelConfig(
     {
       apiVersion: 'api.kagent.dev/v1alpha3',
       kind: 'ModelConfig',
-      metadata: { name: 'sonnet', namespace },
+      metadata: {
+        name: 'sonnet',
+        namespace,
+        labels: { 'app.kubernetes.io/managed-by': managedBy },
+      },
       spec: {
         model: 'claude-sonnet-4-5',
         apiKeySecret: 'tenant-credential-model-abcde',
@@ -132,6 +138,7 @@ async function save(
         models: [],
       };
     }
+    if (failsReads) throw new Error('unavailable: try again');
     if (tool === 'list_model_configs')
       return {
         modelConfigs: hasDefault ? [{ name: 'opus', default: true }] : [],
@@ -183,6 +190,7 @@ async function save(
 beforeEach(() => {
   mockMode = 'apply';
   hasDefault = true;
+  failsReads = false;
 });
 
 describe('useSaveOrganizationModel through model-manager', () => {
@@ -282,6 +290,20 @@ describe('useSaveOrganizationModel through model-manager', () => {
     expect(error?.message).toMatch(
       /^The model is added, but it is not the default\./,
     );
+  });
+
+  it('says the model is added when the default cannot be read again', async () => {
+    hasDefault = false;
+    const { error } = await save(
+      { values: NEW_MODEL },
+      {
+        create_model: () => {
+          failsReads = true;
+          return { model: { name: 'sonnet' } };
+        },
+      },
+    );
+    expect(error?.message).toMatch(/^The model is added/);
   });
 
   it('says a name taken meanwhile is taken', async () => {
@@ -406,16 +428,37 @@ describe('useSaveOrganizationModel through model-manager', () => {
     },
   );
 
-  it("writes by pull request in the organization's commit mode", async () => {
-    mockMode = 'commit';
-    const commit = { pullRequest: 'https://github.com/acme/agents/pull/7' };
-    const { writes, saved } = await save(
-      { organization: PAYMENTS, values: NEW_MODEL },
-      { create_model: () => ({ model: { name: 'sonnet' }, commit }) },
-    );
-    expect(writes[0].args).toMatchObject({ mode: 'commit' });
-    expect(saved).toEqual({ isDefault: false, commit });
-  });
+  it.each([
+    ['model-manager', 'update_model', ['update_model']],
+    ['agent-manager', 'set_organization_model', []],
+  ])(
+    'edits by pull request through %s where it wrote the model',
+    async (managedBy, tool, pages) => {
+      mockMode = 'commit';
+      const commit = { pullRequest: 'https://github.com/acme/agents/pull/7' };
+      const original = stored(
+        { provider: 'Anthropic' },
+        PAYMENTS.namespace,
+        managedBy,
+      );
+      const { writes, opensPages, saved } = await save(
+        {
+          organization: PAYMENTS,
+          original,
+          values: { ...modelConfigFormValues(original)!, displayName: 'New' },
+        },
+        {
+          update_model: () => ({ model: { name: 'sonnet' }, commit }),
+          set_organization_model: () => ({ name: 'sonnet', commit }),
+        },
+      );
+      expect(writes).toEqual([
+        { tool, args: expect.objectContaining({ mode: 'commit' }) },
+      ]);
+      expect(opensPages).toEqual(expect.arrayContaining(pages));
+      expect(saved).toMatchObject({ commit });
+    },
+  );
 
   it.each([
     [
@@ -448,21 +491,6 @@ describe('useSaveOrganizationModel through model-manager', () => {
       ]);
     },
   );
-
-  it('can ask to connect GitHub for an edit by pull request', async () => {
-    mockMode = 'commit';
-    const original = stored({ provider: 'Anthropic' }, PAYMENTS.namespace);
-    const { writes, opensPages } = await save({
-      organization: PAYMENTS,
-      original,
-      values: { ...modelConfigFormValues(original)!, displayName: 'New' },
-    });
-    expect(writes[0]).toMatchObject({
-      tool: 'update_model',
-      args: { mode: 'commit' },
-    });
-    expect(opensPages).toEqual(['update_model']);
-  });
 
   it('adds a default model by one pull request, through agent-manager', async () => {
     mockMode = 'commit';

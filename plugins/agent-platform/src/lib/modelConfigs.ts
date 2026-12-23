@@ -596,7 +596,7 @@ export function modelConfigOwner(modelConfig: ModelConfig): string | undefined {
 export const AGENT_MANAGER_MANAGED_BY = 'agent-manager';
 
 /** The `app.kubernetes.io/managed-by` value of what model-manager writes. */
-const MODEL_MANAGER_MANAGED_BY = 'model-manager';
+export const MODEL_MANAGER_MANAGED_BY = 'model-manager';
 
 /** The label model-manager puts on the ModelConfig of a model it serves. */
 const SERVING_BACKEND_LABEL = 'model-manager.giantswarm.io/backend';
