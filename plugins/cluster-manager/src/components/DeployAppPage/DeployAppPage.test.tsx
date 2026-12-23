@@ -1225,19 +1225,96 @@ describe('DeployAppPage', () => {
         'replicaCount: 1',
       );
       await user.click(screen.getByRole('tab', { name: 'Schema' }));
-      expect(
-        await screen.findByLabelText('values.schema.json'),
-      ).toHaveTextContent('additionalProperties');
-      expect(screen.getByLabelText('schemas/x.json')).toHaveTextContent(
-        'referenced',
-      );
+      await user.click(await screen.findByRole('radio', { name: 'JSON' }));
+      expect(await screen.findByText('values.schema.json')).toBeVisible();
+      expect(screen.getByText('schemas/x.json')).toBeVisible();
 
       await user.click(screen.getByRole('button', { name: 'Review' }));
       // The same editor, with its undo history and cursor.
       expect(await valuesEditor()).toBe(editor);
       expect(editor).toHaveValue('a: b: c');
-      expect(screen.getByText(/The values are no valid YAML/)).toBeVisible();
+      expect(
+        screen.getByText(/The values are no valid YAML/, { selector: 'p' }),
+      ).toBeVisible();
       await waitFor(() => expect(editor).toHaveFocus());
+    });
+
+    it('shows what the schema takes, with the defaults Helm uses', async () => {
+      mockChartFiles.schema = async () => ({
+        hasSchema: true,
+        compiles: true,
+        schema: {
+          properties: {
+            replicaCount: { type: 'integer', default: 7 },
+            image: { properties: { tag: { type: 'string', default: 'x' } } },
+          },
+        },
+      });
+      const user = userEvent.setup();
+      await renderPage();
+      await toConfiguration(user);
+      await user.click(screen.getByRole('tab', { name: 'Schema' }));
+      const values = () => screen.getByRole('list', { name: 'Values' });
+      expect(await screen.findByText('replicaCount')).toBeInTheDocument();
+      // From `values.yaml`, not the schema's 7.
+      await waitFor(() => expect(values()).toHaveTextContent(/ault 1/));
+      await user.click(screen.getByRole('button', { name: 'image' }));
+      expect(values()).toHaveTextContent('schema default "x"');
+
+      // Another tab keeps what is open.
+      await user.click(screen.getByRole('tab', { name: 'Values' }));
+      expect(screen.getByText('replicaCount')).not.toBeVisible();
+      await user.click(screen.getByRole('tab', { name: 'Schema' }));
+      expect(screen.getByRole('button', { name: 'image' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+
+      // Another version starts afresh.
+      await user.click(screen.getByRole('tab', { name: 'Values' }));
+      await chooseOnVersion(user, /Version/, /1\.0\.0/);
+      await user.click(screen.getByRole('tab', { name: 'Schema' }));
+      expect(
+        await screen.findByRole('button', { name: 'image' }),
+      ).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('shows a schema too large to check, without defaults it cannot read', async () => {
+      const $defs = Object.fromEntries(
+        Array.from({ length: 30 }, (_, i) => [
+          `d${i}`,
+          {
+            properties: {
+              a: { $ref: `#/$defs/d${i + 1}` },
+              b: { $ref: `#/$defs/d${i + 1}` },
+            },
+          },
+        ]),
+      );
+      mockChartFiles.schema = async () => ({
+        hasSchema: true,
+        compiles: true,
+        schema: {
+          properties: {
+            deep: { $ref: '#/$defs/d0' },
+            replicaCount: { default: 7 },
+          },
+          $defs: { ...$defs, d30: {} },
+        },
+      });
+      mockChartFiles.values = async () => ({
+        hasValues: true,
+        values: 'a: b: c',
+      });
+      const user = userEvent.setup();
+      await renderPage();
+      await toConfiguration(user);
+      await user.click(screen.getByRole('tab', { name: 'Schema' }));
+      await user.click(await screen.findByRole('button', { name: 'deep' }));
+      expect(screen.getByRole('button', { name: 'a' })).toBeInTheDocument();
+      expect(screen.getByText('schema default')).toHaveTextContent(
+        'schema default 7',
+      );
     });
 
     it.each<[string, Record<string, unknown>, RegExp]>([

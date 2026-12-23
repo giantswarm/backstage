@@ -191,7 +191,13 @@ function SchemaFiles({
   return (
     <>
       {files.map(({ name, text }) => (
-        <FileView key={name} filename={name} path={path} content={text} />
+        <FileView
+          key={name}
+          filename={name}
+          path={path}
+          content={text}
+          language="json"
+        />
       ))}
     </>
   );

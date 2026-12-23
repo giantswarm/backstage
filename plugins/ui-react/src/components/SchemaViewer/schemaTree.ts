@@ -41,12 +41,18 @@ type Above = {
 
 /** What a row says of itself. */
 export type SchemaFacts = {
+  /** Empty for a rule that is about something else. */
   type: string;
   isRequired: boolean;
   isDeprecated: boolean;
   /** The other file its schema is in. */
   file?: string;
-  default?: { text: string; isFromSchema: boolean };
+  default?: {
+    text: string;
+    /** More of it, where `text` is cut. */
+    long?: string;
+    isFromSchema: boolean;
+  };
   allowed: string[];
   constraints: TextPart[][];
   description?: string;
@@ -601,14 +607,18 @@ function factsOf(
         title.toLowerCase() ===
         (typeof part === 'string' ? part : part.code).toLowerCase(),
     );
+  const constraints = constraintsOf(schemas);
+  const type = typeText(reading, schemas, allowed);
+  // "When kind is s3: any type" would only get in the way of what it requires.
+  const isRule = row.name === undefined && constraints.length > 0;
   return {
-    type: typeText(reading, schemas, allowed),
+    type: type || (isRule ? '' : 'any type'),
     isRequired: row.isRequired,
     isDeprecated: annotations.some(schema => schema.deprecated === true),
     file: files[0],
     default: defaultOf(row, annotations, hasValues, knowsDefaults),
     allowed: (allowed ?? []).map(value => preview(value)),
-    constraints: constraintsOf(schemas),
+    constraints,
     description:
       text('description')?.trim() ?? (isTitleNews ? title : undefined),
     sameAs,
@@ -638,6 +648,9 @@ function allowedOf(
   return allowed;
 }
 
+/** The most shown of a default, on request: what is longer is read in its file. */
+const LONG_DEFAULT = 2_000;
+
 function defaultOf(
   row: SchemaRow,
   annotations: Schema[],
@@ -653,8 +666,11 @@ function defaultOf(
   if (hasValues && isObject(value)) {
     return undefined;
   }
+  const text = preview(value);
+  const long = preview(value, LONG_DEFAULT);
   return {
-    text: preview(value),
+    text,
+    long: long === text ? undefined : long,
     isFromSchema: knowsDefaults && !row.actual,
   };
 }
@@ -696,14 +712,9 @@ function typeText(
   );
   // "null" alone would hide that there is more to it.
   const known = names.length === 1 && names[0] === 'null' && choice.length > 0;
-  const text = [
-    known ? '' : names.join(' or '),
-    ...choice,
-    known ? 'or null' : '',
-  ]
+  return [known ? '' : names.join(' or '), ...choice, known ? 'or null' : '']
     .filter(Boolean)
     .join(', ');
-  return text || 'any type';
 }
 
 /** The types a schema names, or those its other rules are about. */

@@ -36,7 +36,7 @@ const useStyles = makeStyles({
   root: {
     '--schema-indent': '16px',
     '--schema-levels': 10,
-    '--schema-name': '320px',
+    '--schema-name': 'min(320px, 38cqi)',
     [NARROW]: {
       '--schema-indent': '12px',
       '--schema-levels': 5,
@@ -55,6 +55,7 @@ const useStyles = makeStyles({
   },
   row: {
     display: 'grid',
+    alignItems: 'start',
     gridTemplateColumns:
       'calc(var(--schema-name) - min(var(--schema-depth), var(--schema-levels)) * var(--schema-indent)) minmax(0, 1fr)',
     columnGap: 'var(--bui-space-3)',

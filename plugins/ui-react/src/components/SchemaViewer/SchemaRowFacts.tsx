@@ -48,6 +48,7 @@ export const SchemaRowFacts = memo(function SchemaRowFacts({
 }) {
   const classes = useStyles();
   const facts = tree.factsOf(row);
+  const [isDefaultLong, setDefaultLong] = useState(false);
   const subject = row.label
     .map(part => (typeof part === 'string' ? part : part.code))
     .join('');
@@ -69,7 +70,9 @@ export const SchemaRowFacts = memo(function SchemaRowFacts({
         {facts.default && (
           <Text variant="body-medium" color="secondary">
             {facts.default.isFromSchema ? 'schema default ' : 'default '}
-            <code>{facts.default.text}</code>
+            <code>
+              {isDefaultLong ? facts.default.long : facts.default.text}
+            </code>
           </Text>
         )}
         {facts.file && (
@@ -78,6 +81,14 @@ export const SchemaRowFacts = memo(function SchemaRowFacts({
           </Text>
         )}
       </div>
+      {facts.default?.long && (
+        <More
+          isOpen={isDefaultLong}
+          onToggle={() => setDefaultLong(!isDefaultLong)}
+          more="Show more"
+          subject={`${subject}, default`}
+        />
+      )}
       {facts.allowed.length > 0 && (
         <AllowedValues values={facts.allowed} subject={subject} />
       )}

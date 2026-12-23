@@ -136,6 +136,7 @@ describe('schemaTree', () => {
       'When kind is "s3"',
       'Otherwise',
     ]);
+    expect(example.facts('storage', 'Otherwise').type).toBe('');
     const { labels } = read(
       value({ if: { minProperties: 2 }, then: { required: ['x'] } }),
     );

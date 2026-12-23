@@ -4,7 +4,7 @@ import { LoadingIndicator } from '@giantswarm/backstage-plugin-ui-react';
 
 import type { DeployAppForm } from '../../../hooks/useDeployAppForm';
 import type { useChartValuesFiles } from '../../../hooks/useChartValuesFiles';
-import { loadHelmYaml } from '../../../lib/helmYaml';
+import { parsedDefaults } from '../../../lib/chartDefaults';
 import { useCompiledValuesCheck } from '../../../hooks/useCompiledValuesCheck';
 import type { SchemaProblem } from '../../../lib/valuesSchema';
 import { ChartFileFailure } from '../ChartFileTab';
@@ -168,27 +168,6 @@ function Note({ children }: { children: React.ReactNode }) {
 /** Whether Flux may install another version than the one chosen. */
 function followsVersions(form: DeployAppForm): boolean {
   return form.upgradePolicy !== 'none' || Boolean(form.range.trim());
-}
-
-/** The chart's defaults as Helm reads them; `undefined` where they are no mapping. */
-function parsedDefaults(
-  text: string | undefined,
-): Record<string, unknown> | undefined {
-  if (text === undefined) {
-    return undefined;
-  }
-  // js-yaml refuses a document without content: comments alone are none.
-  if (!text.split('\n').some(line => /^\s*[^\s#]/.test(line))) {
-    return {};
-  }
-  try {
-    const parsed = loadHelmYaml(text) ?? {};
-    return typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /** `value` once it stopped changing for `delay`; at once on the first render. */

@@ -22,6 +22,7 @@ import type {
 import { useChartValuesFiles } from '../../../hooks/useChartValuesFiles';
 import { completionSchema } from '../../../lib/chartSchema';
 import { ChartFileTab } from '../ChartFileTab';
+import { ChartSchema } from '../ChartSchema';
 import { NoVersionNote } from '../NoVersionNote';
 import { ValuesSchemaStatus } from '../ValuesSchemaStatus';
 
@@ -108,39 +109,19 @@ export function DeployAppConfigurationFields({
             )}
           </Flex>
         </TabPanel>
-        <TabPanel id="schema">
-          <Flex direction="column" gap="4" pt="3">
-            {chosenVersion ? (
-              <ChartFileTab
-                read={files.schema}
-                what="the chart's schema"
-                isMissing={data => !data.hasSchema}
-                missing="This chart ships no values.schema.json: nothing says which values it takes."
-              >
-                {data => (
-                  <>
-                    <FileView
-                      filename="values.schema.json"
-                      path={chosenVersion}
-                      content={JSON.stringify(data.schema, null, 2)}
-                      language="json"
-                    />
-                    {Object.entries(data.refs ?? {}).map(([file, content]) => (
-                      <FileView
-                        key={file}
-                        filename={file}
-                        path={chosenVersion}
-                        content={JSON.stringify(content, null, 2)}
-                        language="json"
-                      />
-                    ))}
-                  </>
-                )}
-              </ChartFileTab>
-            ) : (
-              <NoVersionNote form={form} />
-            )}
-          </Flex>
+        {/* Stays mounted as well: the viewer keeps its filter and open rows. */}
+        <TabPanel
+          id="schema"
+          shouldForceMount
+          style={
+            form.configurationTab === 'schema' ? undefined : { display: 'none' }
+          }
+        >
+          <ChartSchema
+            form={form}
+            files={files}
+            isShown={form.configurationTab === 'schema'}
+          />
         </TabPanel>
       </Tabs>
       <SecretValues form={form} completions={completions} />

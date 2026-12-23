@@ -273,6 +273,10 @@ const deploymentsRead = async ({ page, scenario }) => {
     .catch(() => undefined);
 };
 
+/** The Configuration step's editor of the values: the Schema tab has others. */
+const valuesEditor = page =>
+  page.getByRole('textbox', { name: 'Values', exact: true });
+
 /** A wizard footer's button, by its exact name. */
 const footerButton = (page, name) =>
   page.locator('footer').getByRole('button', { name, exact: true }).first();
@@ -1269,7 +1273,29 @@ export default [
         shift: false,
         run: async ({ page }) => {
           await page.getByRole('tab', { name: 'Schema' }).click();
-          await page.getByText('schemas/resources.json').first().waitFor();
+          await page.getByRole('list', { name: 'Values' }).waitFor();
+          for (const name of ['extraEnv', 'Each item', 'source', 'persistence']) {
+            await page
+              .getByRole('button', { name, exact: true })
+              .press('Enter');
+          }
+          await page.getByText('Key of a Secret').waitFor();
+        },
+      },
+      {
+        name: 'configuration: schema filtered',
+        shift: false,
+        run: async ({ page }) => {
+          await page.getByRole('searchbox', { name: /^Filter values/ }).fill('cpu');
+          await page.getByText('2 values match.').waitFor();
+        },
+      },
+      {
+        name: 'configuration: schema as JSON',
+        shift: false,
+        run: async ({ page }) => {
+          await page.getByText('JSON', { exact: true }).click();
+          await page.getByText('schemas/resources.json').last().waitFor();
         },
       },
       {
@@ -1279,8 +1305,8 @@ export default [
           await page.getByRole('tab', { name: 'Values' }).click();
           // One input event, not a key each: Review then sends the whole
           // text. Leaving the editor shows its error.
-          await page.locator('.cm-content').fill('replicaCount: 2: 3');
-          await page.locator('.cm-content').blur();
+          await valuesEditor(page).fill('replicaCount: 2: 3');
+          await valuesEditor(page).blur();
           await page.locator('#deploy-values-error').waitFor();
           await footerButton(page, 'Review').press('Enter');
         },
@@ -1289,8 +1315,7 @@ export default [
         name: 'configuration: values against the schema, secret values open',
         shift: false,
         run: async ({ page }) => {
-          await page
-            .locator('.cm-content')
+          await valuesEditor(page)
             .fill('replicaCount: two\nfail: true\nservice: { type: Public }');
           await page.getByText(/^The values do not match/).waitFor();
           await page.getByRole('button', { name: /^Secret values/ }).click();
@@ -1369,6 +1394,13 @@ export default [
       entity: 'observability-charts',
       chart: /prometheus-blackbox-exporter/,
       said: /cannot be used/,
+    },
+    {
+      name: 'reference out of the chart',
+      entity: 'observability-charts',
+      chart: /prometheus-blackbox-exporter/,
+      tab: 'Schema',
+      said: /^Refers to/,
     },
     {
       name: 'chart files not read',

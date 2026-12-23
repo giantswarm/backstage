@@ -160,6 +160,22 @@ describe('SchemaViewer', () => {
     expect(screen.getByText('23')).toBeInTheDocument();
   });
 
+  it('cuts a long default, and keeps one with nested aliases short', async () => {
+    let shared: unknown = 'x';
+    for (let i = 0; i < 60; i++) {
+      shared = [shared, shared];
+    }
+    show({
+      schema: { properties: { a: {}, b: {} } },
+      defaultValues: { a: `${'word '.repeat(50)}end`, b: shared },
+    });
+    expect(screen.queryByText(/end"$/)).not.toBeInTheDocument();
+    await userEvent.click(row('Show more: a, default'));
+    expect(screen.getByText(/end"$/)).toBeInTheDocument();
+    await userEvent.click(row('Show more: b, default'));
+    expect(screen.getByText(/^\[\[/).textContent).toHaveLength(2_001);
+  });
+
   it('shows a wide level in parts', async () => {
     show({ schema: largeSchema(180, 1) });
     const rows = () =>
