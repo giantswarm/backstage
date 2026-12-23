@@ -63,6 +63,7 @@ export function modelManagerWriter(
       namespace,
       place,
       name: original?.getName(),
+      opensPages: true,
     });
   };
 

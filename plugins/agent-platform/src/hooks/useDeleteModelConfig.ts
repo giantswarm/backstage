@@ -148,6 +148,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
         namespace,
         place,
         name,
+        opensPages: !dryRun,
       }))
     ) {
       if (dryRun) {

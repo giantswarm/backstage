@@ -115,8 +115,10 @@ export type AgentModelWriteTool =
  * through agent-manager otherwise. Up to 2.1, model-manager's `delete_model`
  * deletes downloaded weights, so the tool's schema decides, never its name.
  * Throws when model-manager resolves `place` to another namespace: the write
- * would land there. Throws `ModelManagerNotConnectedError` for a person who has
- * not signed in to model-manager, to whom muster answers "tool not found" too.
+ * would land there. muster answers "tool not found" to a person who has not
+ * signed in to model-manager too: with `opensPages` they are asked to sign in
+ * and the check goes on, and without a sign-in it throws
+ * `ModelManagerNotConnectedError`.
  */
 export async function canWriteThroughModelManager(
   musterApi: Pick<MusterApi, 'callTool' | 'listTools' | 'describeTool'>,
@@ -127,6 +129,7 @@ export async function canWriteThroughModelManager(
     namespace,
     place,
     name,
+    opensPages = false,
   }: {
     tool: AgentModelWriteTool;
     /** The arguments the write sends beyond the model's name and place. */
@@ -136,19 +139,26 @@ export async function canWriteThroughModelManager(
     place: { organization?: string; public?: true };
     /** The stored model the write is for; none for a create. */
     name?: string;
+    /** The person started the write with a click, so it may open a sign-in. */
+    opensPages?: boolean;
   },
 ): Promise<boolean> {
-  const detail = await musterApi
-    .describeTool(modelManagerToolName(tool), installation)
-    .catch(error => {
-      if (isToolNotFound(error)) return undefined;
-      const ended = portalSessionError(error);
-      throw ended instanceof PortalSessionEndedError
-        ? ended
-        : classifyModelManagerToolError(error);
-    });
+  const describe = () =>
+    musterApi
+      .describeTool(modelManagerToolName(tool), installation)
+      .catch(error => {
+        if (isToolNotFound(error)) return undefined;
+        const ended = portalSessionError(error);
+        throw ended instanceof PortalSessionEndedError
+          ? ended
+          : classifyModelManagerToolError(error);
+      });
+  let detail = await describe();
   if (!detail) {
-    await assertSignedInToModelManager(musterApi, installation);
+    await ensureSignedInToModelManager(musterApi, installation, opensPages);
+    if (opensPages) {
+      detail = await describe();
+    }
   }
   const fields = detail?.inputSchema?.properties;
   if (!fields?.name || !fields.organization || fields.backend) {
@@ -189,17 +199,22 @@ export async function canWriteThroughModelManager(
 /**
  * Throws `ModelManagerNotConnectedError` for a person who has not signed in to
  * model-manager: only a call of one of its tools says so, whether or not the
- * installation's version has that tool.
+ * installation's version has that tool. With `opensPages` muster asks them to
+ * sign in first, and answers once they did.
  */
-async function assertSignedInToModelManager(
+async function ensureSignedInToModelManager(
   musterApi: Pick<MusterApi, 'callTool' | 'listTools'>,
   installation: string,
+  opensPages: boolean,
 ): Promise<void> {
   try {
     await callModelManagerTool(
       musterApi,
       installation,
       MODEL_MANAGER_TOOLS.listAgentModels,
+      {},
+      {},
+      opensPages ? { urlElicitation: true } : undefined,
     );
   } catch (error) {
     if (
