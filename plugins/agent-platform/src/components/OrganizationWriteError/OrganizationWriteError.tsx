@@ -10,7 +10,10 @@ import {
   ModelManagerNotConnectedError,
   ModelManagerToolError,
 } from '../../lib/modelManagerBackends';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  MusterInputNotAcceptedError,
+  PortalSessionEndedError,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
 import { KeyNotSavedError } from '../../lib/resourceResults';
@@ -49,6 +52,12 @@ export function OrganizationWriteError({
   }
   if (error instanceof KeyNotSavedError) {
     return <Alert status="info" description={error.message} />;
+  }
+  if (
+    error instanceof ModelManagerToolError &&
+    error.cause instanceof MusterInputNotAcceptedError
+  ) {
+    return <Alert status="info" description="Cancelled. Nothing was saved." />;
   }
   // The call declares no URL elicitation, so a missing sign-in comes back
   // as this error, with the sign-in offered here.

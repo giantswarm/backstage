@@ -131,8 +131,8 @@ export type SaveOrganizationModelResult = {
  * model-manager cannot save is refused before anything is written.
  *
  * A stored key is never sent to another address: a changed endpoint of a model
- * with a key is saved together with its new key, by `replace_model_key`, or
- * refused before anything is written.
+ * with a key is saved together with its new key, by `replace_model_key` and
+ * before the other changes, or refused before anything is written.
  *
  * Through agent-manager:
  *
@@ -453,9 +453,6 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       const model = values.model.trim();
       if (!initial)
         throw new Error('This provider cannot be edited through this form.');
-      let changed = false;
-      let isDefault = false;
-      let commit: CommitResult | undefined;
       const newEndpoint =
         !organization &&
         original.getApiKeySecret() &&
@@ -494,7 +491,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           );
         }
       }
-      // The endpoint is saved with the new key, so not here.
+      // The endpoint is saved with the new key, not with the other changes.
       const edited =
         newEndpoint === undefined
           ? values
@@ -510,35 +507,41 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           'The other changes and the new key would be two pull requests for the same file. Save the other changes first, and enter the new key once that pull request is merged and applied. Nothing was saved.',
         );
       }
-      if (
+      const modelManagerUpdates =
         changesModel &&
-        musterApi &&
         !changesTls &&
-        (await modelManagerTakes(MODEL_MANAGER_TOOLS.updateModel, fields))
-      ) {
-        if (Object.keys(fields).length > 0) {
-          const answer = await updateModel(musterApi, installation, {
-            name,
-            ...place,
-            ...fields,
-            ...(await modeOf()),
-          }).catch(error => {
+        (await modelManagerTakes(MODEL_MANAGER_TOOLS.updateModel, fields));
+      if (changesModel && !modelManagerUpdates && isManagedByModelManager) {
+        throw new Error(
+          `Model Manager added this model and cannot change ${
+            changesTls ? 'its TLS verification' : 'all of these fields'
+          } on this installation yet. Nothing was saved.`,
+        );
+      }
+      const saveChanges = async (): Promise<{
+        isDefault: boolean;
+        changed: boolean;
+        commit?: CommitResult;
+      }> => {
+        if (musterApi && modelManagerUpdates) {
+          if (Object.keys(fields).length === 0) {
+            return { isDefault: false, changed: false };
+          }
+          const { model: updated, commit } = await updateModel(
+            musterApi,
+            installation,
+            { name, ...place, ...fields, ...(await modeOf()) },
+          ).catch(error => {
             throw modelSettingRefusal(error, values.provider) ?? error;
           });
-          isDefault = answer.model?.default === true;
-          commit = answer.commit;
-          changed = !commit;
-        }
-      } else if (changesModel) {
-        if (isManagedByModelManager) {
-          throw new Error(
-            `Model Manager added this model and cannot change ${
-              changesTls ? 'its TLS verification' : 'all of these fields'
-            } on this installation yet. Nothing was saved.`,
-          );
+          return {
+            isDefault: updated?.default === true,
+            changed: !commit,
+            ...(commit && { commit }),
+          };
         }
         const displayName = values.displayName.trim();
-        const result = await setModel(
+        const { defaultModel, commit } = await setModel(
           {
             namespace,
             name,
@@ -567,17 +570,24 @@ export function useSaveOrganizationModel(installation: string | undefined) {
               : {},
           },
         );
-        isDefault = result.defaultModel === name;
         // A pull request writes nothing live until it is merged.
-        if (result.commit) {
-          commit = result.commit;
-        } else {
-          changed = true;
-        }
-      }
+        return {
+          isDefault: defaultModel === name,
+          changed: !commit,
+          ...(commit && { commit }),
+        };
+      };
+      // A new endpoint and its key go first: the other changes may be for that
+      // endpoint only, and a cancelled key entry leaves the model as it was.
+      const keyFirst = newEndpoint !== undefined;
+      const before =
+        changesModel && !keyFirst
+          ? await saveChanges()
+          : { isDefault: false, changed: false };
       if (!replaceKey) {
-        return { isDefault, changed, ...(commit ? { commit } : {}) };
+        return before;
       }
+      let keyCommit: CommitResult | undefined;
       try {
         const replace = async () => {
           const requestId = crypto.randomUUID();
@@ -599,17 +609,9 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             ...writeMode,
           });
         };
-        const result = finishedWrite(await replace());
-        const keyCommit = result.commit;
-        return {
-          isDefault,
-          changed,
-          keyReplaced: !keyCommit,
-          ...(commit || keyCommit ? { commit: commit ?? keyCommit } : {}),
-          ...(commit && keyCommit ? { keyCommit } : {}),
-        };
+        keyCommit = finishedWrite(await replace()).commit;
       } catch (error) {
-        if (!changed && !commit) {
+        if (!before.changed && !before.commit) {
           // Nothing was written: the page says why, with the sign-in to
           // the manager or the refusal of a person without the right.
           if (
@@ -637,9 +639,28 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         }
         await invalidateModelReads(queryClient, installation, namespace);
         throw new Error(
-          commit?.pullRequest
-            ? `The pull request with the model change is opened (${commit.pullRequest}), but the new key was not saved.${why}`
+          before.commit?.pullRequest
+            ? `The pull request with the model change is opened (${before.commit.pullRequest}), but the new key was not saved.${why}`
             : `The model change is saved, but the new key was not saved.${why}`,
+          { cause: error },
+        );
+      }
+      if (!changesModel || !keyFirst) {
+        const { isDefault, changed, commit } = before;
+        return {
+          isDefault,
+          changed,
+          keyReplaced: !keyCommit,
+          ...(commit || keyCommit ? { commit: commit ?? keyCommit } : {}),
+          ...(commit && keyCommit ? { keyCommit } : {}),
+        };
+      }
+      try {
+        return { ...(await saveChanges()), keyReplaced: true };
+      } catch (error) {
+        await invalidateModelReads(queryClient, installation, namespace);
+        throw new Error(
+          `The endpoint and its key are saved, but the other changes are not. ${(error as Error).message}`,
           { cause: error },
         );
       }

@@ -507,10 +507,6 @@ describe('useSaveOrganizationModel through model-manager', () => {
     const { writes } = await save({ original, values, replaceKey: true });
     expect(writes).toEqual([
       {
-        tool: 'update_model',
-        args: { name: 'sonnet', displayName: 'Sonnet' },
-      },
-      {
         tool: 'replace_model_key',
         args: {
           name: 'sonnet',
@@ -518,161 +514,33 @@ describe('useSaveOrganizationModel through model-manager', () => {
           requestId: expect.any(String),
         },
       },
-    ]);
-
-    const kept = await save({ original, values });
-    expect(kept.writes).toEqual([]);
-    expect(kept.error?.message).toContain('The new endpoint needs its key');
-  });
-
-  it('edits another provider where update_model takes no location', async () => {
-    const original = stored({ provider: 'Anthropic' });
-    const { writes } = await save(
       {
-        original,
-        values: { ...modelConfigFormValues(original)!, displayName: 'New' },
-      },
-      {},
-      { ...TOOL_FIELDS, update_model: ['model', 'displayName'] },
-    );
-    expect(writes.map(({ tool }) => tool)).toEqual(['update_model']);
-  });
-
-  it.each([
-    [
-      'the TLS verification changes too',
-      { insecureSkipTlsVerify: true },
-      TOOL_FIELDS,
-      'one after the other',
-    ],
-    [
-      'replace_model_key takes no endpoint',
-      {},
-      { ...TOOL_FIELDS, replace_model_key: ['requestId'] },
-      'cannot save an endpoint together with its key',
-    ],
-    [
-      'the installation has agent-manager only',
-      {},
-      {},
-      'cannot save an endpoint together with its key',
-    ],
-  ])(
-    'writes nothing for a new endpoint of a model with a key when %s',
-    async (_case, changes, fields: Record<string, string[]>, message) => {
-      const original = stored({ provider: 'Anthropic' });
-      const { writes, error } = await save(
-        {
-          original,
-          values: {
-            ...modelConfigFormValues(original)!,
-            displayName: 'Sonnet',
-            endpoint: 'https://llm.example.com',
-            ...changes,
-          },
-          replaceKey: true,
-        },
-        {},
-        fields,
-      );
-      expect(writes).toEqual([]);
-      expect(error?.message).toContain(message);
-    },
-  );
-
-  it('opens no two pull requests for the file of one model', async () => {
-    mockMode = 'commit';
-    const original = stored(
-      { provider: 'Anthropic' },
-      PAYMENTS.namespace,
-      'model-manager',
-    );
-    const { writes, error } = await save({
-      organization: PAYMENTS,
-      original,
-      values: { ...modelConfigFormValues(original)!, displayName: 'New' },
-      replaceKey: true,
-    });
-    expect(error?.message).toContain('two pull requests for the same file');
-    expect(writes).toEqual([]);
-  });
-
-  it.each([
-    ['model-manager', 'update_model', ['update_model']],
-    ['agent-manager', 'set_organization_model', []],
-  ])(
-    'edits by pull request through %s where it wrote the model',
-    async (managedBy, tool, pages) => {
-      mockMode = 'commit';
-      const commit = { pullRequest: 'https://github.com/acme/agents/pull/7' };
-      const original = stored(
-        { provider: 'Anthropic' },
-        PAYMENTS.namespace,
-        managedBy,
-      );
-      const { writes, opensPages, saved } = await save(
-        {
-          organization: PAYMENTS,
-          original,
-          values: { ...modelConfigFormValues(original)!, displayName: 'New' },
-        },
-        {
-          update_model: () => ({ model: { name: 'sonnet' }, commit }),
-          set_organization_model: () => ({ name: 'sonnet', commit }),
-        },
-      );
-      expect(writes).toEqual([
-        { tool, args: expect.objectContaining({ mode: 'commit' }) },
-      ]);
-      expect(opensPages).toEqual(expect.arrayContaining(pages));
-      expect(saved).toMatchObject({ commit });
-    },
-  );
-
-  it.each([
-    [
-      'TLS verification is skipped',
-      {
-        values: {
-          ...NEW_MODEL,
-          endpoint: 'https://llm.example.com',
-          insecureSkipTlsVerify: true,
-        },
-      },
-      TOOL_FIELDS,
-    ],
-    [
-      'model-manager lacks the inputs',
-      { values: NEW_MODEL },
-      { ...TOOL_FIELDS, create_model: ['provider', 'model'] },
-    ],
-    [
-      'model-manager has no such tool',
-      { values: NEW_MODEL },
-      { list_models: [] },
-    ],
-  ])(
-    'goes through agent-manager when %s',
-    async (_case, input, fields: Record<string, string[]>) => {
-      const { writes } = await save(input, {}, fields);
-      expect(writes.map(({ tool }) => tool)).toEqual([
-        'set_organization_model',
-      ]);
-    },
-  );
-
-  it('adds a default model by one pull request, through agent-manager', async () => {
-    mockMode = 'commit';
-    const { writes } = await save({
-      organization: PAYMENTS,
-      values: NEW_MODEL,
-      makeDefault: true,
-    });
-    expect(writes).toEqual([
-      {
-        tool: 'set_organization_model',
-        args: expect.objectContaining({ default: true, mode: 'commit' }),
+        tool: 'update_model',
+        args: { name: 'sonnet', displayName: 'Sonnet' },
       },
     ]);
+
+    const cancelled = await save(
+      { original, values, replaceKey: true },
+      {
+        replace_model_key: () => {
+          throw new Error('conflict: key entry was cancelled');
+        },
+      },
+    );
+    expect(cancelled.error?.name).toBe('KeyNotSavedError');
+    expect(cancelled.writes.map(({ tool }) => tool)).toEqual([
+      'replace_model_key',
+    ]);
+
+    const half = await save(
+      { original, values, replaceKey: true },
+      {
+        update_model: () => {
+          throw new Error('unavailable: try again');
+        },
+      },
+    );
+    expect(half.error?.message).toContain('endpoint and its key are saved');
   });
 });

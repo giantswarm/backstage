@@ -350,7 +350,7 @@ export function ModelConfigFormFields({
               value={values.name}
               onChange={name => onChange({ name })}
               placeholder="e.g. sonnet-4-5"
-              description="Lowercase letters, numbers and hyphens. Names the resource and its key Secret."
+              description="Lowercase letters, numbers and hyphens. Names the resource in the cluster."
               {...textFieldProps('name', errors.name)}
             />
           )}

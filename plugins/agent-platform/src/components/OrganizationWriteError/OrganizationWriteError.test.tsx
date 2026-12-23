@@ -9,7 +9,10 @@ import {
   ModelManagerNotConnectedError,
   ModelManagerToolError,
 } from '../../lib/modelManagerBackends';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  MusterInputNotAcceptedError,
+  PortalSessionEndedError,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { OrganizationWriteError } from './OrganizationWriteError';
 
 // The sign-in itself is the muster plugin's: what matters here is that it
@@ -47,6 +50,19 @@ describe('OrganizationWriteError', () => {
 
     expect(screen.getByText('Your portal session ended')).toBeInTheDocument();
     expect(screen.queryByText('Not permitted')).toBeNull();
+  });
+
+  it('says a declined page is no failure', () => {
+    renderError(
+      new ModelManagerToolError('declined', undefined, {
+        cause: new MusterInputNotAcceptedError('decline'),
+      }),
+    );
+
+    expect(screen.getByText('Cancelled. Nothing was saved.')).toBeVisible();
+    expect(
+      screen.queryByText('Could not make this the default model'),
+    ).toBeNull();
   });
 
   it("offers the sign-in to agent-manager in the action's words, and clears the error once it lands", async () => {
