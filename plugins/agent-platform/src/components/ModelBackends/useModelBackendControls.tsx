@@ -194,10 +194,10 @@ export function useModelBackendControls(): ModelBackendControls {
         return null;
       }
       const source = describeBackendSource(backend.source);
-      // model-manager refuses to remove a backend it does not own: a static
-      // one is the chart's, and cluster-manager removes its own with the
-      // cluster's model serving. The label says whose it is.
-      const removable = backend.source === 'person';
+      // Only a backend registered at runtime is removed here: a static one is
+      // the chart's, and cluster-manager removes its own with the cluster's
+      // model serving. model-manager still decides on the call.
+      const showRemoveBackend = backend.source === 'person';
       return (
         <Flex align="center" gap="2">
           {source && (
@@ -205,7 +205,7 @@ export function useModelBackendControls(): ModelBackendControls {
               {source}
             </Text>
           )}
-          {removable && (
+          {showRemoveBackend && (
             <Button
               size="small"
               variant="secondary"
