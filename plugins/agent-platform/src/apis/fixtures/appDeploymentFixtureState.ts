@@ -8,6 +8,11 @@ import {
 import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster-react';
 import type { KubeObjectInterface } from '@giantswarm/backstage-plugin-kubernetes-react';
 
+import {
+  chartValuesFilesOf,
+  schemaRefusalOf,
+  type FixtureChartFiles,
+} from './chartValuesFixture';
 import { FIXTURE_USER } from './fixtureIdentity';
 
 const NONE: readonly KubeObjectInterface[] = [];
@@ -86,9 +91,6 @@ export const FIXTURE_PRIVATE_REGISTRY = 'registry.example';
  */
 export const NO_APP_DEPLOYMENT_INSTALLATION = 'fennel';
 
-/** The values' top-level key that fails a chart's schema in the dry run. */
-export const FAILING_VALUES_KEY = 'fail';
-
 /**
  * The chart versions every allowed chart has, newest first: two release
  * candidates newer than the newest stable version, so including
@@ -104,8 +106,13 @@ const VERSIONS = [
   '1.9.3',
 ];
 
-/** Charts (by their name) that ship no values schema: nothing is checked. */
-const WITHOUT_SCHEMA = new Set(['ingress-nginx']);
+/** Charts (by their name) without a stable release: none is listed at first. */
+const PRERELEASES_ONLY = new Set(['preview-tool']);
+
+/** A chart's versions, newest first. */
+function versionsOf(name: string): string[] {
+  return PRERELEASES_ONLY.has(name) ? VERSIONS.filter(isPrerelease) : VERSIONS;
+}
 
 /** `deploy_app`'s arguments, as the portal sends them. */
 type DeployAppArgs = Record<string, unknown>;
@@ -143,8 +150,9 @@ function parseChart(chart: string): {
  * workload cluster's organization namespace; its name is taken once used,
  * until the page reloads. Mode `commit` opens a pull request in the
  * cluster's GitOps repository, and is refused where the cluster has none.
- * Values with a top-level `fail` key fail the chart's schema in both modes,
- * the dry run's failing state; a chart of {@link FIXTURE_PRIVATE_REGISTRY}
+ * Values the chart's schema does not take, such as a top-level `fail` key,
+ * are refused in both modes, and so is a chart whose schema does not compile;
+ * a chart of {@link FIXTURE_PRIVATE_REGISTRY}
  * is refused without registry credentials. A deployment applied is served
  * to the Kubernetes fixture as its OCIRepository and HelmRelease, still
  * reconciling (`kubernetesObjectsOf`), so the app's page shows it coming up.
@@ -153,21 +161,83 @@ export class AppDeploymentFixtureState {
   /** The release names used, per installation and namespace. */
   private readonly taken = new Set<string>();
   private pullRequests = 500;
+  /** The chart files whose first read failed, by tool and chart version. */
+  private readonly failedOnce = new Set<string>();
   private readonly applied = new Map<string, readonly KubeObjectInterface[]>();
 
   constructor(private readonly data: FixtureDataSet) {}
 
   listChartVersions(args: Record<string, unknown>): ChartVersions {
     const chart = String(args.chart ?? '');
-    this.allowed(chart);
+    const { name } = this.allowed(chart);
     const prereleases = args.includePrereleases === true;
+    const versions = versionsOf(name);
     return {
       chart,
-      versions: prereleases ? VERSIONS : VERSIONS.filter(v => !isPrerelease(v)),
-      latestStable: VERSIONS.find(v => !isPrerelease(v)),
+      versions: prereleases ? versions : versions.filter(v => !isPrerelease(v)),
+      latestStable: versions.find(v => !isPrerelease(v)),
       prereleases,
       ignoredTags: 1,
     };
+  }
+
+  getChartDefaultValues(args: Record<string, unknown>) {
+    const { chart, version, files } = this.chartFiles('values.yaml', args);
+    return files.values === undefined
+      ? {
+          chart,
+          version,
+          hasValues: false,
+          values: '',
+          note: 'the chart ships no values.yaml: it has no default values',
+        }
+      : { chart, version, hasValues: true, values: files.values };
+  }
+
+  getChartValuesSchema(args: Record<string, unknown>) {
+    const { chart, version, files } = this.chartFiles(
+      'values.schema.json',
+      args,
+    );
+    if (!files.schema) {
+      return {
+        chart,
+        version,
+        hasSchema: false,
+        compiles: false,
+        note: 'the chart ships no values.schema.json: Helm validates its values against no schema',
+      };
+    }
+    return {
+      chart,
+      version,
+      hasSchema: true,
+      schema: files.schema,
+      ...(files.refs && { refs: files.refs }),
+      compiles: !files.compileError,
+      ...(files.compileError && {
+        note: `the schema does not compile, so deploy_app refuses this version: ${files.compileError}`,
+      }),
+    };
+  }
+
+  /** A chart version's files; the first read of a flaky chart's file fails. */
+  private chartFiles(
+    file: string,
+    args: Record<string, unknown>,
+  ): { chart: string; version: string; files: FixtureChartFiles } {
+    const chart = String(args.chart ?? '');
+    const version = String(args.version ?? '');
+    const { registry, name } = this.allowed(chart);
+    const files = chartValuesFilesOf(name, version);
+    const read = `${file} ${chart} ${version}`;
+    if (files.failsOnce && !this.failedOnce.has(read)) {
+      this.failedOnce.add(read);
+      throw refusal(
+        `pull ${chart}:${version}: ${registry} answered 503 service unavailable`,
+      );
+    }
+    return { chart, version, files };
   }
 
   deployApp(
@@ -213,10 +283,12 @@ export class AppDeploymentFixtureState {
       );
     }
     const values = valuesOf(args.values);
-    if (FAILING_VALUES_KEY in values) {
-      throw refusal(
-        `values do not match the chart's schema: additional property ${FAILING_VALUES_KEY} is not allowed`,
-      );
+    const secretValues = valuesOf(args.secretValues);
+    const hasSecretValues = Object.keys(secretValues).length > 0;
+    const files = chartValuesFilesOf(chartName, String(args.version ?? ''));
+    const schemaRefusal = schemaRefusalOf(files, values, secretValues);
+    if (schemaRefusal) {
+      throw refusal(`${chart}: ${schemaRefusal}`);
     }
     const credentials = Boolean(args.registryUsername && args.registryPassword);
     if (registry === FIXTURE_PRIVATE_REGISTRY && !credentials) {
@@ -234,11 +306,12 @@ export class AppDeploymentFixtureState {
     }
 
     const version = String(args.version ?? '');
+    const versions = versionsOf(chartName);
     const semver = semverOf(policy, version, args.range);
     const resolves = semver
-      ? (VERSIONS.find(
+      ? (versions.find(
           v => args.includePrereleases === true || !isPrerelease(v),
-        ) ?? version)
+        ) ?? versions[0])
       : version;
     // A Secret goes into the pull request in mode commit, encrypted.
     const secretAction = mode === 'commit' ? 'pull-request' : 'written';
@@ -254,14 +327,14 @@ export class AppDeploymentFixtureState {
       }),
       resolves,
       targetNamespace,
-      // Only for secret values, which the portal does not send yet.
-      valuesSecret: 'none',
+      valuesSecret: hasSecretValues ? secretAction : 'none',
       pullSecret: credentials ? secretAction : 'none',
-      schemaChecked: !WITHOUT_SCHEMA.has(chartName),
+      schemaChecked: Boolean(files.schema),
     };
     const manifests = this.manifests(app, {
       clusterName,
       values,
+      hasSecretValues,
       credentials,
     });
     const objects: ObjectAction[] = manifests.map(manifest => ({
@@ -401,10 +474,12 @@ export class AppDeploymentFixtureState {
     {
       clusterName,
       values,
+      hasSecretValues,
       credentials,
     }: {
       clusterName: string;
       values: Record<string, unknown>;
+      hasSecretValues: boolean;
       credentials: boolean;
     },
   ): Manifest[] {
@@ -444,10 +519,22 @@ export class AppDeploymentFixtureState {
           kubeConfig: {
             secretRef: { name: `${clusterName}-kubeconfig` },
           },
+          ...(hasSecretValues && {
+            valuesFrom: [{ kind: 'Secret', name: `${release}-values` }],
+          }),
           ...(hasValues && { values }),
         },
       },
     ];
+    // A Secret shows its keys only, as cluster-manager's manifests do.
+    if (hasSecretValues) {
+      manifests.push({
+        apiVersion: 'v1',
+        kind: 'Secret',
+        metadata: { name: `${release}-values`, namespace },
+        stringData: { 'values.yaml': '<hidden>' },
+      });
+    }
     if (credentials) {
       manifests.push({
         apiVersion: 'v1',

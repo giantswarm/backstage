@@ -299,7 +299,7 @@ function Frame({
   const isDirty =
     !form.isDone &&
     Boolean(
-      form.valuesText ||
+      form.hasTypedValues ||
       form.registryUsername ||
       form.range ||
       form.semverFilter ||

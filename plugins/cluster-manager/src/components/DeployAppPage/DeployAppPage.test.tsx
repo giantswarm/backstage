@@ -2,7 +2,7 @@ import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { analyticsApiRef } from '@backstage/core-plugin-api';
 import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -34,16 +34,22 @@ jest.mock('@giantswarm/backstage-plugin-ui-react', () => ({
     label,
     value,
     onChange,
+    describedBy,
   }: {
     label: string;
     value: string;
     onChange: (value: string) => void;
+    describedBy?: string;
   }) => (
     <textarea
       aria-label={label}
+      aria-describedby={describedBy}
       value={value}
       onChange={event => onChange(event.target.value)}
     />
+  ),
+  FileView: ({ filename, content }: { filename: string; content: string }) => (
+    <pre aria-label={filename}>{content}</pre>
   ),
 }));
 
@@ -61,6 +67,8 @@ const UNLISTED: DeployableChart = {
   name: 'toolbox',
 };
 
+/** The versions listed of every chart, set per test. */
+let mockVersions: string[];
 /** The entity's charts and where they are offered, set per test. */
 let mockCharts: DeployableChart[] = [CHART];
 let mockOffers: AppDeploymentOffers;
@@ -116,8 +124,8 @@ jest.mock('../../hooks/useAppDeploymentOffer', () => ({
   useChartVersions: () => ({
     versions: {
       chart: CHART.url,
-      versions: ['1.1.0', '1.0.0'],
-      latestStable: '1.1.0',
+      versions: mockVersions,
+      latestStable: mockVersions[0],
       prereleases: false,
     },
     isLoading: false,
@@ -180,12 +188,22 @@ function result(args: Record<string, unknown>): AppWriteResult {
       tag: '1.1.0',
       resolves: '1.1.0',
       targetNamespace: String(args.targetNamespace),
-      valuesSecret: 'none',
+      valuesSecret: args.secretValues ? 'written' : 'none',
       pullSecret: pullSecretOf(args),
       schemaChecked: false,
     },
   };
 }
+
+/** The chart's schema: replicas and a password, nothing else. */
+const SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    replicaCount: { type: 'integer' },
+    password: { type: 'string' },
+  },
+};
 
 /** cluster-manager's get_info, set per test: the check tool, commit. */
 let mockInfo: { checkTool: boolean; commit: boolean };
@@ -193,6 +211,13 @@ let mockInfo: { checkTool: boolean; commit: boolean };
 let mockCheckGate: Promise<void> | undefined;
 /** Holds the answer of an approved write, when set. */
 let mockWriteGate: Promise<void> | undefined;
+/** What the chart reads answer: by chart and version, or fail; set per test. */
+let mockChartFiles: {
+  values: (chart: string, version: string) => Promise<unknown>;
+  schema: (chart: string, version: string) => Promise<unknown>;
+};
+/** The dry run's refusal, when set. */
+let mockCheckRefusal: string | undefined;
 /** The next dry run needs a sign-in to cluster-manager first, when set. */
 let mockNotConnected = false;
 /** The first Deploy stops partway, when set. */
@@ -228,8 +253,21 @@ function makeMusterApi() {
               { name: 'wc1', namespace: 'org-acme', organization: 'acme' },
             ],
           };
+        case 'x_cluster-manager_get_chart_default_values':
+          return mockChartFiles.values(
+            String(args.chart),
+            String(args.version),
+          );
+        case 'x_cluster-manager_get_chart_values_schema':
+          return mockChartFiles.schema(
+            String(args.chart),
+            String(args.version),
+          );
         case 'x_cluster-manager_check_app_deployment':
           await mockCheckGate;
+          if (mockCheckRefusal) {
+            throw new Error(mockCheckRefusal);
+          }
           return result({ ...args, dryRun: true });
         case 'x_cluster-manager_deploy_app': {
           if (mockNotConnected) {
@@ -283,7 +321,14 @@ function makeMusterApi() {
       connector: { displayName: 'cluster-manager', server: 'cluster-manager' },
       changesData: true,
       arguments: Object.entries(mockRequests.get(url)?.args ?? {}).map(
-        ([key, value]) => ({ key, label: key, value: JSON.stringify(value) }),
+        // muster hides an argument the tool marks writeOnly.
+        ([key, value]) => ({
+          key,
+          label: key,
+          value: ['secretValues', 'registryPassword'].includes(key)
+            ? 'hidden'
+            : JSON.stringify(value),
+        }),
       ),
       why: { setting: 'ask', source: 'connector' },
       actsFor: { subject: 'guest', issuer: 'dex' },
@@ -405,6 +450,12 @@ beforeEach(() => {
   mockInfo = { checkTool: true, commit: false };
   mockCheckGate = undefined;
   mockWriteGate = undefined;
+  mockChartFiles = {
+    values: async () => ({ hasValues: true, values: 'replicaCount: 1\n' }),
+    schema: async () => ({ hasSchema: true, schema: SCHEMA, compiles: true }),
+  };
+  mockCheckRefusal = undefined;
+  mockVersions = ['1.1.0', '1.0.0'];
   mockNotConnected = false;
   mockPartial = false;
   mockRequests.clear();
@@ -1105,5 +1156,519 @@ describe('DeployAppPage', () => {
         .filter(([name]) => name === 'x_cluster-manager_deploy_app')
         .map(([, args]) => args.mode),
     ).toEqual(['apply', 'apply']);
+  });
+
+  describe('Configuration', () => {
+    const valuesEditor = () => screen.findByRole('textbox', { name: 'Values' });
+    const openSecretValues = (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(screen.getByRole('button', { name: /^Secret values/ }));
+    /** From Configuration to Version, another choice there, and back. */
+    const chooseOnVersion = async (
+      user: ReturnType<typeof userEvent.setup>,
+      field: RegExp,
+      option: RegExp,
+    ) => {
+      await user.click(screen.getByRole('button', { name: 'Back' }));
+      await user.click(await screen.findByRole('button', { name: 'Back' }));
+      await user.click(await screen.findByRole('button', { name: field }));
+      await user.click(await screen.findByRole('option', { name: option }));
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+      await user.click(await screen.findByRole('button', { name: 'Next' }));
+      await valuesEditor();
+    };
+
+    it('checks the values against the schema as the person types, and lets them go on', async () => {
+      const user = userEvent.setup();
+      const { callTool } = await renderPage();
+      await toConfiguration(user);
+      expect(
+        await screen.findByText('Valid against the schema of 1.1.0.'),
+      ).toBeInTheDocument();
+
+      await user.type(await valuesEditor(), 'replicaCount: 0644');
+      await user.clear(await valuesEditor());
+      await user.type(await valuesEditor(), 'replicaCount: two');
+      expect(
+        await screen.findByText('The values do not match the schema of 1.1.0'),
+      ).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('status')).getByRole('listitem'),
+      ).toHaveTextContent('/replicaCount: must be integer');
+
+      // It informs: the dry run judges.
+      mockCheckRefusal = "the values do not match loki 1.1.0's schema";
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      expect(
+        await screen.findByText(/the values do not match loki/),
+      ).toBeInTheDocument();
+      const check = callTool.mock.calls.find(
+        ([name]) => name === 'x_cluster-manager_check_app_deployment',
+      )!;
+      expect(check[1].values).toBe('replicaCount: two');
+    });
+
+    it('shows the defaults and the schema with its files, and goes to Values for a problem there', async () => {
+      mockChartFiles.schema = async () => ({
+        hasSchema: true,
+        compiles: true,
+        schema: SCHEMA,
+        refs: { 'schemas/x.json': { title: 'referenced' } },
+      });
+      const user = userEvent.setup();
+      await renderPage();
+      await toConfiguration(user);
+      const editor = await valuesEditor();
+      await user.type(editor, 'a: b: c');
+      await user.click(screen.getByRole('tab', { name: 'Defaults' }));
+      expect(editor).not.toBeVisible();
+      expect(await screen.findByLabelText('values.yaml')).toHaveTextContent(
+        'replicaCount: 1',
+      );
+      await user.click(screen.getByRole('tab', { name: 'Schema' }));
+      expect(
+        await screen.findByLabelText('values.schema.json'),
+      ).toHaveTextContent('additionalProperties');
+      expect(screen.getByLabelText('schemas/x.json')).toHaveTextContent(
+        'referenced',
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      // The same editor, with its undo history and cursor.
+      expect(await valuesEditor()).toBe(editor);
+      expect(editor).toHaveValue('a: b: c');
+      expect(screen.getByText(/The values are no valid YAML/)).toBeVisible();
+      await waitFor(() => expect(editor).toHaveFocus());
+    });
+
+    it.each<[string, Record<string, unknown>, RegExp]>([
+      [
+        'without a schema',
+        { hasSchema: false, compiles: false },
+        /ships no values schema/,
+      ],
+      [
+        'whose schema refers out of the chart',
+        {
+          hasSchema: true,
+          schema: { $ref: 'https://x.example/a.json' },
+          compiles: false,
+          note: 'refused to load https://x.example/a.json',
+        },
+        /refused to load https:\/\/x\.example/,
+      ],
+      [
+        'whose schema the portal cannot run',
+        { hasSchema: true, schema: { $ref: 'gone.json' }, compiles: true },
+        /The portal cannot check the values/,
+      ],
+    ])('says so for a chart %s, and goes on', async (_, schema, said) => {
+      mockChartFiles.schema = async () => schema;
+      const user = userEvent.setup();
+      await renderPage();
+      await toConfiguration(user);
+      expect(await screen.findByText(said)).toBeInTheDocument();
+      await user.type(await valuesEditor(), 'anything: 1');
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      expect(
+        await screen.findByRole('heading', { name: 'Review and deploy' }),
+      ).toBeInTheDocument();
+    });
+
+    it('says that values refer to themselves, and keeps them', async () => {
+      const user = userEvent.setup();
+      const { callTool } = await renderPage();
+      await toConfiguration(user);
+      expect(await screen.findByText(/^Valid against/)).toBeInTheDocument();
+      await user.click(await valuesEditor());
+      await user.paste('image: &x\n  again: *x');
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      expect(
+        await screen.findByText(/^The values refer to themselves/),
+      ).toBeInTheDocument();
+      expect(await valuesEditor()).toHaveValue('image: &x\n  again: *x');
+      expect(callTool).not.toHaveBeenCalledWith(
+        'x_cluster-manager_check_app_deployment',
+        expect.anything(),
+        expect.anything(),
+      );
+    });
+
+    it.each<[string, string, object, RegExp]>([
+      [
+        'compares objects of the defaults',
+        'hosts: [{ name: a }, { name: b }]',
+        { uniqueItems: true },
+        /^Valid against the schema/,
+      ],
+      [
+        'fails',
+        'hosts: [{ valueOf: 1 }, { valueOf: 1 }]',
+        { uniqueItems: true },
+        /^The portal cannot check the values/,
+      ],
+      [
+        'leaves a rule out',
+        'hosts: a',
+        { format: 'email' },
+        /^No mismatch with the schema of 1\.1\.0 found\. Some/,
+      ],
+      [
+        'cannot read the defaults',
+        'hosts: &x [*x]',
+        {},
+        /^The portal cannot check the values/,
+      ],
+    ])('keeps the step when the check %s', async (_, defaults, hosts, said) => {
+      mockChartFiles = {
+        values: async () => ({ hasValues: true, values: defaults }),
+        schema: async () => ({
+          hasSchema: true,
+          schema: {
+            $schema: 'http://json-schema.org/draft-07/schema#',
+            properties: { hosts },
+          },
+          compiles: true,
+        }),
+      };
+      const user = userEvent.setup();
+      await renderPage();
+      await toConfiguration(user);
+      expect(await screen.findByText(said)).toBeInTheDocument();
+      await user.type(await valuesEditor(), 'other: 1');
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      expect(
+        await screen.findByRole('heading', { name: 'Review and deploy' }),
+      ).toBeInTheDocument();
+    });
+
+    it('says a chart ships no values.yaml, and checks against the schema all the same', async () => {
+      mockChartFiles.values = async () => ({ hasValues: false, values: '' });
+      const user = userEvent.setup();
+      await renderPage();
+      await toConfiguration(user);
+      expect(await screen.findByText(/^Valid against/)).toBeInTheDocument();
+      await user.click(screen.getByRole('tab', { name: 'Defaults' }));
+      expect(
+        await screen.findByText(/ships no values\.yaml/),
+      ).toBeInTheDocument();
+    });
+
+    it('reads a file that failed again, and goes on without it', async () => {
+      const schema = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('registry answered 503'))
+        .mockResolvedValue({ hasSchema: true, schema: SCHEMA, compiles: true });
+      mockChartFiles.schema = schema;
+      const user = userEvent.setup();
+      await renderPage();
+      await toConfiguration(user);
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent("Could not read the chart's schema");
+      expect(alert).toHaveTextContent('registry answered 503');
+      await user.type(await valuesEditor(), 'replicaCount: 2');
+      await user.click(
+        within(alert).getByRole('button', { name: 'Try again' }),
+      );
+      expect(await screen.findByText(/^Valid against/)).toBeInTheDocument();
+      expect(await valuesEditor()).toHaveValue('replicaCount: 2');
+    });
+
+    it('keeps the values with a change of version, and drops the late schema of the one before', async () => {
+      let answerLate = () => {};
+      mockChartFiles.schema = (_, version) =>
+        version === '1.1.0'
+          ? new Promise(resolve => {
+              answerLate = () =>
+                resolve({
+                  version,
+                  hasSchema: true,
+                  schema: { required: ['late'] },
+                  compiles: true,
+                });
+            })
+          : Promise.resolve({
+              version,
+              hasSchema: true,
+              schema: SCHEMA,
+              compiles: true,
+            });
+      const user = userEvent.setup();
+      await renderPage();
+      await toConfiguration(user);
+      expect(
+        await screen.findByText("Reading the chart's schema…"),
+      ).toBeInTheDocument();
+      await user.type(await valuesEditor(), 'replicaCount: 2');
+      await openSecretValues(user);
+      await user.type(
+        screen.getByRole('textbox', { name: 'Secret values' }),
+        'password: hunter2',
+      );
+
+      await chooseOnVersion(user, /Version/, /1\.0\.0/);
+      expect(await valuesEditor()).toHaveValue('replicaCount: 2');
+      expect(
+        screen.getByRole('textbox', { name: 'Secret values' }),
+      ).toHaveValue('password: hunter2');
+      expect(
+        await screen.findByText('Valid against the schema of 1.0.0.'),
+      ).toBeInTheDocument();
+      await act(async () => answerLate());
+      expect(
+        screen.getByText('Valid against the schema of 1.0.0.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/late/)).not.toBeInTheDocument();
+    });
+
+    it('keeps the values and the secret values with a change of environment and cluster', async () => {
+      mockOffers = offered([CHART], () => ['inst-1']);
+      const user = userEvent.setup();
+      const { callTool } = await renderPage();
+      await toConfiguration(user);
+      await user.type(await valuesEditor(), 'replicaCount: 2');
+      await openSecretValues(user);
+      await user.type(
+        screen.getByRole('textbox', { name: 'Secret values' }),
+        'password: hunter2',
+      );
+
+      // Another environment is preselected: the cluster is chosen again.
+      answerOffers(offered([CHART], () => ['inst-2']));
+      await user.click(
+        await screen.findByRole('button', {
+          name: /Choose a workload cluster\s*Workload cluster/,
+        }),
+      );
+      await user.click(await screen.findByRole('option', { name: /wc1/ }));
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+      expect(await valuesEditor()).toHaveValue('replicaCount: 2');
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      await screen.findByRole('heading', { name: 'Review and deploy' });
+      const check = callTool.mock.calls.find(
+        ([name]) => name === 'x_cluster-manager_check_app_deployment',
+      )!;
+      expect(check[1]).toMatchObject({
+        values: 'replicaCount: 2',
+        secretValues: 'password: hunter2',
+      });
+    });
+
+    it('starts another chart without the values of the one before, and never sends it the secret values', async () => {
+      mockCharts = [CHART, UNLISTED];
+      mockOffers = offered(mockCharts, () => ['inst-1']);
+      const user = userEvent.setup();
+      const { callTool } = await renderPage();
+      await toConfiguration(user);
+      await user.type(await valuesEditor(), 'replicaCount: 2');
+      await openSecretValues(user);
+      await user.type(
+        screen.getByRole('textbox', { name: 'Secret values' }),
+        'password: hunter2',
+      );
+
+      await chooseOnVersion(user, /Chart/, /charts\.example\.org/);
+      expect(await valuesEditor()).toHaveValue('');
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      await screen.findByRole('heading', { name: 'Review and deploy' });
+      const check = callTool.mock.calls.find(
+        ([name]) => name === 'x_cluster-manager_check_app_deployment',
+      )!;
+      expect(check[1]).not.toHaveProperty('values');
+      expect(check[1]).not.toHaveProperty('secretValues');
+
+      // Back on the first chart its values are there; the secret ones are gone.
+      await user.click(screen.getByRole('button', { name: 'Back' }));
+      await valuesEditor();
+      await chooseOnVersion(user, /Chart/, /giantswarm\/loki/);
+      expect(await valuesEditor()).toHaveValue('replicaCount: 2');
+      await openSecretValues(user);
+      expect(
+        screen.getByRole('textbox', { name: 'Secret values' }),
+      ).toHaveValue('');
+    });
+
+    it('goes on without a check where the defaults are aliases of aliases', async () => {
+      mockChartFiles.values = async () => ({
+        hasValues: true,
+        values: `a0: &a0 [x]\n${Array.from({ length: 40 }, (_, n) => `a${n + 1}: &a${n + 1} [*a${n}, *a${n}]`).join('\n')}`,
+      });
+      const user = userEvent.setup();
+      await renderPage();
+      await toConfiguration(user);
+      expect(
+        await screen.findByText(/^The portal cannot check the values/),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      expect(
+        await screen.findByRole('heading', { name: 'Review and deploy' }),
+      ).toBeInTheDocument();
+    });
+
+    it('asks for nothing while no version is known, and goes on', async () => {
+      mockVersions = [];
+      const user = userEvent.setup();
+      const { callTool } = await renderPage();
+      await screen.findByRole('heading', { name: 'Choose the version' });
+      await user.click(screen.getByRole('button', { name: /^Advanced/ }));
+      await user.type(
+        screen.getByRole('textbox', { name: /Version range/ }),
+        '>=1.0.0-0',
+      );
+      await toConfiguration(user);
+      for (const tab of ['Values', 'Defaults', 'Schema']) {
+        await user.click(screen.getByRole('tab', { name: tab }));
+        expect(
+          await within(screen.getByRole('tabpanel')).findByText(
+            /^No version of this chart is known yet/,
+          ),
+        ).toBeVisible();
+        expect(
+          screen.queryByRole('button', { name: 'Try again' }),
+        ).not.toBeInTheDocument();
+      }
+      expect(
+        callTool.mock.calls.filter(([name]) => /get_chart/.test(name)),
+      ).toEqual([]);
+
+      await user.click(screen.getByRole('tab', { name: 'Values' }));
+      await user.type(await valuesEditor(), 'replicaCount: 2');
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      expect(
+        await screen.findByRole('heading', { name: 'Review and deploy' }),
+      ).toBeInTheDocument();
+    });
+
+    it('asks before Cancel discards the values of another chart', async () => {
+      mockCharts = [CHART, UNLISTED];
+      // Another environment deploys the second: the cluster goes too.
+      mockOffers = offered(mockCharts, chart =>
+        chart === CHART ? ['inst-1'] : ['inst-2'],
+      );
+      const user = userEvent.setup();
+      await renderPage();
+      await toConfiguration(user);
+      await user.type(await valuesEditor(), 'replicaCount: 2');
+      await user.click(screen.getByRole('button', { name: 'Back' }));
+      await user.click(await screen.findByRole('button', { name: 'Back' }));
+      await user.click(await screen.findByRole('button', { name: /Chart/ }));
+      await user.click(
+        await screen.findByRole('option', { name: /charts\.example\.org/ }),
+      );
+      await user.click(screen.getByRole('link', { name: 'Cancel' }));
+      expect(
+        await screen.findByRole('button', { name: 'Discard changes' }),
+      ).toBeInTheDocument();
+    });
+
+    it('sends the secret values as written and never shows them again', async () => {
+      const user = userEvent.setup();
+      const { callTool, analyticsApi } = await renderPage();
+      await toConfiguration(user);
+      await openSecretValues(user);
+      // A value the schema refuses is named by its path alone.
+      await user.type(
+        screen.getByRole('textbox', { name: 'Secret values' }),
+        'password: 90210',
+      );
+      const mismatch = await screen.findByText(/a secret value does not match/);
+      expect(mismatch).toHaveTextContent(
+        '/password: a secret value does not match the schema (not shown)',
+      );
+      const editor = screen.getByRole('textbox', { name: 'Secret values' });
+      await user.clear(editor);
+      await user.type(editor, 'password: hunter2 # why');
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      await screen.findByRole('heading', { name: 'Review and deploy' });
+      expect(
+        screen.getByText(/^The secret values go into a Secret/),
+      ).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent('hunter2');
+
+      await user.click(screen.getByRole('button', { name: 'Back' }));
+      expect(
+        await screen.findByText(
+          'Secret values are set. They are not shown again.',
+        ),
+      ).toBeInTheDocument();
+      expect(document.body.innerHTML).not.toContain('hunter2');
+
+      // They still go with the write; the approval shows them hidden.
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      await user.click(await screen.findByRole('button', { name: 'Deploy' }));
+      const approve = await screen.findByRole('button', { name: 'Approve' });
+      expect(document.body.innerHTML).not.toContain('hunter2');
+      await user.click(approve);
+      await screen.findByRole('heading', { name: /^App inst-1/ });
+      const write = callTool.mock.calls.find(
+        ([name]) => name === 'x_cluster-manager_deploy_app',
+      )!;
+      expect(write[1].secretValues).toBe('password: hunter2 # why');
+      expect(
+        JSON.stringify(analyticsApi.captureEvent.mock.calls),
+      ).not.toContain('hunter2');
+      expect(JSON.stringify({ ...localStorage })).not.toContain('hunter2');
+      expect(JSON.stringify({ ...sessionStorage })).not.toContain('hunter2');
+    });
+
+    it('clears secret values that are not shown any more', async () => {
+      const user = userEvent.setup();
+      const { callTool } = await renderPage();
+      await toConfiguration(user);
+      await openSecretValues(user);
+      await user.type(
+        screen.getByRole('textbox', { name: 'Secret values' }),
+        'password: hunter2',
+      );
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      await screen.findByRole('heading', { name: 'Review and deploy' });
+      await user.click(screen.getByRole('button', { name: 'Back' }));
+      await user.click(
+        await screen.findByRole('button', { name: 'Clear secret values' }),
+      );
+      expect(
+        screen.getByRole('textbox', { name: 'Secret values' }),
+      ).toHaveValue('');
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      await screen.findByRole('heading', { name: 'Review and deploy' });
+      const checks = callTool.mock.calls.filter(
+        ([name]) => name === 'x_cluster-manager_check_app_deployment',
+      );
+      expect(checks).toHaveLength(2);
+      expect(checks[1][1]).not.toHaveProperty('secretValues');
+    });
+
+    it('opens Secret values that are no YAML on Review, without quoting them', async () => {
+      const user = userEvent.setup();
+      const { callTool } = await renderPage();
+      await toConfiguration(user);
+      await openSecretValues(user);
+      await user.type(
+        screen.getByRole('textbox', { name: 'Secret values' }),
+        'password: *hunter2',
+      );
+      await openSecretValues(user);
+      expect(
+        screen.queryByRole('textbox', { name: 'Secret values' }),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      expect(
+        await screen.findByText(
+          'The secret values are no valid YAML at line 1, column 12.',
+        ),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          screen.getByRole('textbox', { name: 'Secret values' }),
+        ).toHaveFocus(),
+      );
+      expect(
+        screen.getByRole('textbox', { name: 'Secret values' }),
+      ).toHaveAccessibleDescription(/^The secret values are no valid YAML/);
+      expect(callTool).not.toHaveBeenCalledWith(
+        'x_cluster-manager_check_app_deployment',
+        expect.anything(),
+        expect.anything(),
+      );
+    });
   });
 });

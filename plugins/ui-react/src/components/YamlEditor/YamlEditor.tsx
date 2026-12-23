@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { EditorState } from '@codemirror/state';
+import { Compartment, EditorState } from '@codemirror/state';
 import {
   EditorView,
   lineNumbers,
@@ -30,8 +30,13 @@ import {
 } from '@codemirror/autocomplete';
 import { vsCodeLight } from '@fsegurai/codemirror-theme-vscode-light';
 import { vsCodeDark } from '@fsegurai/codemirror-theme-vscode-dark';
-import { yamlSchema } from 'codemirror-json-schema/yaml';
-import { jsonSchema, updateSchema } from 'codemirror-json-schema';
+import { yaml, yamlLanguage } from '@codemirror/lang-yaml';
+import { yamlCompletion, yamlSchema } from 'codemirror-json-schema/yaml';
+import {
+  jsonSchema,
+  stateExtensions,
+  updateSchema,
+} from 'codemirror-json-schema';
 import { makeStyles } from '@material-ui/core';
 import classNames from 'classnames';
 
@@ -62,9 +67,23 @@ const useStyles = makeStyles(theme => ({
 const parseFully = (view: EditorView) =>
   forceParsing(view, view.state.doc.length, 100);
 
+/** The schema's completions alone, without its linter and its hover. */
+const yamlSchemaCompletion = (schema: any) => [
+  yaml(),
+  yamlLanguage.data.of({ autocomplete: yamlCompletion() }),
+  stateExtensions(schema),
+];
+
 type YamlEditorProps = {
   initialValue?: string;
   schema?: any;
+  /**
+   * What the schema of a YAML document does; fixed at mount. `validate`, the
+   * default, completes keys and marks values that do not match, reading the
+   * document as YAML 1.2. `complete` only completes: for a caller that checks
+   * the document by other rules, such as Helm's YAML 1.1.
+   */
+  schemaMode?: 'validate' | 'complete';
   onChange?: (value: string) => void;
   height?: string;
   maxHeight?: string;
@@ -75,11 +94,20 @@ type YamlEditorProps = {
   language?: 'yaml' | 'json';
   /** Accessible name of the editable content; fixed at mount. */
   ariaLabel?: string;
+  /** The id of a text about the content, such as its error. */
+  describedBy?: string;
 };
+
+/** What screen readers say with the editable content; follows the prop. */
+const description = new Compartment();
+
+const describedByAttribute = (id: string | undefined) =>
+  id ? EditorView.contentAttributes.of({ 'aria-describedby': id }) : [];
 
 export const YamlEditor = ({
   initialValue = '',
   schema = null,
+  schemaMode = 'validate',
   onChange = () => {},
   height,
   maxHeight = 'auto',
@@ -88,6 +116,7 @@ export const YamlEditor = ({
   readOnly = false,
   language = 'yaml',
   ariaLabel,
+  describedBy,
 }: YamlEditorProps) => {
   const classes = useStyles();
   const editorRef = useRef(null);
@@ -128,6 +157,7 @@ export const YamlEditor = ({
       ariaLabel
         ? EditorView.contentAttributes.of({ 'aria-label': ariaLabel })
         : [],
+      description.of(describedByAttribute(describedBy)),
       EditorState.readOnly.of(readOnly),
       EditorState.tabSize.of(2),
       EditorView.lineWrapping,
@@ -138,6 +168,9 @@ export const YamlEditor = ({
       }),
     ];
 
+    const yamlExtensions =
+      schemaMode === 'complete' ? yamlSchemaCompletion : yamlSchema;
+
     // Create editor state with JSON schema support for the chosen syntax
     const state = EditorState.create({
       doc: initialValue,
@@ -145,7 +178,7 @@ export const YamlEditor = ({
         commonExtensions,
         language === 'json'
           ? jsonSchema(schema ?? {})
-          : yamlSchema(schema ?? {}),
+          : yamlExtensions(schema ?? {}),
         theme === 'light' ? vsCodeLight : vsCodeDark,
       ],
     });
@@ -185,6 +218,12 @@ export const YamlEditor = ({
       if (readOnly) parseFully(view);
     }
   }, [initialValue, readOnly]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: description.reconfigure(describedByAttribute(describedBy)),
+    });
+  }, [describedBy]);
 
   // Update schema when it changes
   useEffect(() => {

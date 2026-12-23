@@ -546,7 +546,7 @@ const TEMPLATES: Template[] = [
     lifecycle: 'production',
     tags: ['helm', 'observability', HELM_CHART_TAG, DEPLOYABLE_TAG],
     pageShows:
-      'Deploy of an entity that names three charts: the Version step offers a Chart picker.',
+      'Deploy of an entity that names three charts: the Version step offers a Chart picker. On the Configuration step, loki’s schema has a rule only the review checks, grafana-agent’s defaults and schema fail their first read (Try again reads them), and prometheus-blackbox-exporter’s schema refers to a file outside the chart, so it cannot be used.',
     deploymentsShows:
       'Three charts, deployed in every environment: the Chart column and the Chart filter, failing releases first when sorted by status.',
   },
@@ -599,8 +599,24 @@ const TEMPLATES: Template[] = [
     lifecycle: 'experimental',
     tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
     pageShows:
-      'Deploy of an entity whose first chart no environment deploys: the flow preselects the second, and the Chart picker says of the first that not every environment could be read.',
+      'Deploy of an entity whose first chart no environment deploys: the flow preselects the second, and the Chart picker says of the first that not every environment could be read. The second ships no values.yaml: Defaults on the Configuration step says so.',
     deploymentsShows: 'Two charts no environment runs: Not deployed.',
+  },
+  {
+    kind: 'Component',
+    name: 'preview-tool',
+    description: 'A tool without a stable release yet.',
+    type: 'helm-chart',
+    annotations: {
+      'giantswarm.io/helmcharts':
+        'gsoci.azurecr.io/charts/giantswarm/preview-tool',
+    },
+    owner: 'team-cedar',
+    lifecycle: 'experimental',
+    tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
+    pageShows:
+      'Deploy of a chart with pre-releases only: the Version step lists none until they are included. With a version range (Advanced) and no version, the Configuration step says that no version is known, so there are no defaults and no schema to show.',
+    deploymentsShows: 'A chart no environment runs: Not deployed.',
   },
   {
     kind: 'Component',

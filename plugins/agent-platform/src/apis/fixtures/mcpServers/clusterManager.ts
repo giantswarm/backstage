@@ -28,6 +28,8 @@ import { asJson, text } from './jsonTools';
 /** The tools of app deployments, which cluster-manager 0.41 added. */
 const APP_DEPLOYMENT_TOOLS: readonly string[] = [
   CLUSTER_MANAGER_TOOLS.listChartVersions,
+  CLUSTER_MANAGER_TOOLS.getChartDefaultValues,
+  CLUSTER_MANAGER_TOOLS.getChartValuesSchema,
   CLUSTER_MANAGER_TOOLS.checkAppDeployment,
   CLUSTER_MANAGER_TOOLS.deployApp,
 ];
@@ -74,8 +76,8 @@ const CREATE_NODE_POOL_SCHEMA = {
  */
 const CREATE_CLUSTER_MS = { releases: 1000, dryRun: 1000, write: 2000 };
 
-/** How long a chart's versions take to read: the registry is asked. */
-const CHART_VERSIONS_MS = 600;
+/** How long a chart read takes: the registry is asked. */
+const CHART_READ_MS = 600;
 
 /**
  * cluster-manager's tools in fixture mode, on `state` (the shared one by
@@ -110,6 +112,10 @@ export function clusterManagerFixtureServer(
     },
     [CLUSTER_MANAGER_TOOLS.listChartVersions]: args =>
       apps().listChartVersions(args),
+    [CLUSTER_MANAGER_TOOLS.getChartDefaultValues]: args =>
+      apps().getChartDefaultValues(args),
+    [CLUSTER_MANAGER_TOOLS.getChartValuesSchema]: args =>
+      apps().getChartValuesSchema(args),
     [CLUSTER_MANAGER_TOOLS.checkAppDeployment]: (args, { installation }) =>
       apps().deployApp(installation, args, true),
     [CLUSTER_MANAGER_TOOLS.deployApp]: (args, { installation }) =>
@@ -140,13 +146,25 @@ export function clusterManagerFixtureServer(
   const createCluster = answers[CLUSTER_MANAGER_TOOLS.createCluster];
   const listReleases = answers[CLUSTER_MANAGER_TOOLS.listReleases];
   const deleteCluster = answers[CLUSTER_MANAGER_TOOLS.deleteCluster];
-  const listChartVersions = answers[CLUSTER_MANAGER_TOOLS.listChartVersions];
-  const checkAppDeployment = answers[CLUSTER_MANAGER_TOOLS.checkAppDeployment];
-  const deployApp = answers[CLUSTER_MANAGER_TOOLS.deployApp];
   const after = (ms: number) =>
     new Promise(resolve => {
       setTimeout(resolve, ms);
     });
+  const chartReads = Object.fromEntries(
+    [
+      CLUSTER_MANAGER_TOOLS.listChartVersions,
+      CLUSTER_MANAGER_TOOLS.getChartDefaultValues,
+      CLUSTER_MANAGER_TOOLS.getChartValuesSchema,
+    ].map((tool): [string, FixtureMcpServer['tools'][string]] => [
+      tool,
+      async (args, context) => {
+        await after(Math.min(CHART_READ_MS, createMs.releases));
+        return answers[tool](args, context);
+      },
+    ]),
+  );
+  const checkAppDeployment = answers[CLUSTER_MANAGER_TOOLS.checkAppDeployment];
+  const deployApp = answers[CLUSTER_MANAGER_TOOLS.deployApp];
   return {
     server: CLUSTER_MANAGER_SERVER,
     tools: {
@@ -163,10 +181,7 @@ export function clusterManagerFixtureServer(
         await after(args.dryRun ? createMs.dryRun : createMs.write);
         return deleteCluster(args, context);
       },
-      [CLUSTER_MANAGER_TOOLS.listChartVersions]: async (args, context) => {
-        await after(Math.min(CHART_VERSIONS_MS, createMs.releases));
-        return listChartVersions(args, context);
-      },
+      ...chartReads,
       [CLUSTER_MANAGER_TOOLS.checkAppDeployment]: async (args, context) => {
         await after(createMs.dryRun);
         return checkAppDeployment(args, context);

@@ -61,6 +61,9 @@ export const DEPLOY_APP_STEPS = [
 ] as const;
 export type DeployAppStep = (typeof DEPLOY_APP_STEPS)[number];
 
+/** The Configuration step's tabs: the person's values, and the chart's files. */
+export type ConfigurationTab = 'values' | 'defaults' | 'schema';
+
 type Write = {
   input: DeployAppInput;
   mode: WriteMode;
@@ -92,10 +95,21 @@ export function useDeployAppForm({
   const [targetNamespace, setTargetNamespaceState] = useState<string>();
   const [registryUsername, setRegistryUsername] = useState('');
   const [registryPassword, setRegistryPassword] = useState('');
+  const [secretValuesText, setSecretValuesText] = useState('');
+  /**
+   * A review's manifests were built with the secret values: from then on the
+   * page does not show them any more. They are still sent.
+   */
+  const [secretValuesSealed, setSecretValuesSealed] = useState(false);
+  const changeSecretValues = (text: string) => {
+    setSecretValuesText(text);
+    setSecretValuesSealed(false);
+  };
   /**
    * The chart, chosen by the person or preselected. What belongs to the one
-   * shown before goes with it, the registry credentials above all: they must
-   * never be sent to another chart's registry.
+   * shown before goes with it, the registry credentials and the secret values
+   * above all: they must never be sent to another chart's registry, nor
+   * with another chart.
    */
   const chooseChart = (next: string) => {
     setChartUrl(next);
@@ -108,6 +122,7 @@ export function useDeployAppForm({
     setTargetNamespaceState(undefined);
     setRegistryUsername('');
     setRegistryPassword('');
+    changeSecretValues('');
   };
   const offers = useAppDeploymentOffers(charts);
   // Preselected once: the first chart an environment is found to deploy. The
@@ -178,9 +193,22 @@ export function useDeployAppForm({
     (cluster && chart ? defaultReleaseName(cluster.name, chart.name) : '');
   const namespace = targetNamespace ?? chart?.name ?? '';
 
-  // Configuration
-  const [valuesText, setValuesText] = useState('');
+  // Configuration. The values stay with a change of version, and are kept per
+  // chart: another chart starts empty, and going back finds them again.
+  const [valuesOf, setValuesOf] = useState<Record<string, string>>({});
+  const valuesText = valuesOf[chart?.url ?? ''] ?? '';
+  const setValuesText = (text: string) =>
+    setValuesOf(all => ({ ...all, [chart?.url ?? '']: text }));
+  /** Text typed for any chart: leaving the flow loses it. */
+  const hasTypedValues = [...Object.values(valuesOf), secretValuesText].some(
+    text => text !== '',
+  );
   const checkedValues = checkAppValues(valuesText);
+  const checkedSecretValues = checkAppValues(secretValuesText, {
+    secret: true,
+  });
+  const [configurationTab, setConfigurationTab] =
+    useState<ConfigurationTab>('values');
 
   // Review
   const { info } = useClusterManagerInfo(target);
@@ -243,20 +271,29 @@ export function useDeployAppForm({
       : 'Enter the namespace in the cluster the app installs into.',
     registry: credentialsProblem,
     values: checkedValues.problem,
+    secretValues: checkedSecretValues.problem,
   };
 
   const scope = useRef<HTMLDivElement>(null);
   const validation = useFieldValidation(scope, { isOpen: true });
   // How often Next opened each folded section, as its field blocked it.
-  const [opened, setOpened] = useState({ advanced: 0, registry: 0 });
+  const [opened, setOpened] = useState({
+    advanced: 0,
+    registry: 0,
+    secretValues: 0,
+  });
   /**
    * For the blocked button: every problem shown and the first one focused,
-   * the folded section that holds one opened for it.
+   * the folded section or the tab that holds one opened for it.
    */
   const reveal = () => {
-    setOpened(({ advanced, registry }) => ({
+    if (errors.values) {
+      setConfigurationTab('values');
+    }
+    setOpened(({ advanced, registry, secretValues }) => ({
       advanced: errors.semverFilter ? advanced + 1 : advanced,
       registry: errors.registry ? registry + 1 : registry,
+      secretValues: errors.secretValues ? secretValues + 1 : secretValues,
     }));
     validation.reveal();
   };
@@ -279,7 +316,7 @@ export function useDeployAppForm({
       !errors.name &&
       !errors.namespace &&
       !errors.registry,
-    configuration: !errors.values,
+    configuration: !errors.values && !errors.secretValues,
     review: Boolean(verdicts),
   };
 
@@ -298,6 +335,7 @@ export function useDeployAppForm({
           ...versionArgumentsOf(settings),
           targetNamespace: namespace,
           values: checkedValues.values,
+          secretValues: checkedSecretValues.values,
           ...(registryUsername &&
             registryPassword && { registryUsername, registryPassword }),
         }
@@ -380,6 +418,9 @@ export function useDeployAppForm({
       setVerdicts(answers);
       setReviewed(judged);
       setMode(preferredMode(answers));
+      if (judged.secretValues && previewOf(answers)) {
+        setSecretValuesSealed(true);
+      }
       return true;
     } finally {
       if (isCurrent()) {
@@ -389,6 +430,11 @@ export function useDeployAppForm({
   };
 
   const write = useTrackedMutation({
+    // The input holds secrets. A mutation paused while the browser is offline
+    // would be written to its storage with the query cache, and one that
+    // ended would keep them in memory: neither happens to this one.
+    networkMode: 'always',
+    gcTime: 0,
     // Continue after a partial apply is the same call: the call that
     // completes the deployment reports it.
     event: (result: AppWriteResult, { mode: sent }: Write) =>
@@ -525,6 +571,14 @@ export function useDeployAppForm({
     // Configuration
     valuesText,
     setValuesText: changed(setValuesText),
+    hasTypedValues,
+    checkedValues,
+    secretValuesText,
+    setSecretValuesText: changed(changeSecretValues),
+    secretValuesSealed,
+    checkedSecretValues,
+    configurationTab,
+    setConfigurationTab,
     // Validation
     errors,
     scope,

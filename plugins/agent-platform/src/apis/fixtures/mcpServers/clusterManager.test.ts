@@ -431,7 +431,8 @@ describe('the fixture cluster-manager’s app deployments', () => {
     const { client, gitOps } = appSetup();
     const input = {
       cluster: gitOps.name,
-      chart: CHART,
+      // Ships no schema: takes any value.
+      chart: 'oci://gsoci.azurecr.io/charts/giantswarm/ingress-nginx',
       version: '2.4.0',
       upgradePolicy: 'minor' as const,
       targetNamespace: 'monitoring',
@@ -466,6 +467,22 @@ describe('the fixture cluster-manager’s app deployments', () => {
     // The name is taken now.
     const taken = await failureOf(client.deployApp(input, 'apply'));
     expect(taken.message).toMatch(/already exists/);
+  });
+
+  it('resolves a range to a version the chart has, where it has pre-releases only', async () => {
+    const { client, gitOps } = appSetup();
+    const check = await client.checkAppDeployment(
+      {
+        cluster: gitOps.name,
+        chart: 'oci://gsoci.azurecr.io/charts/giantswarm/preview-tool',
+        upgradePolicy: 'custom',
+        range: '>=2.5.0-0',
+        targetNamespace: 'monitoring',
+      },
+      'apply',
+      { checkTool: true },
+    );
+    expect(check.app?.resolves).toBe('2.5.0-rc.2');
   });
 
   it('refuses the commit where no repository owns the cluster, and failing values in both', async () => {
@@ -522,5 +539,61 @@ describe('the fixture cluster-manager’s app deployments', () => {
       ),
     );
     expect(error.message).toMatch(/401 unauthorized/);
+  });
+
+  it('keeps secret values in a Secret, shown by its keys only', async () => {
+    const { client, gitOps } = appSetup();
+    const input = {
+      cluster: gitOps.name,
+      chart: CHART,
+      version: '2.4.0',
+      targetNamespace: 'monitoring',
+      secretValues: 'auth: { password: hunter2 }',
+    };
+    const check = await client.checkAppDeployment(input, 'commit', {
+      checkTool: true,
+    });
+    expect(check.app?.valuesSecret).toBe('pull-request');
+    expect(check.manifests?.map(m => m.kind)).toContain('Secret');
+    expect(JSON.stringify(check)).not.toContain('hunter2');
+    const refused = await failureOf(
+      client.checkAppDeployment(
+        { ...input, secretValues: 'replicaCount: hunter2' },
+        'apply',
+        { checkTool: true },
+      ),
+    );
+    expect(refused.message).toMatch(/\/replicaCount: a secret value/);
+    expect(refused.message).not.toContain('hunter2');
+  });
+
+  it.each([
+    ['metrics-exporter', { hasValues: true, hasSchema: true, compiles: true }],
+    ['ingress-nginx', { hasValues: true, hasSchema: false, compiles: false }],
+    ['toolbox-agent', { hasValues: false, hasSchema: true, compiles: true }],
+    [
+      'prometheus-blackbox-exporter',
+      { hasValues: true, hasSchema: true, compiles: false },
+    ],
+  ])('answers the files of %s', async (name, expected) => {
+    const { client } = appSetup();
+    const chart = `oci://gsoci.azurecr.io/charts/giantswarm/${name}`;
+    const { hasValues } = await client.getChartDefaultValues(chart, '2.4.0');
+    const schema = await client.getChartValuesSchema(chart, '2.4.0');
+    expect({
+      hasValues,
+      hasSchema: schema.hasSchema,
+      compiles: schema.compiles,
+    }).toEqual(expected);
+  });
+
+  it('fails the first read of each file of grafana-agent, and reads it after', async () => {
+    const { client } = appSetup();
+    const chart = 'oci://gsoci.azurecr.io/charts/giantswarm/grafana-agent';
+    const error = await failureOf(client.getChartDefaultValues(chart, '2.4.0'));
+    expect(error.message).toMatch(/503/);
+    expect((await client.getChartDefaultValues(chart, '2.4.0')).hasValues).toBe(
+      true,
+    );
   });
 });

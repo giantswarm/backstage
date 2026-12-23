@@ -122,17 +122,26 @@ describe('checkAppValues', () => {
     ['a merge key', 'base: &base { a: 1 }\nother:\n  <<: *base\n  b: 2'],
     ['comments', '# why\na: 1 # one\n'],
   ])('keeps the text as written: %s', (_, text) => {
-    expect(checkAppValues(text)).toEqual({ values: text });
+    expect(checkAppValues(text).values).toBe(text);
   });
 
   it('takes a mapping, nothing for empty text, and says why otherwise', () => {
-    expect(checkAppValues('  ')).toEqual({});
-    expect(checkAppValues('# only a comment')).toEqual({});
+    expect(checkAppValues('  ')).toEqual({ parsed: {} });
+    expect(checkAppValues('# only a comment')).toEqual({ parsed: {} });
     // YAML all the same, so it is not called invalid.
     expect(checkAppValues('- a').problem).toBe(
       'The values must be a mapping (key: value).',
     );
     expect(checkAppValues('a: [1').problem).toMatch(/no valid YAML/);
+  });
+
+  it('never quotes secret values in a problem', () => {
+    expect(
+      checkAppValues('user: a\npassword: *hunter2', { secret: true }).problem,
+    ).toBe('The secret values are no valid YAML at line 2, column 12.');
+    expect(checkAppValues('hunter2', { secret: true }).problem).toBe(
+      'The secret values must be a mapping (key: value).',
+    );
   });
 });
 

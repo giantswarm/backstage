@@ -43,13 +43,13 @@ export type FileViewProps = {
   filename: string;
   /** Secondary muted path shown after the filename. */
   path?: string;
-  /** 'yaml' renders a read-only CodeMirror viewer; otherwise a plain code block. */
-  language?: 'yaml' | 'text';
+  /** 'yaml' and 'json' render a read-only CodeMirror viewer; otherwise a plain code block. */
+  language?: 'yaml' | 'json' | 'text';
 };
 
 /**
  * A read-only view of a file: a header with a file icon, the file name, an
- * optional muted path and a copy button, above the content. YAML renders in a
+ * optional muted path and a copy button, above the content. YAML and JSON render in a
  * read-only `YamlEditor` (capped at 520px, scrolling inside); anything else in
  * a plain block that scrolls sideways. For a command or a log, which is not a
  * file, use `CodeBlock`.
@@ -80,10 +80,11 @@ export function FileView({
         <CopyButton text={content} size="compact" />
       </Flex>
 
-      {language === 'yaml' ? (
+      {language !== 'text' ? (
         <YamlEditor
           initialValue={content}
           readOnly
+          language={language}
           theme={theme.palette.type}
           maxHeight="520px"
         />

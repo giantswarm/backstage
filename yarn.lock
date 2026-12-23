@@ -7330,13 +7330,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@connectrpc/connect-node@npm:2.3.0":
-  version: 2.3.0
-  resolution: "@connectrpc/connect-node@npm:2.3.0"
+"@connectrpc/connect-node@npm:2.3.2":
+  version: 2.3.2
+  resolution: "@connectrpc/connect-node@npm:2.3.2"
   peerDependencies:
     "@bufbuild/protobuf": ^2.7.0
-    "@connectrpc/connect": 2.3.0
-  checksum: 10c0/02aa588e8dc7e89c3e8ac81b8cce591d6b1135e14d9fba8a8a60ed4aaf9ba10a524b1deea08c8abd6c8d8a4c6818f5b7d51922822aa46dc5b9fb72139a2b31f9
+    "@connectrpc/connect": 2.3.2
+  checksum: 10c0/b8fdf6e17302c31098a93ff80b680317ae31b52d45765f58803c20f39c1a8041acc659714b470810d55c16b415de71303a82b0ab4f4ca8ed0c4dec3fd021e839
   languageName: node
   linkType: hard
 
@@ -8378,7 +8378,7 @@ __metadata:
     "@backstage/errors": "backstage:^"
     "@bufbuild/protobuf": "npm:2.17.0"
     "@connectrpc/connect": "npm:2.3.2"
-    "@connectrpc/connect-node": "npm:2.3.0"
+    "@connectrpc/connect-node": "npm:2.3.2"
     "@giantswarm/backstage-plugin-agent-platform-common": "workspace:^"
     "@giantswarm/backstage-plugin-gs-common": "workspace:^"
     "@giantswarm/backstage-plugin-gs-node": "workspace:^"
@@ -8696,7 +8696,10 @@ __metadata:
     "@testing-library/jest-dom": "npm:^7.0.0"
     "@testing-library/react": "npm:^16.0.0"
     "@testing-library/user-event": "npm:^14.0.0"
+    ajv: "npm:^8.17.1"
+    ajv-formats: "npm:^3.0.1"
     js-yaml: "npm:^5.0.0"
+    re2js: "npm:^2.11.0"
     react: "npm:^16.13.1 || ^17.0.0 || ^18.0.0"
   peerDependencies:
     react: ^16.13.1 || ^17.0.0 || ^18.0.0
@@ -9390,6 +9393,7 @@ __metadata:
     "@backstage/ui": "backstage:^"
     "@codemirror/autocomplete": "npm:^6.20.0"
     "@codemirror/commands": "npm:^6.10.0"
+    "@codemirror/lang-yaml": "npm:^6.1.1"
     "@codemirror/language": "npm:^6.11.3"
     "@codemirror/lint": "npm:^6.9.2"
     "@codemirror/state": "npm:^6.5.2"
@@ -40493,6 +40497,13 @@ __metadata:
   version: 1.0.2
   resolution: "re2-wasm@npm:1.0.2"
   checksum: 10c0/49f2026e4ad12da3d34cc27004f7005b6986123be6f60e8f5621717e8d6bdd1e74b5ac1ea79e47a6740023d11dc8ac91f5e6e1f5f18382642ce58074d304ad16
+  languageName: node
+  linkType: hard
+
+"re2js@npm:^2.11.0":
+  version: 2.11.0
+  resolution: "re2js@npm:2.11.0"
+  checksum: 10c0/02b07ac9bc73559be825e04fb6eaed833a517f86bd083b04dc7551d6fff0c8b94ab04f6b402aac685859aa08af8a145a8916589d79885f71927caebbb76c3b83
   languageName: node
   linkType: hard
 
