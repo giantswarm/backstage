@@ -87,8 +87,10 @@ export function modelManagerWriter(
       }).catch(error => {
         if (
           error instanceof ModelManagerToolError &&
-          error.code === 'conflict' &&
-          error.message.includes('already exists')
+          (error.code === 'already_exists' ||
+            // model-manager 2.2.0-rc.39 and older.
+            (error.code === 'conflict' &&
+              error.message.includes('already exists')))
         ) {
           throw new Error(modelNameTakenMessage(namespace, name), {
             cause: error,
