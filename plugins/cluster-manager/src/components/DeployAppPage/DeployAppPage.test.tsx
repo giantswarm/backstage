@@ -1214,8 +1214,10 @@ describe('DeployAppPage', () => {
       const user = userEvent.setup();
       await renderPage();
       await toConfiguration(user);
-      await user.type(await valuesEditor(), 'a: b: c');
+      const editor = await valuesEditor();
+      await user.type(editor, 'a: b: c');
       await user.click(screen.getByRole('tab', { name: 'Defaults' }));
+      expect(editor).not.toBeVisible();
       expect(await screen.findByLabelText('values.yaml')).toHaveTextContent(
         'replicaCount: 1',
       );
@@ -1228,8 +1230,11 @@ describe('DeployAppPage', () => {
       );
 
       await user.click(screen.getByRole('button', { name: 'Review' }));
-      expect(await valuesEditor()).toHaveValue('a: b: c');
+      // The same editor, with its undo history and cursor.
+      expect(await valuesEditor()).toBe(editor);
+      expect(editor).toHaveValue('a: b: c');
       expect(screen.getByText(/The values are no valid YAML/)).toBeVisible();
+      await waitFor(() => expect(editor).toHaveFocus());
     });
 
     it.each<[string, Record<string, unknown>, RegExp]>([
@@ -1412,6 +1417,39 @@ describe('DeployAppPage', () => {
       expect(screen.queryByText(/late/)).not.toBeInTheDocument();
     });
 
+    it('keeps the values and the secret values with a change of environment and cluster', async () => {
+      mockOffers = offered([CHART], () => ['inst-1']);
+      const user = userEvent.setup();
+      const { callTool } = await renderPage();
+      await toConfiguration(user);
+      await user.type(await valuesEditor(), 'replicaCount: 2');
+      await openSecretValues(user);
+      await user.type(
+        screen.getByRole('textbox', { name: 'Secret values' }),
+        'password: hunter2',
+      );
+
+      // Another environment is preselected: the cluster is chosen again.
+      answerOffers(offered([CHART], () => ['inst-2']));
+      await user.click(
+        await screen.findByRole('button', {
+          name: /Choose a workload cluster\s*Workload cluster/,
+        }),
+      );
+      await user.click(await screen.findByRole('option', { name: /wc1/ }));
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+      expect(await valuesEditor()).toHaveValue('replicaCount: 2');
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      await screen.findByRole('heading', { name: 'Review and deploy' });
+      const check = callTool.mock.calls.find(
+        ([name]) => name === 'x_cluster-manager_check_app_deployment',
+      )!;
+      expect(check[1]).toMatchObject({
+        values: 'replicaCount: 2',
+        secretValues: 'password: hunter2',
+      });
+    });
+
     it('starts another chart without the values of the one before, and never sends it the secret values', async () => {
       mockCharts = [CHART, UNLISTED];
       mockOffers = offered(mockCharts, () => ['inst-1']);
@@ -1460,8 +1498,10 @@ describe('DeployAppPage', () => {
       for (const tab of ['Values', 'Defaults', 'Schema']) {
         await user.click(screen.getByRole('tab', { name: tab }));
         expect(
-          await screen.findByText(/^No version of this chart is known yet/),
-        ).toBeInTheDocument();
+          await within(screen.getByRole('tabpanel')).findByText(
+            /^No version of this chart is known yet/,
+          ),
+        ).toBeVisible();
         expect(
           screen.queryByRole('button', { name: 'Try again' }),
         ).not.toBeInTheDocument();

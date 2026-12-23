@@ -20,7 +20,7 @@ import type {
   DeployAppForm,
 } from '../../../hooks/useDeployAppForm';
 import { useChartValuesFiles } from '../../../hooks/useChartValuesFiles';
-import { bundleChartSchema } from '../../../lib/chartSchema';
+import { completionSchema } from '../../../lib/chartSchema';
 import { ChartFileTab } from '../ChartFileTab';
 import { NoVersionNote } from '../NoVersionNote';
 import { ValuesSchemaStatus } from '../ValuesSchemaStatus';
@@ -48,7 +48,7 @@ export function DeployAppConfigurationFields({
   const completions = useMemo(() => {
     try {
       return schema?.compiles
-        ? (bundleChartSchema(schema.schema, schema.refs) as object)
+        ? (completionSchema(schema.schema, schema.refs) as object)
         : NO_SCHEMA;
     } catch {
       return NO_SCHEMA;
@@ -68,7 +68,14 @@ export function DeployAppConfigurationFields({
           <Tab id="defaults">Defaults</Tab>
           <Tab id="schema">Schema</Tab>
         </TabList>
-        <TabPanel id="values">
+        {/* Stays mounted: the editor keeps its undo history, cursor and folds. */}
+        <TabPanel
+          id="values"
+          shouldForceMount
+          style={
+            form.configurationTab === 'values' ? undefined : { display: 'none' }
+          }
+        >
           <Flex direction="column" gap="2" pt="3">
             <ValuesField form={form} completions={completions} />
             {chosenVersion ? (

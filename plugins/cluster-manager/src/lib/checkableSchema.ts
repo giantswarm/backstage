@@ -1,4 +1,4 @@
-import { mapSchemas } from './chartSchema';
+import { mapSchemas, REVIEW_ONLY } from './chartSchema';
 
 /** The formats Ajv refuses nothing of that cluster-manager's validator takes. */
 export const CHECKED_FORMATS = [
@@ -41,18 +41,42 @@ const REVERSING: Record<string, string[]> = {
   contains: ['minContains', 'maxContains'],
 };
 
+/** Whether a schema has a rule of its own that only cluster-manager checks. */
+function hasSkippedRule(schema: Record<string, unknown>): boolean {
+  return SKIPPED_FORMATS.has(schema.format) || schema[REVIEW_ONLY] === true;
+}
+
 /**
- * A bundled schema without the formats Ajv does not check as cluster-manager
+ * A tuple in a schema of its own: inside a `not`, Ajv skips the rules beside
+ * it where the list is shorter than the tuple.
+ */
+function withTupleApart(schema: Record<string, unknown>) {
+  const { prefixItems, items, allOf, ...rest } = schema;
+  if (
+    !Array.isArray(prefixItems) ||
+    !('contains' in rest || 'uniqueItems' in rest)
+  ) {
+    return schema;
+  }
+  const tuple = { prefixItems, ...(items !== undefined && { items }) };
+  return { ...rest, allOf: [...(Array.isArray(allOf) ? allOf : []), tuple] };
+}
+
+/**
+ * A bundled schema without the rules Ajv does not check as cluster-manager
  * does, and whether there were any. A rule left out never makes a value fail
  * that cluster-manager takes: a mismatch reported here is one there.
  */
-export function checkableSchema(root: unknown): {
+export function checkableSchema(bundled: unknown): {
   schema: unknown;
   isPartial: boolean;
 } {
+  const root = mapSchemas(bundled, withTupleApart);
   let isPartial = false;
   mapSchemas(root, schema => {
-    isPartial ||= SKIPPED_FORMATS.has(schema.format);
+    isPartial ||=
+      hasSkippedRule(schema) ||
+      Object.keys(REVERSING).some(key => isLossy(schema[key], root));
     return schema;
   });
   if (!isPartial) {
@@ -60,9 +84,10 @@ export function checkableSchema(root: unknown): {
   }
   const schema = mapSchemas(root, node => {
     // What a rule left out had evaluated would count as unevaluated.
-    const left = new Set(['unevaluatedProperties', 'unevaluatedItems']);
-    if (SKIPPED_FORMATS.has(node.format)) {
+    const left = new Set(['unevaluatedProperties']);
+    if (hasSkippedRule(node)) {
       left.add('format');
+      left.add(REVIEW_ONLY);
     }
     for (const [key, dependents] of Object.entries(REVERSING)) {
       if (key in node && isLossy(node[key], root)) {
@@ -76,7 +101,10 @@ export function checkableSchema(root: unknown): {
   return { schema, isPartial };
 }
 
-/** Whether a rule is left out of a schema, or of one it refers to. */
+/**
+ * Whether a rule is left out of a schema, or of one it refers to. What is
+ * evaluated differs between the validators where a keyword reverses it.
+ */
 function isLossy(
   schema: unknown,
   root: unknown,
@@ -84,14 +112,11 @@ function isLossy(
 ): boolean {
   let lossy = false;
   mapSchemas(schema, node => {
-    const { $ref, $dynamicRef, $recursiveRef, format } = node;
-    // These are not followed, and neither is an anchor: so not trusted.
-    lossy ||=
-      SKIPPED_FORMATS.has(format) ||
-      typeof $dynamicRef === 'string' ||
-      typeof $recursiveRef === 'string';
+    const { $ref } = node;
+    lossy ||= hasSkippedRule(node) || node.unevaluatedProperties !== undefined;
     if (!lossy && typeof $ref === 'string' && !seen.has($ref)) {
       seen.add($ref);
+      // An anchor is not followed: so not trusted.
       const target = targetOf(root, $ref);
       lossy = target === undefined || isLossy(target, root, seen);
     }

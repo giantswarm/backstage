@@ -1,4 +1,4 @@
-import { bundleChartSchema } from './chartSchema';
+import { bundleChartSchema, completionSchema } from './chartSchema';
 import { loadHelmYaml } from './helmYaml';
 import { compileValuesCheck } from './valuesSchema';
 
@@ -76,6 +76,71 @@ describe('compileValuesCheck', () => {
     expect(found).toEqual([
       '/db/password: a secret value does not match the schema (not shown)',
     ]);
+  });
+
+  describe('with secret values beside Values', () => {
+    const auth = {
+      properties: {
+        auth: {
+          additionalProperties: false,
+          required: ['password'],
+          maxProperties: 2,
+          properties: {
+            password: { type: 'string' },
+            user: { type: 'string' },
+            hosts: { items: { type: 'string' } },
+          },
+        },
+      },
+    };
+    const hidden = 'a secret value does not match the schema (not shown)';
+
+    it.each([
+      [
+        'an unknown key under Values',
+        'auth: {password: x}',
+        'auth: {usr: admin}',
+        ['/auth: the schema does not know the key usr'],
+      ],
+      [
+        'a missing key',
+        'auth: {user: x}',
+        '',
+        ['/auth: the key password is missing'],
+      ],
+      [
+        'a value under Values, in a mapping of both',
+        'auth: {password: x}',
+        'auth: {user: 90210}',
+        ['/auth/user: must be string'],
+      ],
+      [
+        'a secret value that Values overrides',
+        'auth: {password: x}',
+        'auth: {password: 90210}',
+        ['/auth/password: must be string'],
+      ],
+      [
+        'a secret value',
+        'auth: {password: 90210}',
+        'auth: {user: a}',
+        [`/auth/password: ${hidden}`],
+      ],
+      [
+        'an entry of a secret list',
+        'auth: {password: x, hosts: [90210]}',
+        '',
+        [`/auth/hosts/0: ${hidden}`],
+      ],
+      [
+        'a mapping of both, where either may be wrong',
+        'auth: {password: x, user: a}',
+        'auth: {hosts: []}',
+        [`/auth: ${hidden}`],
+      ],
+    ])('attributes %s', (_, secretValues, values, expected) => {
+      expect(problems(auth, values, { secretValues })).toEqual(expected);
+    });
   });
 
   it('does not take a mapping for having a key of every object', () => {
@@ -283,6 +348,150 @@ describe('compileValuesCheck', () => {
     expect(isPartial({ ...formats, $schema: undefined })).toBe(false);
   });
 
+  // What cluster-manager's validator answers, from its own run.
+  describe('reads a keyword only from the draft on that brought it', () => {
+    const drafts: [number, string][] = [
+      [4, 'http://json-schema.org/draft-04/schema#'],
+      [6, 'http://json-schema.org/draft-06/schema#'],
+      [7, 'http://json-schema.org/draft-07/schema#'],
+      [2019, 'https://json-schema.org/draft/2019-09/schema'],
+      [2020, 'https://json-schema.org/draft/2020-12/schema'],
+    ];
+    const integer = { type: 'integer' };
+
+    it.each<[number, string, object, string]>([
+      [6, 'const', { const: 'x' }, 'y'],
+      [6, 'contains', { contains: integer }, '[a]'],
+      [6, 'propertyNames', { propertyNames: { maxLength: 1 } }, '{ab: 1}'],
+      [7, 'if and then', { if: true, then: integer }, 'y'],
+      [7, 'if and else', { if: false, else: integer }, 'y'],
+      [2019, 'minContains', { contains: integer, minContains: 2 }, '[1]'],
+      [2019, 'maxContains', { contains: integer, maxContains: 1 }, '[1, 2]'],
+      [
+        2019,
+        'dependentRequired',
+        { dependentRequired: { b: ['c'] } },
+        '{b: 1}',
+      ],
+      [
+        2019,
+        'dependentSchemas',
+        { dependentSchemas: { b: { required: ['c'] } } },
+        '{b: 1}',
+      ],
+      [
+        2019,
+        'unevaluatedProperties',
+        { unevaluatedProperties: false },
+        '{b: 1}',
+      ],
+      [2020, 'prefixItems', { prefixItems: [integer] }, '[a]'],
+    ])('%s: %s', (since, _, rule, value) => {
+      const refused = drafts.filter(
+        ([, $schema]) =>
+          problems({ $schema, properties: { a: rule } }, `a: ${value}`)!
+            .length > 0,
+      );
+      expect(refused.map(([draft]) => draft)).toEqual(
+        drafts.map(([draft]) => draft).filter(draft => draft >= since),
+      );
+    });
+
+    it.each<[string, object, string]>([
+      ['dependencies', { dependencies: { b: ['c'] } }, '{b: 1}'],
+      ['a boolean limit', { minimum: 1, exclusiveMinimum: true }, '1'],
+      ['a number as limit', { exclusiveMaximum: 1 }, '1'],
+    ])('in every draft: %s', (_, rule, value) => {
+      for (const [, $schema] of drafts) {
+        expect(
+          problems({ $schema, properties: { a: rule } }, `a: ${value}`),
+        ).toHaveLength(1);
+      }
+    });
+
+    it.each([4, 6, 7, 2019])('a list of items as a tuple in %s', version => {
+      const root = {
+        $schema: drafts.find(([draft]) => draft === version)![1],
+        properties: { a: { items: [integer], additionalItems: false } },
+      };
+      expect(problems(root, 'a: [1]')).toEqual([]);
+      expect(problems(root, 'a: [x]')).toEqual(['/a/0: must be integer']);
+      expect(problems(root, 'a: [1, 2]')).toHaveLength(1);
+    });
+
+    it('no draft has the keywords of Ajv alone', () => {
+      const rule = {
+        properties: { a: { type: 'string', nullable: true, $async: true } },
+        discriminator: { propertyName: 'a' },
+        $async: true,
+      };
+      for (const [, $schema] of drafts) {
+        expect(
+          problems({ $schema, ...rule }, '', { defaults: 'a: null' }),
+        ).toEqual(['/a: must be string']);
+      }
+    });
+
+    it('checks const, and nothing else, beside a $ref up to draft-07', () => {
+      const rule = { $ref: '#/definitions/any', const: 'x', maxLength: 0 };
+      const beside = ($schema: string) =>
+        problems(
+          { $schema, definitions: { any: {} }, properties: { a: rule } },
+          'a: y',
+        );
+      expect(beside(drafts[0][1])).toEqual([]);
+      expect(beside(drafts[2][1])).toEqual(['/a: must be "x"']);
+    });
+  });
+
+  it('checks a tuple beside other rules for a list, inside a not', () => {
+    const list = { contains: { type: 'integer' }, prefixItems: [{ const: 1 }] };
+    expect(problems({ properties: { a: { not: list } } }, 'a: []')).toEqual([]);
+    expect(
+      problems({ properties: { a: { not: list } } }, 'a: [1]'),
+    ).toHaveLength(1);
+  });
+
+  it.each<[string, object]>([
+    ['unevaluatedItems', { unevaluatedItems: false }],
+    ['a $dynamicRef', { $dynamicRef: '#/$defs/none' }],
+    [
+      'unevaluatedProperties inside a not',
+      { not: { unevaluatedProperties: false } },
+    ],
+  ])('leaves %s to the review', (_, rule) => {
+    const root = {
+      $defs: { none: false },
+      properties: { a: rule, b: { type: 'integer' } },
+    };
+    expect(problems(root, 'a: [1]\nb: x')).toEqual(['/b: must be integer']);
+    expect(isPartial(root)).toBe(true);
+  });
+
+  it('gives the editors a schema without patterns, whose keys still complete', () => {
+    const slow = '^([a-z0-9]+)*$';
+    const root = {
+      properties: {
+        pattern: { type: 'string', pattern: slow, description: 'A key' },
+        a: {
+          oneOf: [{ format: 'regex' }, { patternProperties: { [slow]: {} } }],
+        },
+        b: { $ref: 'f.json' },
+      },
+    };
+    const completions = completionSchema(root, {
+      'f.json': { items: { pattern: slow } },
+    });
+    expect(JSON.stringify(completions)).not.toContain(slow);
+    expect(JSON.stringify(completions)).not.toContain('regex');
+    expect(completions).toMatchObject({
+      properties: {
+        pattern: { type: 'string', description: 'A key' },
+        a: { oneOf: [{}, {}] },
+      },
+    });
+  });
+
   it("checks a referenced file by its own file's draft", () => {
     const old = 'http://json-schema.org/draft-07/schema#';
     const file = {
@@ -296,7 +505,7 @@ describe('compileValuesCheck', () => {
     const values = 'ip: x\nref: 1';
     expect(
       problems({ $schema: old, $ref: 'f.json' }, values, refs(file)),
-    ).toEqual([]);
+    ).toEqual(['/ref: must be >= 5']);
     expect(
       problems({ $ref: 'f.json' }, values, refs({ $schema: old, ...file })),
     ).toEqual(['/ip: must match format "ipv4"']);

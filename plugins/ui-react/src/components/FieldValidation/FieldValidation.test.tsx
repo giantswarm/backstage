@@ -16,6 +16,7 @@ import {
 } from '../PageHeaderActions';
 import { TextAreaField } from '../TextAreaField';
 import { WizardFrame } from '../WizardFrame';
+import { YamlEditorFormField } from '../YamlEditorFormField';
 import {
   fieldErrorProps,
   focusFirstInvalidField,
@@ -498,5 +499,19 @@ describe('focusFirstInvalidField', () => {
     expect(focusFirstInvalidField(root)).toBe(true);
     expect(document.activeElement?.id).toBe('target');
     root.remove();
+  });
+});
+
+describe('focusFirstInvalidField on a code editor', () => {
+  it('focuses the text of a code editor', () => {
+    render(
+      <div data-invalid>
+        <YamlEditorFormField label="Values" value="a: b: c" />
+      </div>,
+    );
+    expect(focusFirstInvalidField()).toBe(true);
+    const editor = screen.getByRole('textbox', { name: 'Values' });
+    expect(editor).toHaveClass('cm-content');
+    expect(editor).toHaveFocus();
   });
 });

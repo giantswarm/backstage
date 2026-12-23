@@ -8697,7 +8697,6 @@ __metadata:
     "@testing-library/react": "npm:^16.0.0"
     "@testing-library/user-event": "npm:^14.0.0"
     ajv: "npm:^8.17.1"
-    ajv-draft-04: "npm:^1.0.0"
     ajv-formats: "npm:^3.0.1"
     js-yaml: "npm:^5.0.0"
     re2js: "npm:^2.11.0"

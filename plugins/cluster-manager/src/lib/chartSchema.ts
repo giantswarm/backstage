@@ -46,17 +46,15 @@ function mapped(
 /** Where the chart's referenced files sit in the bundled schema. */
 const FILES_KEY = 'x-chart-files';
 
-/** What a reference may point into beside a `$ref`. */
-const KEPT_WITH_REF = new Set(['$ref', '$defs', 'definitions']);
-
 /** A chart file as a URL, for relative references only: nothing reads it. */
 const CHART_BASE = 'chart://archive/';
 
 /**
  * The schema and the chart files it references as one document: a relative
  * `$ref` to a file cluster-manager sent becomes a reference inside the
- * document. Any other reference stays as it is, and resolves to nothing. What
- * cluster-manager's validator ignores by the draft of each file is left out.
+ * document. Any other reference stays as it is, and resolves to nothing. Each
+ * file is read by its own draft, as cluster-manager's validator reads it, and
+ * written as 2020-12 (`asLatestDraft`).
  */
 export function bundleChartSchema(
   schema: unknown,
@@ -71,17 +69,15 @@ export function bundleChartSchema(
     ]),
   ]);
 
-  const isRootOld = isOldDraft(schema);
-
   const bundled = (document: unknown, file: string): unknown => {
     if (!isObject(document)) {
       return document;
     }
     // The document's own address, which its references may use: they are
-    // rewritten to where it sits now. Its draft is the root's.
+    // rewritten to where it sits now.
     const { $id, id, $schema: _draft, ...rest } = document;
-    const own = $id ?? id;
-    const isOld = isOldDraft(document);
+    const version = draftOf(document);
+    const own = version === 4 ? id : $id;
     const fileUrl = new URL(encodeURI(file), CHART_BASE).href;
     const base = (typeof own === 'string' && resolved(own, fileUrl)) || fileUrl;
     const here = pointers.get(fileUrl) ?? '#';
@@ -102,27 +98,14 @@ export function bundleChartSchema(
         ? `#${fragment}`
         : `${pointer}${fragment}`;
     };
-    return mapSchemas(rest, node => {
-      const hasRef = typeof node.$ref === 'string';
-      const isIgnored = (key: string) =>
-        // Up to draft-07 what stands beside a `$ref` is ignored. Ajv's option
-        // for it holds for the root's draft, and never for a `type`.
-        (isOld &&
-          hasRef &&
-          (key === 'type' || (!isRootOld && !KEPT_WITH_REF.has(key)))) ||
-        // Later drafts check no format.
-        (!isOld && key === 'format' && typeof node.format === 'string');
-      return Object.fromEntries(
-        Object.entries(node)
-          .filter(([key]) => !isIgnored(key))
-          .map(([key, value]) => [
-            key,
-            key === '$ref' && typeof value === 'string'
-              ? (pointerOf(value) ?? value)
-              : value,
-          ]),
-      );
-    });
+    return mapSchemas(rest, node =>
+      asLatestDraft(
+        typeof node.$ref === 'string'
+          ? { ...node, $ref: pointerOf(node.$ref) ?? node.$ref }
+          : node,
+        version,
+      ),
+    );
   };
 
   const root = bundled(schema, 'values.schema.json');
@@ -136,15 +119,156 @@ export function bundleChartSchema(
     : root;
 }
 
-export function draftOf(schema: unknown): string {
-  return isObject(schema) && typeof schema.$schema === 'string'
-    ? schema.$schema
-    : '';
+/**
+ * The schema for an editor's completions. They match patterns with
+ * JavaScript's own engine as the person types, where a chart's `^(a+)*$`
+ * freezes the page, and need none to offer keys.
+ */
+export function completionSchema(
+  schema: unknown,
+  refs?: Record<string, unknown>,
+): unknown {
+  return mapSchemas(
+    bundleChartSchema(schema, refs),
+    ({ pattern, patternProperties, format, ...rest }) => rest,
+  );
 }
 
-/** Up to draft-07. */
-export function isOldDraft(schema: unknown): boolean {
-  return /draft-0[467]/.test(draftOf(schema));
+/** The draft of a file, as a number: 2020-12 where it names none. */
+function draftOf(document: Schema): number {
+  const name = typeof document.$schema === 'string' ? document.$schema : '';
+  const old = /draft-0([467])/.exec(name);
+  if (old) {
+    return Number(old[1]);
+  }
+  return name.includes('2019-09') ? 2019 : 2020;
+}
+
+/**
+ * The draft each keyword came with, from cluster-manager's validator
+ * (`jsonschema` v6, `objcompiler.go`), which ignores it in an earlier one.
+ * Those of draft-04 are not listed.
+ */
+const KEYWORD_SINCE: Record<string, number> = {
+  const: 6,
+  contains: 6,
+  propertyNames: 6,
+  if: 7,
+  then: 7,
+  else: 7,
+  $anchor: 2019,
+  $recursiveRef: 2019,
+  $recursiveAnchor: 2019,
+  minContains: 2019,
+  maxContains: 2019,
+  dependentRequired: 2019,
+  dependentSchemas: 2019,
+  unevaluatedItems: 2019,
+  unevaluatedProperties: 2019,
+  $dynamicRef: 2020,
+  $dynamicAnchor: 2020,
+  prefixItems: 2020,
+};
+
+/** Ajv's own keywords, which no draft has: `$async` makes its answer a promise. */
+const AJV_ONLY = new Set(['nullable', '$async', 'discriminator']);
+
+/**
+ * Up to draft-07 what stands beside a `$ref` is ignored, but for what a
+ * reference may point into and for `const`, which the validator still checks.
+ */
+const KEPT_WITH_REF = new Set(['$ref', '$defs', 'definitions', 'const']);
+
+/** Marks a schema with a rule that only cluster-manager checks. */
+export const REVIEW_ONLY = 'x-review-only';
+
+/** Whether a schema has a rule that means something else to Ajv. */
+function isReviewOnly(schema: Schema, version: number): boolean {
+  return (
+    (version >= 2019 && typeof schema.$recursiveRef === 'string') ||
+    // Ajv follows it to an anchor of the root document alone.
+    (version >= 2020 && typeof schema.$dynamicRef === 'string') ||
+    // Ajv counts other items beside `contains` as evaluated.
+    (version >= 2019 && schema.unevaluatedItems !== undefined)
+  );
+}
+
+/**
+ * One schema of a draft written as 2020-12, so that a single validator checks
+ * the files of every draft: without what cluster-manager's validator ignores
+ * in that draft, and with what was spelled another way.
+ */
+function asLatestDraft(schema: Schema, version: number): Schema {
+  const {
+    $id,
+    id,
+    items,
+    additionalItems,
+    minimum,
+    maximum,
+    exclusiveMinimum,
+    exclusiveMaximum,
+    ...rest
+  } = schema;
+  if (typeof schema.$schema === 'string' && ($id ?? id) !== undefined) {
+    // A document of its own, with its own draft.
+    throw new Error('A schema inside another with its own $schema');
+  }
+  const result: Schema = Object.fromEntries(
+    Object.entries(rest).filter(
+      ([key]) =>
+        !AJV_ONLY.has(key) &&
+        !(KEYWORD_SINCE[key] > version) &&
+        // Checked up to draft-07 only.
+        !(key === 'format' && version >= 2019),
+    ),
+  );
+  const own = version === 4 ? id : $id;
+  if (typeof own === 'string') {
+    // An anchor's name was an id once.
+    const anchor = version < 2019 && /^#([^/].*)$/.exec(own);
+    result[anchor ? '$anchor' : '$id'] = anchor ? anchor[1] : own;
+  }
+  if (version < 2020 && Array.isArray(items)) {
+    result.prefixItems = items;
+    if (additionalItems !== undefined) {
+      result.items = additionalItems;
+    }
+  } else if (items !== undefined) {
+    result.items = items;
+  }
+  Object.assign(
+    result,
+    limit('minimum', 'exclusiveMinimum', minimum, exclusiveMinimum),
+    limit('maximum', 'exclusiveMaximum', maximum, exclusiveMaximum),
+  );
+  if (isReviewOnly(schema, version)) {
+    delete result.$recursiveRef;
+    delete result.$dynamicRef;
+    delete result.unevaluatedItems;
+    result[REVIEW_ONLY] = true;
+  }
+  return version < 2019 && typeof schema.$ref === 'string'
+    ? Object.fromEntries(
+        Object.entries(result).filter(([key]) => KEPT_WITH_REF.has(key)),
+      )
+    : result;
+}
+
+/** A limit, whose exclusive form was `true` beside it in draft-04. */
+function limit(
+  key: string,
+  exclusiveKey: string,
+  value: unknown,
+  exclusive: unknown,
+): Schema {
+  if (exclusive === true) {
+    return value === undefined ? {} : { [exclusiveKey]: value };
+  }
+  return {
+    ...(value !== undefined && { [key]: value }),
+    ...(typeof exclusive === 'number' && { [exclusiveKey]: exclusive }),
+  };
 }
 
 function resolved(ref: string, base: string): string | undefined {

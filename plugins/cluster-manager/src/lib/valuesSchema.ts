@@ -10,20 +10,13 @@
  * the schema one the portal cannot check.
  */
 
-import Ajv, { type ErrorObject, type Options, str } from 'ajv';
-import Ajv2019 from 'ajv/dist/2019';
+import { type ErrorObject, str } from 'ajv';
 import Ajv2020 from 'ajv/dist/2020';
-import Ajv04 from 'ajv-draft-04';
 import addFormats from 'ajv-formats';
 import { RE2JS } from 're2js';
 
 import type { ChartValuesSchema } from './appDeployments';
-import {
-  bundleChartSchema,
-  draftOf,
-  isObject,
-  isOldDraft,
-} from './chartSchema';
+import { bundleChartSchema, isObject } from './chartSchema';
 import { CHECKED_FORMATS, checkableSchema } from './checkableSchema';
 
 type Values = Record<string, unknown>;
@@ -55,14 +48,14 @@ export function compileValuesCheck(
     const { schema, isPartial } = checkableSchema(
       bundleChartSchema(answer.schema, answer.refs),
     );
-    const validate = ajvFor(answer.schema).compile(schema as object | boolean);
+    const validate = createAjv().compile(schema as object | boolean);
     return {
       isPartial,
       problemsOf: ({ defaults, secretValues, values }) => {
         try {
           return validate(merged(merged(defaults, secretValues), values))
             ? []
-            : problemsOf(validate.errors ?? [], secretValues);
+            : problemsOf(validate.errors ?? [], { secretValues, values });
         } catch {
           return undefined;
         }
@@ -74,20 +67,17 @@ export function compileValuesCheck(
 }
 
 /**
- * The validator of the schema's draft, with cluster-manager's rules: 2020-12
- * without a `$schema`; up to draft-07 what stands beside a `$ref` is
- * ignored. `checkableSchema` leaves only formats that are checked.
- * cluster-manager compiled the schema already, so it is not checked against
- * its meta-schema.
+ * The validator, with cluster-manager's rules, of a schema already written as
+ * 2020-12 (`bundleChartSchema`) with only rules checked here
+ * (`checkableSchema`). cluster-manager compiled the schema already, so it is
+ * not checked against its meta-schema.
  */
-function ajvFor(schema: unknown): Ajv {
-  const draft = draftOf(schema);
-  const isOld = isOldDraft(schema);
+function createAjv(): Ajv2020 {
   // Go's own syntax, and as there no pattern takes more than linear time:
   // JavaScript's engine would let a chart's `^(a+)*$` freeze the page.
   const regExp = (pattern: string) => RE2JS.compile(pattern);
   regExp.code = 'RE2JS.compile';
-  const options: Options = {
+  const ajv = new Ajv2020({
     allErrors: true,
     strict: false,
     validateSchema: false,
@@ -95,18 +85,7 @@ function ajvFor(schema: unknown): Ajv {
     // No `constructor` and `toString` on every mapping.
     ownProperties: true,
     code: { regExp },
-    ignoreKeywordsWithRef: isOld,
-  };
-  let ajv: Ajv;
-  if (draft.includes('draft-04')) {
-    ajv = new Ajv04(options);
-  } else if (isOld) {
-    ajv = new Ajv(options);
-  } else if (draft.includes('2019-09')) {
-    ajv = new Ajv2019(options);
-  } else {
-    ajv = new Ajv2020(options);
-  }
+  });
   ajv.removeKeyword('multipleOf');
   ajv.addKeyword({
     keyword: 'multipleOf',
@@ -118,7 +97,8 @@ function ajvFor(schema: unknown): Ajv {
     },
   });
   ajv.addFormat('regex', isGoPattern);
-  return addFormats(ajv, [...CHECKED_FORMATS]);
+  addFormats(ajv, [...CHECKED_FORMATS]);
+  return ajv;
 }
 
 /**
@@ -164,12 +144,13 @@ function decimalOf(value: number): { digits: bigint; exponent: number } {
 }
 
 /**
- * Ajv's errors, one per place and reason. A value the secret values set is
- * named by its path alone, as cluster-manager names it.
+ * Ajv's errors, one per place and reason. A value that comes from the secret
+ * values is named by its path alone; a key the schema does not know, or
+ * misses, is named wherever it stands, as that shows no value.
  */
 function problemsOf(
   errors: ErrorObject[],
-  secretValues: Values,
+  layers: { secretValues: Values; values: Values },
 ): SchemaProblem[] {
   const problems = new Map<string, SchemaProblem>();
   for (const error of errors) {
@@ -180,23 +161,34 @@ function problemsOf(
       (error.keyword === 'oneOf' && error.params.passingSchemas === null);
     if (!isSummary || errors.length === 1) {
       const path = error.instancePath || '/';
-      const message = isInLayer(secretValues, error.instancePath)
-        ? 'a secret value does not match the schema (not shown)'
-        : messageOf(error);
+      const message =
+        keyMessageOf(error) ??
+        (isSecret(error.instancePath, layers)
+          ? 'a secret value does not match the schema (not shown)'
+          : messageOf(error));
       problems.set(`${path} ${message}`, { path, message });
     }
   }
   return [...problems.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
 
-function messageOf({ keyword, message, params }: ErrorObject): string {
+function keyMessageOf({ keyword, params }: ErrorObject): string | undefined {
   switch (keyword) {
     case 'additionalProperties':
       return `the schema does not know the key ${params.additionalProperty}`;
     case 'unevaluatedProperties':
       return `the schema does not know the key ${params.unevaluatedProperty}`;
     case 'required':
+    case 'dependencies':
+    case 'dependentRequired':
       return `the key ${params.missingProperty} is missing`;
+    default:
+      return undefined;
+  }
+}
+
+function messageOf({ keyword, message, params }: ErrorObject): string {
+  switch (keyword) {
     case 'enum':
       return `must be one of ${params.allowedValues.map((v: unknown) => JSON.stringify(v)).join(', ')}`;
     case 'const':
@@ -206,23 +198,36 @@ function messageOf({ keyword, message, params }: ErrorObject): string {
   }
 }
 
-/** Whether a layer sets the value at a JSON pointer, or a value it leads into. */
-function isInLayer(layer: Values, pointer: string): boolean {
+/**
+ * Whether the merged value at a JSON pointer holds anything of the secret
+ * values. Values wins: what it sets there instead is not secret. A mapping
+ * both set is secret, since either may be what the schema refuses.
+ */
+function isSecret(
+  pointer: string,
+  layers: { secretValues: Values; values: Values },
+): boolean {
   if (!pointer) {
     return false;
   }
-  let current: unknown = layer;
+  let secret: unknown = layers.secretValues;
+  let above: unknown = layers.values;
   for (const part of pointer.slice(1).split('/')) {
-    if (!isObject(current)) {
-      return current !== null && current !== undefined;
-    }
     const key = part.replace(/~1/g, '/').replace(/~0/g, '~');
-    if (!Object.hasOwn(current, key)) {
+    // A path into a list or a scalar of the secret values: all of it is.
+    secret = isObject(secret) ? ownValue(secret, key) : secret;
+    above = ownValue(above, key);
+    const isReplaced =
+      above !== undefined && !(isObject(above) && isObject(secret));
+    if (isReplaced || secret === undefined || secret === null) {
       return false;
     }
-    current = current[key];
   }
   return true;
+}
+
+function ownValue(value: unknown, key: string): unknown {
+  return isObject(value) && Object.hasOwn(value, key) ? value[key] : undefined;
 }
 
 function isGoPattern(text: string): boolean {
