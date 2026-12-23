@@ -2022,7 +2022,12 @@ export class AgentManagerFixtureState {
     }
     return {
       model: { name, default: written?.default === true },
-      ...(commits && { commit: modelManagerPullRequest('update', name) }),
+      ...(commits && {
+        commit: modelManagerPullRequest(
+          request.create ? 'create' : 'update',
+          name,
+        ),
+      }),
     };
   }
 

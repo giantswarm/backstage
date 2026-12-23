@@ -99,7 +99,7 @@ export type SaveOrganizationModelResult = {
   isDefault: boolean;
   /** Create only: why the model that was added is not the default. */
   defaultProblem?: string;
-  /** Edit only: the model's change is written (before any new key). */
+  /** Edit only: the model's own fields are changed, live. */
   changed?: boolean;
   /** Edit only: the new key is saved, live. */
   keyReplaced?: boolean;
