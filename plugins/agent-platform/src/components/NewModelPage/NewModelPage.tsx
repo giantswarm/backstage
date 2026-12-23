@@ -509,7 +509,15 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
       saved = await saveOrganization({
         organization,
         namespace: target,
-        values,
+        // Settings typed for another Owner go nowhere once they are hidden.
+        values: showSettings
+          ? values
+          : {
+              ...values,
+              maxTokens: initialValues.maxTokens,
+              promptCaching: initialValues.promptCaching,
+              cacheTTL: initialValues.cacheTTL,
+            },
         original: edit?.modelConfig,
         ...(edit && { initialValues }),
         makeDefault,
@@ -587,6 +595,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     organization,
     asksForKey,
     initialValues,
+    showSettings,
     makeDefault,
     marks,
     saveOrganization,

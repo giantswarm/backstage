@@ -853,6 +853,36 @@ describe("NewModelPage · an organization's model settings", () => {
     });
   });
 
+  it("drops an organization's settings when the installation becomes the Owner", async () => {
+    await renderPage();
+    await chooseAcme();
+    await chooseProvider('OpenAI (or compatible)');
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /Token limit/ }),
+      '4000',
+    );
+    await userEvent.click(screen.getByRole('button', { name: /Owner/ }));
+    await userEvent.click(
+      (await screen.findAllByRole('option')).find(
+        option => !option.textContent?.includes('acme'),
+      )!,
+    );
+    expect(screen.queryByRole('textbox', { name: /Token limit/ })).toBeNull();
+    await userEvent.type(screen.getByLabelText(/^Name/), 'GPT');
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /^Model/ }),
+      'gpt-5',
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Save and enter key' }),
+    );
+
+    await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
+    const [{ organization, values }] = mockSave.mock.calls[0];
+    expect(organization).toBeUndefined();
+    expect(values.maxTokens).toBeUndefined();
+  });
+
   it('hides the cache time while prompt caching is off', async () => {
     await renderPage();
     await chooseAcme();

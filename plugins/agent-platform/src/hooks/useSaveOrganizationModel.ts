@@ -498,7 +498,9 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           ? values
           : { ...values, endpoint: initial.endpoint };
       const fields = changedModelFields(edited, initial, Boolean(organization));
+      const changesModel = modelConfigFormChanged(edited, initial);
       if (
+        changesModel &&
         musterApi &&
         !changesTls &&
         (await modelManagerTakes(MODEL_MANAGER_TOOLS.updateModel, fields))
@@ -516,7 +518,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           commit = answer.commit;
           changed = !commit;
         }
-      } else if (modelConfigFormChanged(edited, initial)) {
+      } else if (changesModel) {
         if (isManagedByModelManager) {
           throw new Error(
             `Model Manager added this model and cannot change ${
