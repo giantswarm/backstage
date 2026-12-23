@@ -192,7 +192,9 @@ it('refuses a manager without the model credential contract before issuing a wri
       result.current.setDefault({ modelConfig: model }),
     ).rejects.toThrow('model credential operations');
   });
-  expect(mockCallTool).not.toHaveBeenCalled();
+  expect(mockCallTool.mock.calls.map(([tool]) => tool)).toEqual([
+    'x_model-manager_list_models',
+  ]);
   expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
 });
 
