@@ -364,7 +364,7 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 
 | Name                  | Shows                                                                                           | Path                                            |
 | --------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| KServe                | A KServe backend, Registered by cluster-manager, with its endpoint and Remove backend.          | `/customize/models/hosting?installation=meadow` |
+| KServe                | A KServe backend, Registered by cluster-manager, with its endpoint and no Remove backend.       | `/customize/models/hosting?installation=meadow` |
 | Ollama                | An Ollama host, Registered from the portal, with its version and endpoint.                      | `/customize/models/hosting?installation=meadow` |
 | Ollama                | An Ollama host that does not answer: no version beside Ollama, and only its failed pull listed. | `/customize/models/hosting?installation=fennel` |
 | qwen3-4b-instruct     | A model served on KServe: Ready on a GPU node, with its endpoint and model config.              | `/customize/models/hosting?installation=meadow` |

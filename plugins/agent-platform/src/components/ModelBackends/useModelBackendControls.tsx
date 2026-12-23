@@ -48,9 +48,10 @@ export type ModelBackendControls = {
   /** The Remove backend dialog; render once on the page. */
   dialogs: ReactNode;
   /**
-   * The trailing part of a Serving group's header: the backend's source and
-   * **Remove backend** — for a group whose backend is registered with a
-   * model-manager; nothing for a CR-only KServe group.
+   * The trailing part of a Serving group's header: the backend's source, for
+   * a group whose backend is registered with a model-manager, and **Remove
+   * backend** for one a person registered; nothing for a CR-only KServe
+   * group.
    */
   renderGroupActions: (group: {
     installation: string;
@@ -61,8 +62,7 @@ export type ModelBackendControls = {
    * The registered backends that have no group among `present` (the table's
    * (installation, backend) pairs) — a KServe without a pool, an Ollama
    * before its first pull — as groups without rows ({@link groupOfBackend});
-   * their headers get the source and Remove backend from
-   * `renderGroupActions`. Empty when every registered backend serves
+   * their headers get their actions from `renderGroupActions`. Empty when every registered backend serves
    * something.
    */
   groupsWithoutModels: (
@@ -192,19 +192,19 @@ export function useModelBackendControls(): ModelBackendControls {
       if (!backend) {
         return null;
       }
-      const source = describeBackendSource(backend.source);
-      // A static backend is the chart's: model-manager refuses to remove it,
-      // so the action is not offered; the label says whose it is.
-      const removable =
-        backend.source === 'person' || backend.source === 'cluster-manager';
+      const sourceLabel = describeBackendSource(backend.source);
+      // A static backend is the chart's, and cluster-manager removes its own
+      // with the cluster's model serving. model-manager checks the rest on the
+      // call.
+      const showRemoveBackend = backend.source === 'person';
       return (
         <Flex align="center" gap="2">
-          {source && (
+          {sourceLabel && (
             <Text as="span" variant="body-small" color="secondary">
-              {source}
+              {sourceLabel}
             </Text>
           )}
-          {removable && (
+          {showRemoveBackend && (
             <Button
               size="small"
               variant="secondary"
