@@ -14,7 +14,7 @@ import {
   MusterInputNotAcceptedError,
   PortalSessionEndedError,
 } from '@giantswarm/backstage-plugin-muster-react';
-import { ManagerNotConnectedAlert } from '../ConnectAgentManagerAlert';
+import { ManagerNotConnectedAlert } from '../ManagerNotConnectedAlert';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
 import { KeyNotSavedError } from '../../lib/resourceResults';
 

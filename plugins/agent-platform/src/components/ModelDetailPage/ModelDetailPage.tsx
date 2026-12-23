@@ -58,7 +58,7 @@ import { useReplaceOrganizationCredential } from '../../hooks/useReplaceOrganiza
 import { modelProblem } from '../../lib/modelProblem';
 import { AgentManagerNotConnectedError } from '../../lib/agentManager';
 import { ModelManagerNotConnectedError } from '../../lib/modelManagerBackends';
-import { ManagerNotConnectedAlert } from '../ConnectAgentManagerAlert';
+import { ManagerNotConnectedAlert } from '../ManagerNotConnectedAlert';
 import { OrganizationWriteError } from '../OrganizationWriteError';
 import { PullRequestOutcome } from '../PullRequestOutcome';
 import {

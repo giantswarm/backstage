@@ -8,7 +8,7 @@ import {
 } from '../../lib/modelManagerBackends';
 import { grantProviders } from '../../lib/toolchainManager';
 import { ProviderConnectPrompt } from '../ProviderConnectPrompt';
-import { ConnectAgentManagerAlert } from './ConnectAgentManagerAlert';
+import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 
 /**
  * What the person signs in to before a manager can write a model: the

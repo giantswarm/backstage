@@ -300,7 +300,7 @@ export function ModelConfigFormFields({
               >
                 {requiresNewKey
                   ? 'The endpoint changed, and the stored key is not sent to a new address. After you save, a window opens where you enter its key; that finishes saving the endpoint. The portal never sees the key.'
-                  : 'Leave it off to keep the current key. After you save, a window opens where you enter the new key. The portal never sees it. If this model shares its key with other models or egress policies, they may get the new key too: that depends on the manager this installation runs.'}
+                  : 'Off keeps the current key. When it is on, a window opens after you save, where you enter the new key. The portal never sees it. If this model shares its key with other models or egress policies, they may get the new key too: that depends on the manager this installation runs.'}
               </Text>
             )}
           </CardBody>
