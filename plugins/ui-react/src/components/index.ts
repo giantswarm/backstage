@@ -38,6 +38,7 @@ export * from './ExternalButtonLink';
 export * from './ExternalCellText';
 export * from './ExternalLink';
 export * from './ExternalUrlConsentDialog';
+export * from './SchemaViewer';
 export * from './SegmentedRadioGroup';
 export * from './SegmentedToggleGroup';
 export * from './SelectableCard';
