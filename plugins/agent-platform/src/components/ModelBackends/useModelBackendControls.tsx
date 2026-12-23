@@ -194,9 +194,9 @@ export function useModelBackendControls(): ModelBackendControls {
         return null;
       }
       const source = describeBackendSource(backend.source);
-      // Only a backend registered at runtime is removed here: a static one is
-      // the chart's, and cluster-manager removes its own with the cluster's
-      // model serving. model-manager still decides on the call.
+      // A static backend is the chart's, and cluster-manager removes its own
+      // with the cluster's model serving. model-manager checks the rest on the
+      // call.
       const showRemoveBackend = backend.source === 'person';
       return (
         <Flex align="center" gap="2">

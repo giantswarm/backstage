@@ -204,7 +204,7 @@ export type ServedModelGroup = {
 
 /** What the card of a backend without models says, while it is healthy. */
 export const NO_MODELS_ON_BACKEND =
-  'This backend serves no model yet. Serve or pull one, or remove the backend.';
+  'This backend serves no model yet. Serve or pull one.';
 
 /**
  * A backend registered with a model-manager that serves nothing yet — a

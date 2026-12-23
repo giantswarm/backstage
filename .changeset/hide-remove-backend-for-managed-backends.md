@@ -2,4 +2,4 @@
 '@giantswarm/backstage-plugin-agent-platform': patch
 ---
 
-Offer **Remove backend** only for a backend a person registered. model-manager refuses to remove one that cluster-manager registered, since cluster-manager removes it with the cluster's model serving.
+Hide **Remove backend** for the backends cluster-manager registers. It removes them together with the cluster's model serving, and Model Manager refuses to do it.
