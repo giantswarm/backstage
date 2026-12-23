@@ -282,6 +282,22 @@ const footerButton = (page, name) =>
   page.locator('footer').getByRole('button', { name, exact: true }).first();
 
 /**
+ * Next in the Deploy app wizard, to the step at that address. Pressed until it
+ * leads there: while the versions or the cluster are still read, a press only
+ * marks what is missing.
+ */
+const nextTo = async (page, step) => {
+  for (let tries = 0; tries < 15; tries++) {
+    await footerButton(page, 'Next').press('Enter');
+    const isThere = await page
+      .waitForURL(url => url.pathname.endsWith(`/deploy/${step}`), { timeout: 1500 })
+      .then(() => true, () => false);
+    if (isThere) return;
+  }
+  throw new Error(`Next did not lead to ${step}`);
+};
+
+/**
  * Opens a cluster's page from the Platform section's list, at any width: the
  * first ready workload cluster, the first management cluster (in `org-giantswarm`) or
  * the first one being deleted, by its row's link and text.
@@ -1247,7 +1263,7 @@ export default [
         name: 'cluster filled in',
         shift: false,
         run: async ({ page }) => {
-          await footerButton(page, 'Next').press('Enter');
+          await nextTo(page, 'cluster');
           await page
             .getByRole('button', { name: /Workload cluster/ })
             .click();
@@ -1262,7 +1278,7 @@ export default [
         name: 'configuration: defaults',
         shift: false,
         run: async ({ page }) => {
-          await footerButton(page, 'Next').press('Enter');
+          await nextTo(page, 'configuration');
           await page.getByText(/^Valid against the schema/).waitFor();
           await page.getByRole('tab', { name: 'Defaults' }).click();
           await page.getByText('values.yaml', { exact: true }).waitFor();
@@ -1428,11 +1444,11 @@ export default [
         await page.getByText(/^The version range under Advanced decides/).waitFor();
         await page.waitForTimeout(200);
       }
-      await footerButton(page, 'Next').press('Enter');
+      await nextTo(page, 'cluster');
       await page.getByRole('button', { name: /Workload cluster/ }).click();
       await page.getByRole('option').first().click();
       await page.getByRole('listbox').waitFor({ state: 'hidden' });
-      await footerButton(page, 'Next').press('Enter');
+      await nextTo(page, 'configuration');
       if (tab) {
         await page.getByRole('tab', { name: tab }).click();
       }
@@ -1448,11 +1464,11 @@ export default [
       if (scenario !== 'base') {
         skip("the clusters are the base data set's");
       }
-      await footerButton(page, 'Next').press('Enter');
+      await nextTo(page, 'cluster');
       await page.getByRole('button', { name: /Workload cluster/ }).click();
       await page.getByRole('option').first().click();
       await page.getByRole('listbox').waitFor({ state: 'hidden' });
-      await footerButton(page, 'Next').press('Enter');
+      await nextTo(page, 'configuration');
       await footerButton(page, 'Review').press('Enter');
       await page.getByText('Could not deploy the app as configured').waitFor();
     },
