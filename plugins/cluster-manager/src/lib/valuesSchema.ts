@@ -10,35 +10,37 @@
  * the schema one the portal cannot check.
  */
 
-import { type ErrorObject, str } from 'ajv';
+import { type CodeKeywordDefinition, type ErrorObject, str } from 'ajv';
 import Ajv2020 from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
 import { RE2JS } from 're2js';
 
 import type { ChartValuesSchema } from './appDeployments';
-import { bundleChartSchema, isObject } from './chartSchema';
+import { bundleChartSchema, isObject, mapSchemas } from './chartSchema';
 import { CHECKED_FORMATS, checkableSchema } from './checkableSchema';
+import { expandedSize, MAX_VALUES_SIZE } from './expandedSize';
 
 type Values = Record<string, unknown>;
 
 /** A value the chart's schema refuses: where, and what the schema wants there. */
 export type SchemaProblem = { path: string; message: string };
 
+type Layers = { defaults: Values; secretValues: Values; values: Values };
+
 /** The check of a chart version's values. */
 export type ValuesCheck = {
-  /** The merged values' problems; `undefined` where the check failed. */
-  problemsOf: (layers: {
-    defaults: Values;
-    secretValues: Values;
-    values: Values;
-  }) => SchemaProblem[] | undefined;
+  /**
+   * The merged values' problems; `undefined` where the check failed, or the
+   * values' aliases make them too large for it.
+   */
+  problemsOf: (layers: Layers) => SchemaProblem[] | undefined;
   /** Some of the schema's rules are left out: only the review checks them. */
   isPartial: boolean;
 };
 
 /**
  * The check of a chart version's schema; `undefined` where the portal cannot
- * run it (a reference to nothing it has). Neither compiling nor checking
+ * run it (a reference to nothing it has, or too many of them). Neither compiling nor checking
  * throws: the check only informs, and must not take the page with it.
  */
 export function compileValuesCheck(
@@ -49,13 +51,20 @@ export function compileValuesCheck(
       bundleChartSchema(answer.schema, answer.refs),
     );
     const validate = createAjv().compile(schema as object | boolean);
+    const declared = declaredKeys(schema);
     return {
       isPartial,
-      problemsOf: ({ defaults, secretValues, values }) => {
+      problemsOf: layers => {
+        const { defaults, secretValues, values } = layers;
         try {
+          if (
+            expandedSize([defaults, secretValues, values]) > MAX_VALUES_SIZE
+          ) {
+            return undefined;
+          }
           return validate(merged(merged(defaults, secretValues), values))
             ? []
-            : problemsOf(validate.errors ?? [], { secretValues, values });
+            : problemsOf(validate.errors ?? [], layers, declared);
         } catch {
           return undefined;
         }
@@ -96,9 +105,32 @@ function createAjv(): Ajv2020 {
       message: ({ schemaCode }) => str`must be multiple of ${schemaCode}`,
     },
   });
+  for (const keyword of ['anyOf', 'oneOf']) {
+    reportAsOne(ajv, keyword);
+  }
   ajv.addFormat('regex', isGoPattern);
   addFormats(ajv, [...CHECKED_FORMATS]);
   return ajv;
+}
+
+/**
+ * Has a keyword of alternatives report itself alone: the errors of each
+ * alternative, beside it, read as if all of them had to be met.
+ */
+function reportAsOne(ajv: Ajv2020, keyword: string) {
+  const definition = ajv.getKeyword(keyword) as CodeKeywordDefinition;
+  ajv.removeKeyword(keyword);
+  ajv.addKeyword({
+    ...definition,
+    code: (cxt, ruleType) => {
+      const report = cxt.error.bind(cxt);
+      cxt.error = () => {
+        cxt.reset();
+        report();
+      };
+      definition.code(cxt, ruleType);
+    },
+  });
 }
 
 /**
@@ -145,25 +177,23 @@ function decimalOf(value: number): { digits: bigint; exponent: number } {
 
 /**
  * Ajv's errors, one per place and reason. A value that comes from the secret
- * values is named by its path alone; a key the schema does not know, or
- * misses, is named wherever it stands, as that shows no value.
+ * values is never shown, and neither is a key that only they set: a chart may
+ * take tokens as keys. A path ends before one.
  */
 function problemsOf(
   errors: ErrorObject[],
-  layers: { secretValues: Values; values: Values },
+  layers: Layers,
+  declared: Set<string>,
 ): SchemaProblem[] {
   const problems = new Map<string, SchemaProblem>();
   for (const error of errors) {
-    // These only sum up the errors of their branches, listed beside them.
-    const isSummary =
-      error.keyword === 'if' ||
-      error.keyword === 'anyOf' ||
-      (error.keyword === 'oneOf' && error.params.passingSchemas === null);
-    if (!isSummary || errors.length === 1) {
-      const path = error.instancePath || '/';
+    // It only sums up the errors of its branch, listed beside it.
+    if (error.keyword !== 'if' || errors.length === 1) {
+      const keys = keysOf(error.instancePath);
+      const path = shownPath(keys, layers, declared);
       const message =
-        keyMessageOf(error) ??
-        (isSecret(error.instancePath, layers)
+        keyMessageOf(error, keys, layers) ??
+        (isSecret(keys, layers)
           ? 'a secret value does not match the schema (not shown)'
           : messageOf(error));
       problems.set(`${path} ${message}`, { path, message });
@@ -172,12 +202,20 @@ function problemsOf(
   return [...problems.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
 
-function keyMessageOf({ keyword, params }: ErrorObject): string | undefined {
+function keyMessageOf(
+  { keyword, params }: ErrorObject,
+  keys: string[],
+  layers: Layers,
+): string | undefined {
   switch (keyword) {
     case 'additionalProperties':
-      return `the schema does not know the key ${params.additionalProperty}`;
-    case 'unevaluatedProperties':
-      return `the schema does not know the key ${params.unevaluatedProperty}`;
+    case 'unevaluatedProperties': {
+      const key = params.additionalProperty ?? params.unevaluatedProperty;
+      return isSetOpenly([...keys, key], layers)
+        ? `the schema does not know the key ${key}`
+        : 'the schema does not know a key of the secret values (not shown)';
+    }
+    // The schema's own names.
     case 'required':
     case 'dependencies':
     case 'dependentRequired':
@@ -193,27 +231,34 @@ function messageOf({ keyword, message, params }: ErrorObject): string {
       return `must be one of ${params.allowedValues.map((v: unknown) => JSON.stringify(v)).join(', ')}`;
     case 'const':
       return `must be ${JSON.stringify(params.allowedValue)}`;
+    case 'anyOf':
+      return 'matches none of the alternatives the schema allows';
+    case 'oneOf':
+      return params.passingSchemas
+        ? 'matches more than one of the alternatives of which the schema allows one'
+        : 'matches none of the alternatives the schema allows';
     default:
       return message ?? `does not match ${keyword}`;
   }
 }
 
+/** The keys of a JSON pointer. */
+function keysOf(pointer: string): string[] {
+  return pointer
+    .split('/')
+    .slice(1)
+    .map(part => part.replace(/~1/g, '/').replace(/~0/g, '~'));
+}
+
 /**
- * Whether the merged value at a JSON pointer holds anything of the secret
- * values. Values wins: what it sets there instead is not secret. A mapping
- * both set is secret, since either may be what the schema refuses.
+ * Whether the merged value at a path holds anything of the secret values.
+ * Values wins: what it sets there instead is not secret. A mapping both set
+ * is secret, since either may be what the schema refuses.
  */
-function isSecret(
-  pointer: string,
-  layers: { secretValues: Values; values: Values },
-): boolean {
-  if (!pointer) {
-    return false;
-  }
-  let secret: unknown = layers.secretValues;
-  let above: unknown = layers.values;
-  for (const part of pointer.slice(1).split('/')) {
-    const key = part.replace(/~1/g, '/').replace(/~0/g, '~');
+function isSecret(keys: string[], { secretValues, values }: Layers): boolean {
+  let secret: unknown = secretValues;
+  let above: unknown = values;
+  for (const key of keys) {
     // A path into a list or a scalar of the secret values: all of it is.
     secret = isObject(secret) ? ownValue(secret, key) : secret;
     above = ownValue(above, key);
@@ -223,7 +268,60 @@ function isSecret(
       return false;
     }
   }
-  return true;
+  return keys.length > 0;
+}
+
+/** Whether Values or the defaults set a path, so that its keys may be shown. */
+function isSetOpenly(keys: string[], { defaults, values }: Layers): boolean {
+  return [defaults, values].some(
+    layer => keys.reduce<unknown>(entryOf, layer) !== undefined,
+  );
+}
+
+/**
+ * A path as a JSON pointer, up to the first key that only the secret values
+ * have: neither Values nor the defaults set it, nor does the schema name it.
+ */
+function shownPath(
+  keys: string[],
+  layers: Layers,
+  declared: Set<string>,
+): string {
+  const hidden = keys.findIndex((key, index) => {
+    const parent = keys
+      .slice(0, index)
+      .reduce<unknown>(entryOf, layers.secretValues);
+    return !(
+      Array.isArray(parent) ||
+      declared.has(key) ||
+      isSetOpenly(keys.slice(0, index + 1), layers)
+    );
+  });
+  const shown = (hidden < 0 ? keys : keys.slice(0, hidden)).map(
+    key => `/${key.replace(/~/g, '~0').replace(/\//g, '~1')}`,
+  );
+  return `${shown.join('')}${hidden < 0 ? '' : '/…'}` || '/';
+}
+
+/** The keys a schema names itself, in any of its `properties`. */
+function declaredKeys(schema: unknown): Set<string> {
+  const keys = new Set<string>();
+  mapSchemas(schema, node => {
+    if (isObject(node.properties)) {
+      Object.keys(node.properties).forEach(key => keys.add(key));
+    }
+    return node;
+  });
+  return keys;
+}
+
+/** An entry of a mapping or a list. */
+function entryOf(value: unknown, key: string): unknown {
+  return typeof value === 'object' &&
+    value !== null &&
+    Object.hasOwn(value, key)
+    ? (value as Values)[key]
+    : undefined;
 }
 
 function ownValue(value: unknown, key: string): unknown {

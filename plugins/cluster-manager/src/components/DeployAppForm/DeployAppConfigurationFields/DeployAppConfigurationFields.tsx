@@ -165,6 +165,7 @@ function ValuesField({ form, completions }: FieldProps) {
         <YamlEditorFormField
           label="Values"
           value={form.valuesText}
+          describedBy={error ? 'deploy-values-error' : undefined}
           onChange={form.setValuesText}
           schema={completions}
           schemaMode="complete"
@@ -235,6 +236,7 @@ function SecretValues({ form, completions }: FieldProps) {
             <YamlEditorFormField
               label="Secret values"
               value={form.secretValuesText}
+              describedBy={error ? 'deploy-secret-values-error' : undefined}
               onChange={form.setSecretValuesText}
               schema={completions}
               schemaMode="complete"

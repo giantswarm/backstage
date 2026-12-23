@@ -109,6 +109,11 @@ const VERSIONS = [
 /** Charts (by their name) without a stable release: none is listed at first. */
 const PRERELEASES_ONLY = new Set(['preview-tool']);
 
+/** A chart's versions, newest first. */
+function versionsOf(name: string): string[] {
+  return PRERELEASES_ONLY.has(name) ? VERSIONS.filter(isPrerelease) : VERSIONS;
+}
+
 /** `deploy_app`'s arguments, as the portal sends them. */
 type DeployAppArgs = Record<string, unknown>;
 
@@ -166,9 +171,7 @@ export class AppDeploymentFixtureState {
     const chart = String(args.chart ?? '');
     const { name } = this.allowed(chart);
     const prereleases = args.includePrereleases === true;
-    const versions = PRERELEASES_ONLY.has(name)
-      ? VERSIONS.filter(isPrerelease)
-      : VERSIONS;
+    const versions = versionsOf(name);
     return {
       chart,
       versions: prereleases ? versions : versions.filter(v => !isPrerelease(v)),
@@ -303,11 +306,12 @@ export class AppDeploymentFixtureState {
     }
 
     const version = String(args.version ?? '');
+    const versions = versionsOf(chartName);
     const semver = semverOf(policy, version, args.range);
     const resolves = semver
-      ? (VERSIONS.find(
+      ? (versions.find(
           v => args.includePrereleases === true || !isPrerelease(v),
-        ) ?? version)
+        ) ?? versions[0])
       : version;
     // A Secret goes into the pull request in mode commit, encrypted.
     const secretAction = mode === 'commit' ? 'pull-request' : 'written';

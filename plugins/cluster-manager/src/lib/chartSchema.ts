@@ -1,3 +1,5 @@
+import { expandedSize, MAX_SCHEMA_SIZE, targetOf } from './expandedSize';
+
 type Schema = Record<string, unknown>;
 
 /** Keywords that hold schemas by name, whose names are no keywords. */
@@ -54,7 +56,8 @@ const CHART_BASE = 'chart://archive/';
  * `$ref` to a file cluster-manager sent becomes a reference inside the
  * document. Any other reference stays as it is, and resolves to nothing. Each
  * file is read by its own draft, as cluster-manager's validator reads it, and
- * written as 2020-12 (`asLatestDraft`).
+ * written as 2020-12 (`asLatestDraft`). Throws where its references make it
+ * too large to walk.
  */
 export function bundleChartSchema(
   schema: unknown,
@@ -109,14 +112,45 @@ export function bundleChartSchema(
   };
 
   const root = bundled(schema, 'values.schema.json');
-  return names.length > 0 && isObject(root)
-    ? {
-        ...root,
-        [FILES_KEY]: Object.fromEntries(
-          names.map((name, index) => [index, bundled(refs[name], name)]),
-        ),
-      }
-    : root;
+  const bundle =
+    names.length > 0 && isObject(root)
+      ? {
+          ...root,
+          [FILES_KEY]: Object.fromEntries(
+            names.map((name, index) => [index, bundled(refs[name], name)]),
+          ),
+        }
+      : root;
+  if (expandedSchemaSize(bundle) > MAX_SCHEMA_SIZE) {
+    throw new Error('The schema is too large to check');
+  }
+  return bundle;
+}
+
+/** The size of a schema with each `$ref` written out; throws where one is missing. */
+function expandedSchemaSize(root: unknown): number {
+  const schemas = new Set<object>();
+  const named = new Map<string, Schema>();
+  mapSchemas(root, node => {
+    schemas.add(node);
+    const { $id, $anchor, $dynamicAnchor } = node;
+    [$anchor, $dynamicAnchor].forEach(name => named.set(`#${name}`, node));
+    if (typeof $id === 'string') {
+      named.set($id, node);
+    }
+    return node;
+  });
+  return expandedSize(root, node => {
+    const { $ref } = node as Schema;
+    if (typeof $ref !== 'string' || !schemas.has(node)) {
+      return undefined;
+    }
+    const target = named.get($ref) ?? targetOf(root, $ref);
+    if (target === undefined) {
+      throw new Error('The schema has a reference to nothing in the chart');
+    }
+    return target;
+  });
 }
 
 /**

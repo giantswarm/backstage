@@ -1392,6 +1392,9 @@ export default [
       if (range) {
         await page.getByRole('button', { name: /^Advanced/ }).click();
         await page.getByRole('textbox', { name: /Version range/ }).fill(range);
+        // Next takes the range a render after the field does.
+        await page.getByText(/^The version range under Advanced decides/).waitFor();
+        await page.waitForTimeout(200);
       }
       await footerButton(page, 'Next').press('Enter');
       await page.getByRole('button', { name: /Workload cluster/ }).click();

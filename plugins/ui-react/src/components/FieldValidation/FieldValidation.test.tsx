@@ -514,4 +514,24 @@ describe('focusFirstInvalidField on a code editor', () => {
     expect(editor).toHaveClass('cm-content');
     expect(editor).toHaveFocus();
   });
+
+  it('reads the error out with the editor, while there is one', () => {
+    const field = (describedBy?: string) => (
+      <>
+        <YamlEditorFormField
+          label="Values"
+          value=""
+          describedBy={describedBy}
+        />
+        <p id="error">No valid YAML</p>
+      </>
+    );
+    const { rerender } = render(field());
+    const editor = screen.getByRole('textbox', { name: 'Values' });
+    expect(editor).not.toHaveAttribute('aria-describedby');
+    rerender(field('error'));
+    expect(editor).toHaveAccessibleDescription('No valid YAML');
+    rerender(field());
+    expect(editor).not.toHaveAttribute('aria-describedby');
+  });
 });

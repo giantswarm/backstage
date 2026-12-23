@@ -27,6 +27,8 @@ type YamlEditorFormFieldProps = {
   schemaMode?: 'validate' | 'complete';
   readOnly?: boolean;
   language?: 'yaml' | 'json';
+  /** The id of a text about the value, such as its error. */
+  describedBy?: string;
 };
 
 export const YamlEditorFormField = memo(
@@ -44,6 +46,7 @@ export const YamlEditorFormField = memo(
     schemaMode,
     readOnly,
     language,
+    describedBy,
   }: YamlEditorFormFieldProps) => {
     const theme = useTheme();
     return (
@@ -81,6 +84,7 @@ export const YamlEditorFormField = memo(
             readOnly={readOnly}
             language={language}
             ariaLabel={label}
+            describedBy={describedBy}
           />
         </Box>
       </FormControl>

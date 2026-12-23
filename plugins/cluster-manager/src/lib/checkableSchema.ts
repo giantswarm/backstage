@@ -1,4 +1,5 @@
 import { mapSchemas, REVIEW_ONLY } from './chartSchema';
+import { targetOf } from './expandedSize';
 
 /** The formats Ajv refuses nothing of that cluster-manager's validator takes. */
 export const CHECKED_FORMATS = [
@@ -123,26 +124,4 @@ function isLossy(
     return node;
   });
   return lossy;
-}
-
-/** What a reference inside the document points to; none for an anchor. */
-function targetOf(root: unknown, ref: string): unknown {
-  if (ref !== '#' && !ref.startsWith('#/')) {
-    return undefined;
-  }
-  let target: unknown = root;
-  for (const part of ref.split('/').slice(1)) {
-    const key = decodeURIComponent(part)
-      .replace(/~1/g, '/')
-      .replace(/~0/g, '~');
-    if (
-      typeof target !== 'object' ||
-      target === null ||
-      !Object.hasOwn(target, key)
-    ) {
-      return undefined;
-    }
-    target = (target as Record<string, unknown>)[key];
-  }
-  return target;
 }

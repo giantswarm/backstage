@@ -34,13 +34,16 @@ jest.mock('@giantswarm/backstage-plugin-ui-react', () => ({
     label,
     value,
     onChange,
+    describedBy,
   }: {
     label: string;
     value: string;
     onChange: (value: string) => void;
+    describedBy?: string;
   }) => (
     <textarea
       aria-label={label}
+      aria-describedby={describedBy}
       value={value}
       onChange={event => onChange(event.target.value)}
     />
@@ -1484,6 +1487,23 @@ describe('DeployAppPage', () => {
       ).toHaveValue('');
     });
 
+    it('goes on without a check where the defaults are aliases of aliases', async () => {
+      mockChartFiles.values = async () => ({
+        hasValues: true,
+        values: `a0: &a0 [x]\n${Array.from({ length: 40 }, (_, n) => `a${n + 1}: &a${n + 1} [*a${n}, *a${n}]`).join('\n')}`,
+      });
+      const user = userEvent.setup();
+      await renderPage();
+      await toConfiguration(user);
+      expect(
+        await screen.findByText(/^The portal cannot check the values/),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      expect(
+        await screen.findByRole('heading', { name: 'Review and deploy' }),
+      ).toBeInTheDocument();
+    });
+
     it('asks for nothing while no version is known, and goes on', async () => {
       mockVersions = [];
       const user = userEvent.setup();
@@ -1641,6 +1661,9 @@ describe('DeployAppPage', () => {
           screen.getByRole('textbox', { name: 'Secret values' }),
         ).toHaveFocus(),
       );
+      expect(
+        screen.getByRole('textbox', { name: 'Secret values' }),
+      ).toHaveAccessibleDescription(/^The secret values are no valid YAML/);
       expect(callTool).not.toHaveBeenCalledWith(
         'x_cluster-manager_check_app_deployment',
         expect.anything(),

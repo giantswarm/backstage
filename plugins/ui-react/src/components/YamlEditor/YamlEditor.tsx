@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { EditorState } from '@codemirror/state';
+import { Compartment, EditorState } from '@codemirror/state';
 import {
   EditorView,
   lineNumbers,
@@ -94,7 +94,15 @@ type YamlEditorProps = {
   language?: 'yaml' | 'json';
   /** Accessible name of the editable content; fixed at mount. */
   ariaLabel?: string;
+  /** The id of a text about the content, such as its error. */
+  describedBy?: string;
 };
+
+/** What screen readers say with the editable content; follows the prop. */
+const description = new Compartment();
+
+const describedByAttribute = (id: string | undefined) =>
+  id ? EditorView.contentAttributes.of({ 'aria-describedby': id }) : [];
 
 export const YamlEditor = ({
   initialValue = '',
@@ -108,6 +116,7 @@ export const YamlEditor = ({
   readOnly = false,
   language = 'yaml',
   ariaLabel,
+  describedBy,
 }: YamlEditorProps) => {
   const classes = useStyles();
   const editorRef = useRef(null);
@@ -148,6 +157,7 @@ export const YamlEditor = ({
       ariaLabel
         ? EditorView.contentAttributes.of({ 'aria-label': ariaLabel })
         : [],
+      description.of(describedByAttribute(describedBy)),
       EditorState.readOnly.of(readOnly),
       EditorState.tabSize.of(2),
       EditorView.lineWrapping,
@@ -208,6 +218,12 @@ export const YamlEditor = ({
       if (readOnly) parseFully(view);
     }
   }, [initialValue, readOnly]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: description.reconfigure(describedByAttribute(describedBy)),
+    });
+  }, [describedBy]);
 
   // Update schema when it changes
   useEffect(() => {

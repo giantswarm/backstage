@@ -97,6 +97,14 @@ describe('compileValuesCheck', () => {
 
     it.each([
       [
+        'an unknown key of the secret values, not named',
+        'auth: {password: x, hunter2: admin}',
+        '',
+        [
+          '/auth: the schema does not know a key of the secret values (not shown)',
+        ],
+      ],
+      [
         'an unknown key under Values',
         'auth: {password: x}',
         'auth: {usr: admin}',
@@ -140,6 +148,98 @@ describe('compileValuesCheck', () => {
       ],
     ])('attributes %s', (_, secretValues, values, expected) => {
       expect(problems(auth, values, { secretValues })).toEqual(expected);
+    });
+  });
+
+  it('ends a path before a key that only the secret values have', () => {
+    const tokens = {
+      properties: {
+        tokens: {
+          additionalProperties: {
+            type: 'object',
+            properties: { user: { type: 'string' } },
+            additionalProperties: { type: 'string' },
+          },
+        },
+      },
+    };
+    const secretValues = 'tokens: {hunter2: {user: 1}, open: {user: 2, x: 3}}';
+    const lines = problems(tokens, 'tokens: {open: {x: a}}', { secretValues });
+    expect(lines).toEqual([
+      '/tokens/…: a secret value does not match the schema (not shown)',
+      '/tokens/open/user: a secret value does not match the schema (not shown)',
+    ]);
+    // Set in the defaults as well, the key is no secret.
+    expect(
+      problems(tokens, '', {
+        secretValues: 'tokens: {a: {user: 1}}',
+        defaults: 'tokens: {a: {}}',
+      }),
+    ).toEqual([
+      '/tokens/a/user: a secret value does not match the schema (not shown)',
+    ]);
+  });
+
+  it('sums up alternatives in one line, beside the other problems', () => {
+    const text = { type: 'string' };
+    const port = {
+      properties: { port: { type: 'integer' } },
+      required: ['port'],
+    };
+    const root = {
+      $defs: { port },
+      properties: {
+        any: { anyOf: [text, { $ref: '#/$defs/port' }], maxProperties: 1 },
+        one: { oneOf: [text, port] },
+        both: { oneOf: [text, { minLength: 1 }] },
+      },
+    };
+    expect(problems(root, 'any: {a: 1, b: 2}\none: 1.5\nboth: a')).toEqual([
+      '/any: matches none of the alternatives the schema allows',
+      '/any: must NOT have more than 1 properties',
+      '/both: matches more than one of the alternatives of which the schema allows one',
+    ]);
+    expect(problems(root, 'one: {port: a}')).toEqual([
+      '/one: matches none of the alternatives the schema allows',
+    ]);
+  });
+
+  describe('where a chart nests what doubles with each level', () => {
+    const levels = (count: number, level: (n: number) => string) =>
+      Array.from({ length: count }, (_, n) => level(n + 1)).join('\n');
+    const aliases = (count: number) =>
+      `a0: &a0 [x]\n${levels(count, n => `a${n}: &a${n} [*a${n - 1}, *a${n - 1}]`)}`;
+    const nested = (count: number, name = (n: number) => `#/$defs/l${n}`) => ({
+      $defs: Object.fromEntries([
+        ['l0', { $anchor: 'l0', type: 'object' }],
+        ...Array.from({ length: count }, (_, n) => [
+          `l${n + 1}`,
+          {
+            $anchor: `l${n + 1}`,
+            allOf: [{ $ref: name(n) }, { $ref: name(n) }],
+          },
+        ]),
+      ]),
+      properties: { a: { type: 'integer' } },
+      $ref: name(count),
+    });
+    const recursive = {
+      $defs: { list: { items: { $ref: '#/$defs/list' } } },
+      additionalProperties: { $ref: '#/$defs/list' },
+    };
+
+    it.each(['defaults', 'secretValues'])('checks no %s of aliases', layer => {
+      expect(problems(recursive, '', { [layer]: aliases(40) })).toBeUndefined();
+      expect(problems(recursive, '', { [layer]: aliases(8) })).toEqual([]);
+    });
+
+    it('checks no schema of references, and completes no keys from it', () => {
+      const byName = nested(40, n => `#l${n}`);
+      for (const root of [nested(40), byName]) {
+        expect(compileValuesCheck({ schema: root })).toBeUndefined();
+        expect(() => completionSchema(root)).toThrow();
+      }
+      expect(problems(nested(8), 'a: x')).toEqual(['/a: must be integer']);
     });
   });
 
@@ -580,7 +680,7 @@ describe('compileValuesCheck', () => {
       try {
         const schemaOf = { properties: { a: { $ref } } };
         expect(compileValuesCheck({ schema: schemaOf, refs })).toBeUndefined();
-        expect(bundleChartSchema(schemaOf, refs)).toMatchObject(schemaOf);
+        expect(() => bundleChartSchema(schemaOf, refs)).toThrow();
         expect(fetchSpy).not.toHaveBeenCalled();
       } finally {
         global.fetch = original;

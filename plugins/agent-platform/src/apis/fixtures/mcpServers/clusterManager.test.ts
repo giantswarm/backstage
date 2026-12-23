@@ -469,6 +469,22 @@ describe('the fixture cluster-manager’s app deployments', () => {
     expect(taken.message).toMatch(/already exists/);
   });
 
+  it('resolves a range to a version the chart has, where it has pre-releases only', async () => {
+    const { client, gitOps } = appSetup();
+    const check = await client.checkAppDeployment(
+      {
+        cluster: gitOps.name,
+        chart: 'oci://gsoci.azurecr.io/charts/giantswarm/preview-tool',
+        upgradePolicy: 'custom',
+        range: '>=2.5.0-0',
+        targetNamespace: 'monitoring',
+      },
+      'apply',
+      { checkTool: true },
+    );
+    expect(check.app?.resolves).toBe('2.5.0-rc.2');
+  });
+
   it('refuses the commit where no repository owns the cluster, and failing values in both', async () => {
     const { client, plain } = appSetup();
     const input = {
