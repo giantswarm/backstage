@@ -203,8 +203,8 @@ export type ServedModelGroup = {
 };
 
 /** What the card of a backend without models says, while it is healthy. */
-export const NO_MODELS_ON_BACKEND =
-  'This backend serves no model yet. Serve or pull one, or remove the backend.';
+const NO_MODELS_ON_BACKEND =
+  'This backend serves no model yet. Serve or pull one.';
 
 /**
  * A backend registered with a model-manager that serves nothing yet — a
@@ -1464,8 +1464,8 @@ export type ServedModelsTableProps = {
    */
   renderActions?: (row: ServedModelRow) => ReactNode;
   /**
-   * What trails a group's header — the backend's source and Remove backend
-   * for a backend registered with a model-manager. Absent = plain headers.
+   * What trails a group's header: the backend's source and what the person may
+   * do with the backend. Absent = plain headers.
    */
   renderGroupActions?: (group: ServedModelGroup) => ReactNode;
   /** What goes under a group's table, inside its card: the opened row's steps. */
