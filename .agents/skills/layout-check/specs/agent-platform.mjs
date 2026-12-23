@@ -273,9 +273,29 @@ const deploymentsRead = async ({ page, scenario }) => {
     .catch(() => undefined);
 };
 
+/** The Configuration step's editor of the values: the Schema tab has others. */
+const valuesEditor = page =>
+  page.getByRole('textbox', { name: 'Values', exact: true });
+
 /** A wizard footer's button, by its exact name. */
 const footerButton = (page, name) =>
   page.locator('footer').getByRole('button', { name, exact: true }).first();
+
+/**
+ * Next in the Deploy app wizard, to the step at that address. Pressed until it
+ * leads there: while the versions or the cluster are still read, a press only
+ * marks what is missing.
+ */
+const nextTo = async (page, step) => {
+  for (let tries = 0; tries < 15; tries++) {
+    await footerButton(page, 'Next').press('Enter');
+    const isThere = await page
+      .waitForURL(url => url.pathname.endsWith(`/deploy/${step}`), { timeout: 1500 })
+      .then(() => true, () => false);
+    if (isThere) return;
+  }
+  throw new Error(`Next did not lead to ${step}`);
+};
 
 /**
  * Opens a cluster's page from the Platform section's list, at any width: the
@@ -1243,7 +1263,7 @@ export default [
         name: 'cluster filled in',
         shift: false,
         run: async ({ page }) => {
-          await footerButton(page, 'Next').press('Enter');
+          await nextTo(page, 'cluster');
           await page
             .getByRole('button', { name: /Workload cluster/ })
             .click();
@@ -1258,7 +1278,7 @@ export default [
         name: 'configuration: defaults',
         shift: false,
         run: async ({ page }) => {
-          await footerButton(page, 'Next').press('Enter');
+          await nextTo(page, 'configuration');
           await page.getByText(/^Valid against the schema/).waitFor();
           await page.getByRole('tab', { name: 'Defaults' }).click();
           await page.getByText('values.yaml', { exact: true }).waitFor();
@@ -1269,7 +1289,29 @@ export default [
         shift: false,
         run: async ({ page }) => {
           await page.getByRole('tab', { name: 'Schema' }).click();
-          await page.getByText('schemas/resources.json').first().waitFor();
+          await page.getByRole('list', { name: 'Values' }).waitFor();
+          for (const name of ['extraEnv', 'Each item', 'source', 'persistence']) {
+            await page
+              .getByRole('button', { name, exact: true })
+              .press('Enter');
+          }
+          await page.getByText('Key of a Secret').waitFor();
+        },
+      },
+      {
+        name: 'configuration: schema filtered',
+        shift: false,
+        run: async ({ page }) => {
+          await page.getByRole('searchbox', { name: /^Filter values/ }).fill('cpu');
+          await page.getByText('2 values match.').waitFor();
+        },
+      },
+      {
+        name: 'configuration: schema as JSON',
+        shift: false,
+        run: async ({ page }) => {
+          await page.getByText('JSON', { exact: true }).click();
+          await page.getByText('schemas/resources.json').last().waitFor();
         },
       },
       {
@@ -1279,8 +1321,8 @@ export default [
           await page.getByRole('tab', { name: 'Values' }).click();
           // One input event, not a key each: Review then sends the whole
           // text. Leaving the editor shows its error.
-          await page.locator('.cm-content').fill('replicaCount: 2: 3');
-          await page.locator('.cm-content').blur();
+          await valuesEditor(page).fill('replicaCount: 2: 3');
+          await valuesEditor(page).blur();
           await page.locator('#deploy-values-error').waitFor();
           await footerButton(page, 'Review').press('Enter');
         },
@@ -1289,8 +1331,7 @@ export default [
         name: 'configuration: values against the schema, secret values open',
         shift: false,
         run: async ({ page }) => {
-          await page
-            .locator('.cm-content')
+          await valuesEditor(page)
             .fill('replicaCount: two\nfail: true\nservice: { type: Public }');
           await page.getByText(/^The values do not match/).waitFor();
           await page.getByRole('button', { name: /^Secret values/ }).click();
@@ -1371,6 +1412,13 @@ export default [
       said: /cannot be used/,
     },
     {
+      name: 'reference out of the chart',
+      entity: 'observability-charts',
+      chart: /prometheus-blackbox-exporter/,
+      tab: 'Schema',
+      said: /^Refers to .*common\.json/,
+    },
+    {
       name: 'chart files not read',
       entity: 'observability-charts',
       chart: /grafana-agent/,
@@ -1396,11 +1444,11 @@ export default [
         await page.getByText(/^The version range under Advanced decides/).waitFor();
         await page.waitForTimeout(200);
       }
-      await footerButton(page, 'Next').press('Enter');
+      await nextTo(page, 'cluster');
       await page.getByRole('button', { name: /Workload cluster/ }).click();
       await page.getByRole('option').first().click();
       await page.getByRole('listbox').waitFor({ state: 'hidden' });
-      await footerButton(page, 'Next').press('Enter');
+      await nextTo(page, 'configuration');
       if (tab) {
         await page.getByRole('tab', { name: tab }).click();
       }
@@ -1416,11 +1464,11 @@ export default [
       if (scenario !== 'base') {
         skip("the clusters are the base data set's");
       }
-      await footerButton(page, 'Next').press('Enter');
+      await nextTo(page, 'cluster');
       await page.getByRole('button', { name: /Workload cluster/ }).click();
       await page.getByRole('option').first().click();
       await page.getByRole('listbox').waitFor({ state: 'hidden' });
-      await footerButton(page, 'Next').press('Enter');
+      await nextTo(page, 'configuration');
       await footerButton(page, 'Review').press('Enter');
       await page.getByText('Could not deploy the app as configured').waitFor();
     },
