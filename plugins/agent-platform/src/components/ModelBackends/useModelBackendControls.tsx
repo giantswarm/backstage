@@ -62,8 +62,7 @@ export type ModelBackendControls = {
    * The registered backends that have no group among `present` (the table's
    * (installation, backend) pairs) — a KServe without a pool, an Ollama
    * before its first pull — as groups without rows ({@link groupOfBackend});
-   * their headers get the source and Remove backend from
-   * `renderGroupActions`. Empty when every registered backend serves
+   * their headers get their actions from `renderGroupActions`. Empty when every registered backend serves
    * something.
    */
   groupsWithoutModels: (
