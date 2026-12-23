@@ -351,8 +351,8 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           model: values.model.trim(),
           displayName: values.displayName.trim(),
           ...vertexFields(values),
-          ...(!organization && values.endpoint.trim()
-            ? { baseUrl: values.endpoint.trim() }
+          ...(configuration.endpoint
+            ? { baseUrl: configuration.endpoint }
             : {}),
           ...newModelSettingsArguments(values.provider, values),
           ...newModelCredential(values, existingCredential),

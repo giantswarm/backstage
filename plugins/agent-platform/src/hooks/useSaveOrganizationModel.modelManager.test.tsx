@@ -240,6 +240,20 @@ describe('useSaveOrganizationModel through model-manager', () => {
     expect(saved).toEqual({ isDefault: false });
   });
 
+  it('sends no endpoint typed before the provider changed to one without', async () => {
+    const { writes } = await save({
+      values: {
+        ...NEW_MODEL,
+        provider: 'GeminiVertexAI',
+        projectID: 'acme-models',
+        location: 'global',
+        endpoint: 'https://llm.example.com',
+      },
+    });
+    expect(writes[0].tool).toBe('create_model');
+    expect(writes[0].args).not.toHaveProperty('baseUrl');
+  });
+
   it("creates an organization's model with its settings and no endpoint", async () => {
     const { writes } = await save({
       organization: PAYMENTS,
