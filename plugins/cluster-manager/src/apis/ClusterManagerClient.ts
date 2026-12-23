@@ -32,6 +32,8 @@ import {
 } from '../lib/clusterManager';
 import type {
   AppWriteResult,
+  ChartDefaultValues,
+  ChartValuesSchema,
   ChartVersions,
   DeployAppInput,
 } from '../lib/appDeployments';
@@ -250,6 +252,47 @@ export class ClusterManagerClient {
       prereleases: result.prereleases ?? includePrereleases,
       ...(result.latestStable && { latestStable: result.latestStable }),
       ...(result.ignoredTags && { ignoredTags: result.ignoredTags }),
+    };
+  }
+
+  /** `get_chart_default_values`: the `values.yaml` of one exact chart version. */
+  async getChartDefaultValues(
+    chart: string,
+    version: string,
+  ): Promise<ChartDefaultValues> {
+    const result = await this.call<Partial<ChartDefaultValues>>(
+      CLUSTER_MANAGER_TOOLS.getChartDefaultValues,
+      { chart, version },
+    );
+    return {
+      chart: result.chart ?? chart,
+      version: result.version ?? version,
+      hasValues: result.hasValues ?? false,
+      values: result.values ?? '',
+      ...(result.note && { note: result.note }),
+    };
+  }
+
+  /**
+   * `get_chart_values_schema`: the `values.schema.json` of one exact chart
+   * version as shipped, and the chart's files it references.
+   */
+  async getChartValuesSchema(
+    chart: string,
+    version: string,
+  ): Promise<ChartValuesSchema> {
+    const result = await this.call<Partial<ChartValuesSchema>>(
+      CLUSTER_MANAGER_TOOLS.getChartValuesSchema,
+      { chart, version },
+    );
+    return {
+      chart: result.chart ?? chart,
+      version: result.version ?? version,
+      hasSchema: result.hasSchema ?? false,
+      compiles: result.compiles ?? false,
+      ...(result.schema !== undefined && { schema: result.schema }),
+      ...(result.refs && { refs: result.refs }),
+      ...(result.note && { note: result.note }),
     };
   }
 

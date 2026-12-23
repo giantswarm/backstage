@@ -1255,34 +1255,77 @@ export default [
         },
       },
       {
-        name: 'configuration: values not YAML',
+        name: 'configuration: defaults',
         shift: false,
         run: async ({ page }) => {
           await footerButton(page, 'Next').press('Enter');
+          await page.getByText(/^Valid against the schema/).waitFor();
+          await page.getByRole('tab', { name: 'Defaults' }).click();
+          await page.getByText('values.yaml', { exact: true }).waitFor();
+        },
+      },
+      {
+        name: 'configuration: schema',
+        shift: false,
+        run: async ({ page }) => {
+          await page.getByRole('tab', { name: 'Schema' }).click();
+          await page.getByText('schemas/resources.json').first().waitFor();
+        },
+      },
+      {
+        name: 'configuration: values not YAML',
+        shift: false,
+        run: async ({ page }) => {
+          await page.getByRole('tab', { name: 'Values' }).click();
           // One input event, not a key each: Review then sends the whole
           // text. Leaving the editor shows its error.
           await page.locator('.cm-content').fill('replicaCount: 2: 3');
           await page.locator('.cm-content').blur();
-          await page.getByText('The values are no valid YAML').waitFor();
+          await page.locator('#deploy-values-error').waitFor();
           await footerButton(page, 'Review').press('Enter');
+        },
+      },
+      {
+        name: 'configuration: values against the schema, secret values open',
+        shift: false,
+        run: async ({ page }) => {
+          await page
+            .locator('.cm-content')
+            .fill('replicaCount: two\nfail: true\nservice: { type: Public }');
+          await page.getByText(/^The values do not match/).waitFor();
+          await page.getByRole('button', { name: /^Secret values/ }).click();
+          await page
+            .getByRole('textbox', { name: 'Secret values' })
+            .fill('auth: { password: made-up }');
         },
       },
       {
         name: 'review',
         shift: false,
         run: async ({ page }) => {
-          await page.locator('.cm-content').fill('replicaCount: 2');
           await page
-            .getByText('The values are no valid YAML')
-            .waitFor({ state: 'hidden' });
+            .getByRole('textbox', { name: 'Values', exact: true })
+            .fill('replicaCount: 2');
+          await page.getByText(/^Valid against the schema/).waitFor();
           await footerButton(page, 'Review').press('Enter');
           await page.getByTestId('app-review').waitFor();
+        },
+      },
+      {
+        name: 'configuration: secret values not shown again',
+        shift: false,
+        run: async ({ page }) => {
+          await footerButton(page, 'Back').press('Enter');
+          await page.getByText(/They are not shown again/).waitFor();
+          await page.getByText(/^Valid against the schema/).waitFor();
         },
       },
       {
         name: 'review: approval',
         shift: false,
         run: async ({ page }) => {
+          await footerButton(page, 'Review').press('Enter');
+          await page.getByTestId('app-review').waitFor();
           await footerButton(page, 'Commit').press('Enter');
           await page.getByText('Approve this action').waitFor();
         },
@@ -1297,6 +1340,73 @@ export default [
       },
     ],
   },
+  ...[
+    {
+      name: 'no schema',
+      entity: 'ingress-chart',
+      said: /ships no values schema/,
+    },
+    {
+      name: 'no values.yaml',
+      entity: 'toolbox-charts',
+      tab: 'Defaults',
+      said: /ships no values\.yaml/,
+    },
+    {
+      name: 'schema checked in part',
+      entity: 'observability-charts',
+      chart: /giantswarm\/loki/,
+      said: /only checked by the review/,
+    },
+    {
+      name: 'no version known',
+      entity: 'preview-tool',
+      range: '>=2.5.0-0',
+      said: /No version of this chart is known/,
+    },
+    {
+      name: 'schema out of the chart',
+      entity: 'observability-charts',
+      chart: /prometheus-blackbox-exporter/,
+      said: /cannot be used/,
+    },
+    {
+      name: 'chart files not read',
+      entity: 'observability-charts',
+      chart: /grafana-agent/,
+      said: /Could not read the chart's schema/,
+    },
+  ].map(({ name, entity, chart, range, tab, said }) => ({
+    // The Configuration step where the chart's files are not the usual ones.
+    name: `Deploy app · ${name}`,
+    path: `/software/apps/deploy?entity=component%3Adefault%2F${entity}`,
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') {
+        skip("the clusters are the base data set's");
+      }
+      if (chart) {
+        await page.locator('.bui-SelectTrigger').first().click();
+        await page.getByRole('option', { name: chart }).click();
+        await page.getByRole('listbox').waitFor({ state: 'hidden' });
+      }
+      if (range) {
+        await page.getByRole('button', { name: /^Advanced/ }).click();
+        await page.getByRole('textbox', { name: /Version range/ }).fill(range);
+        // Next takes the range a render after the field does.
+        await page.getByText(/^The version range under Advanced decides/).waitFor();
+        await page.waitForTimeout(200);
+      }
+      await footerButton(page, 'Next').press('Enter');
+      await page.getByRole('button', { name: /Workload cluster/ }).click();
+      await page.getByRole('option').first().click();
+      await page.getByRole('listbox').waitFor({ state: 'hidden' });
+      await footerButton(page, 'Next').press('Enter');
+      if (tab) {
+        await page.getByRole('tab', { name: tab }).click();
+      }
+      await page.getByText(said).waitFor();
+    },
+  })),
   {
     // A chart from a private registry, without credentials: both modes
     // refused, with cluster-manager's reason.

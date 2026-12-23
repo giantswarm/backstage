@@ -308,4 +308,50 @@ describe('ClusterManagerClient app deployments', () => {
       includePrereleases: true,
     });
   });
+
+  it('sends the values and the secret values as the text written', async () => {
+    const { api, callTool } = makeMusterApi({ dryRun: true });
+    const values = '# why\nmode: 0644\non: no\n';
+    const secretValues = 'password: 0123\n';
+    const input = { ...INPUT, values, secretValues };
+    const client = new ClusterManagerClient(api, 'gazelle');
+    await client.checkAppDeployment(input, 'apply', { checkTool: true });
+    await client.deployApp(input, 'commit');
+    for (const [, args] of callTool.mock.calls) {
+      expect(args).toMatchObject({ values, secretValues });
+    }
+  });
+
+  it('reads a chart version’s defaults and its schema with the files it references', async () => {
+    const answer = {
+      version: '1.0.0',
+      hasSchema: true,
+      schema: { $ref: 'a.json' },
+      refs: { 'a.json': {} },
+      compiles: true,
+    };
+    const { api, callTool } = makeMusterApi(answer);
+    const client = new ClusterManagerClient(api, 'gazelle');
+    await expect(
+      client.getChartValuesSchema(INPUT.chart, '1.0.0'),
+    ).resolves.toEqual({ chart: INPUT.chart, ...answer });
+    await expect(
+      client.getChartDefaultValues(INPUT.chart, '1.0.0'),
+    ).resolves.toEqual({
+      chart: INPUT.chart,
+      version: '1.0.0',
+      hasValues: false,
+      values: '',
+    });
+    expect(callTool.mock.calls.map(([name, args]) => [name, args])).toEqual([
+      [
+        'x_cluster-manager_get_chart_values_schema',
+        { chart: INPUT.chart, version: '1.0.0' },
+      ],
+      [
+        'x_cluster-manager_get_chart_default_values',
+        { chart: INPUT.chart, version: '1.0.0' },
+      ],
+    ]);
+  });
 });

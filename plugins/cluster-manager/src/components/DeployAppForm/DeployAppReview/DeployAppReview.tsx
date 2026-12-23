@@ -103,6 +103,10 @@ function AppNotes({
   const notes = [
     !app.schemaChecked &&
       'The chart ships no values schema: cluster-manager checked the values as YAML only.',
+    app.valuesSecret === 'written' &&
+      'The secret values go into a Secret next to the deployment.',
+    app.valuesSecret === 'pull-request' &&
+      'The pull request carries the secret values as a Secret, encrypted for the repository: they cannot be read there, and Flux writes the Secret on the environment once it is merged.',
     app.pullSecret === 'written' &&
       'The registry credentials go into a Secret next to the deployment.',
     app.pullSecret === 'pull-request' &&

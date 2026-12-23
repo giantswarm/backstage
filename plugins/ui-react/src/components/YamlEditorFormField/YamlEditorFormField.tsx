@@ -23,8 +23,12 @@ type YamlEditorFormFieldProps = {
   /** Pixels, or any CSS length such as `calc(100vh - 200px)`. */
   maxHeight?: number | string;
   schema?: JSONSchema7;
+  /** `complete` for a schema that completes keys and marks nothing. */
+  schemaMode?: 'validate' | 'complete';
   readOnly?: boolean;
   language?: 'yaml' | 'json';
+  /** The id of a text about the value, such as its error. */
+  describedBy?: string;
 };
 
 export const YamlEditorFormField = memo(
@@ -39,8 +43,10 @@ export const YamlEditorFormField = memo(
     height,
     maxHeight,
     schema,
+    schemaMode,
     readOnly,
     language,
+    describedBy,
   }: YamlEditorFormFieldProps) => {
     const theme = useTheme();
     return (
@@ -67,6 +73,7 @@ export const YamlEditorFormField = memo(
           <YamlEditor
             initialValue={value}
             schema={schema}
+            schemaMode={schemaMode}
             onChange={onChange}
             height={height !== undefined ? `${height}px` : undefined}
             maxHeight={
@@ -77,6 +84,7 @@ export const YamlEditorFormField = memo(
             readOnly={readOnly}
             language={language}
             ariaLabel={label}
+            describedBy={describedBy}
           />
         </Box>
       </FormControl>
