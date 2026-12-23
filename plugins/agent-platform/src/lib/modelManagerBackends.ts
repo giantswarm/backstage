@@ -128,7 +128,7 @@ export type BackendSource = 'static' | 'person' | 'cluster-manager';
 /**
  * The registered backends that have no group on the Serving page — nothing
  * served yet (a KServe without a pool, an Ollama before its first pull) — so
- * the page can list them with their source and Remove backend all the same.
+ * the page can list them all the same.
  * `present` is what the table shows: one (installation, backend) per group.
  */
 export function backendsWithoutModels<
