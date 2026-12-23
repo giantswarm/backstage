@@ -5,6 +5,7 @@ import { AGENT_MANAGER_TOOLS, agentManagerToolName } from '../lib/agentManager';
 import {
   hasModelOperations,
   MODEL_OPERATIONS_MISSING,
+  type ModelOperations,
   takesCreateOnly,
 } from '../lib/organizations';
 import { takesModelSettings } from '../lib/modelSettings';
@@ -12,21 +13,6 @@ import { musterToolSchemaQueryKey } from '../lib/queryKeys';
 import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 const SCHEMA_STALE_MS = 5 * 60_000;
-
-/** What the installation's `set_organization_model` takes beyond the fields. */
-export type ModelOperations = {
-  /**
-   * It takes `create`: a new model's write refuses a name that exists by
-   * then (`already_exists`) instead of changing that model.
-   */
-  createOnly: boolean;
-  /**
-   * It takes the model settings (`maxTokens`, `promptCaching`, `cacheTTL`):
-   * the forms send them only then.
-   */
-  settings: boolean;
-  dryRun: boolean;
-};
 
 /**
  * Refuses a model write on an installation whose agent-manager lacks the model

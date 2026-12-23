@@ -22,7 +22,7 @@ import {
   type BackendKind,
   type RemoveBackendResult,
 } from '../../lib/modelManagerBackends';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import { DIALOG_FORM_STYLE } from '@giantswarm/backstage-plugin-ui-react';
 
 export type RemoveModelBackendDialogProps = {
@@ -175,7 +175,7 @@ export function RemoveModelBackendDialog({
                   />
                 )}
                 {notConnected && (
-                  <ConnectAgentManagerAlert
+                  <ConnectManagerAlert
                     installation={installation}
                     message={write.failure!.message}
                     signInRequired={write.failure!.signInRequired}

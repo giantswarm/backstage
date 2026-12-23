@@ -1,6 +1,7 @@
 import type { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import { AgentManagerError } from './agentManager';
+import { ModelManagerToolError } from './modelManagerBackends';
 
 /** How long a cached prompt stays: the values kagent's `cacheTTL` takes. */
 export type CacheTTL = '5m' | '1h';
@@ -228,7 +229,7 @@ export class ModelSettingRefusalError extends Error {
 }
 
 /**
- * agent-manager's or the API server's refusal of a setting
+ * agent-manager's, model-manager's or the API server's refusal of a setting
  * (`invalid_request` that names the field, `spec.openAI.promptCaching`, say)
  * as a {@link ModelSettingRefusalError}; `undefined` for any other error.
  */
@@ -237,7 +238,10 @@ export function modelSettingRefusal(
   provider?: string,
 ): ModelSettingRefusalError | undefined {
   if (
-    !(error instanceof AgentManagerError) ||
+    !(
+      error instanceof AgentManagerError ||
+      error instanceof ModelManagerToolError
+    ) ||
     error.code !== 'invalid_request'
   ) {
     return undefined;

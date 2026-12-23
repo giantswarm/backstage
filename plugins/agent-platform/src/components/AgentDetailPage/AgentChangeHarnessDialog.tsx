@@ -28,7 +28,7 @@ import {
 import { VALIDATION_REFUSAL_COPY } from '../../lib/egressCopy';
 import { CommitOutcome } from '../CommitOutcome';
 import { HarnessSummary } from '../HarnessSummary';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import { MissingReleaseFileAlert } from '../MissingReleaseFileAlert';
 import { SelectableCard, SelectableCardGrid } from '../SelectableCard';
 import { ValidationRefusal } from '../ValidationRefusal';
@@ -345,7 +345,7 @@ export function AgentChangeHarnessDialog({
             the write's refusal is cleared and the dry run re-reads by
             itself, with every muster query; the person confirms again. */}
         {notConnected && (
-          <ConnectAgentManagerAlert
+          <ConnectManagerAlert
             installation={installation}
             message={notConnectedFailure!.message}
             signInRequired={notConnectedFailure!.signInRequired}

@@ -5,7 +5,7 @@ import { AGENT_MANAGER_SERVER } from '../../lib/agentManager';
 import { NotConnectedAlert } from '@giantswarm/backstage-plugin-cluster-manager';
 
 /** `NotConnectedAlert` for a call through agent-manager unless said otherwise. */
-export function ConnectAgentManagerAlert({
+export function ConnectManagerAlert({
   action = 'Agents are changed',
   server = AGENT_MANAGER_SERVER,
   ...props

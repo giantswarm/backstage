@@ -44,7 +44,7 @@ import {
   type AgentWritePrecondition,
 } from '../../lib/agentManager';
 import type { AgentRow } from '../AgentsDataProvider';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import { ShowMore, USED_BY_ROWS } from '../ShowMore';
 
 /** An agent using the skill at a commit other than the catalog's head. */
@@ -68,7 +68,7 @@ export type UpdateVerdict =
       reason: string;
       /** muster's words, when the person's session must connect first. */
       connect?: string;
-      /** That answer is muster asking for the sign-in (see `ConnectAgentManagerAlert`). */
+      /** That answer is muster asking for the sign-in (see `ConnectManagerAlert`). */
       signInRequired?: boolean;
     };
 
@@ -728,7 +728,7 @@ export function SkillUpdateAgentsDialog({
           </Text>
         )}
         {connectAlerts.map(({ installation, message, signInRequired }) => (
-          <ConnectAgentManagerAlert
+          <ConnectManagerAlert
             key={installation}
             installation={installation}
             message={message}

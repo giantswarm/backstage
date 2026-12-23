@@ -37,7 +37,7 @@ import {
   agentManagerAbsenceReason,
   agentWriteMode,
 } from '../AgentDetailPage/AgentActionsMenu';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import { NewAgentFormProvider } from '../NewAgentFormProvider';
 import { NewAgentPage } from '../NewAgentPage';
 import { NewAgentReviewPage } from '../NewAgentReviewPage';
@@ -268,7 +268,7 @@ export function EditAgentPage() {
     body = (
       <Flex direction="column" gap="3">
         {failure.kind === 'not-connected' ? (
-          <ConnectAgentManagerAlert
+          <ConnectManagerAlert
             installation={installation}
             message={failure.message}
             signInRequired={failure.signInRequired}
@@ -307,7 +307,7 @@ export function EditAgentPage() {
     // with them, and the form opens when it passes.
     body = (
       <Flex direction="column" gap="3">
-        <ConnectAgentManagerAlert
+        <ConnectManagerAlert
           installation={installation}
           message={commitCheck.message}
           signInRequired={commitCheck.signInRequired}

@@ -80,8 +80,8 @@ jest.mock('../../hooks/useModelSettingsSupport', () => ({
   useModelSettingsSupport: () => true,
 }));
 
-jest.mock('../../hooks/useSaveOrganizationModel', () => ({
-  useSaveOrganizationModel: () => ({
+jest.mock('../../hooks/useSaveModel', () => ({
+  useSaveModel: () => ({
     save: mockSave,
     isSaving: false,
     error: null,
@@ -151,6 +151,19 @@ function renderPage() {
 }
 
 describe('EditModelPage', () => {
+  it('offers no endpoint for a ChatGPT subscription model', async () => {
+    const spec = { provider: 'OpenAI', model: 'gpt-5.4' };
+    mockUseResource.mockReturnValue({
+      resource: sonnet({
+        spec: { ...spec, openAI: { credentialType: 'chatgptOAuth' } } as never,
+      }),
+      isLoading: false,
+    });
+    await renderPage();
+    expect(await screen.findByDisplayValue('gpt-5.4')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Base URL/)).toBeNull();
+  });
+
   beforeEach(() => {
     mockDirectoryFailure = undefined;
     mockFailingInstallation = 'inst-1';
@@ -245,7 +258,7 @@ describe('EditModelPage', () => {
     await renderPage();
 
     expect(
-      screen.getByRole('switch', { name: 'Enter a new key after saving' }),
+      screen.getByRole('switch', { name: 'Enter a new key' }),
     ).toBeInTheDocument();
     expect(
       screen.queryByText('This model cannot be edited from here'),
@@ -300,6 +313,28 @@ describe('EditModelPage', () => {
     await renderPage();
 
     expect(screen.getByText(/this one uses Ollama/)).toBeInTheDocument();
+  });
+
+  it('shows at once that TLS verification is off', async () => {
+    mockUseResource.mockReturnValue({
+      resource: sonnet({
+        spec: {
+          provider: 'Anthropic',
+          model: 'claude-sonnet-4-5',
+          apiKeySecret: 'kagent-sonnet',
+          apiKeySecretKey: 'ANTHROPIC_API_KEY',
+          tls: { disableVerify: true },
+        },
+      }),
+      isLoading: false,
+      errors: [],
+    });
+    await renderPage();
+
+    expect(screen.getByText(/^More options/).closest('details')).toHaveProperty(
+      'open',
+      true,
+    );
   });
 
   it('edits a platform model through agent-manager', async () => {
@@ -369,7 +404,7 @@ describe('EditModelPage', () => {
 
     // The next change, a new key, waits for the merge, and says so.
     await userEvent.click(
-      screen.getByRole('switch', { name: 'Enter a new key after saving' }),
+      screen.getByRole('switch', { name: 'Enter a new key' }),
     );
     const next = screen.getByRole('button', { name: 'Save and enter key' });
     expect(next).toBeDisabled();
