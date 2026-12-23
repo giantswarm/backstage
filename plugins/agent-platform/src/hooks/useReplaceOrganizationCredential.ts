@@ -98,6 +98,7 @@ export function useReplaceOrganizationCredential(
           namespace,
           place: owner,
           name: request.name,
+          opensPages: true,
         })
       ) {
         return replaceModelKey(musterApi, installation, {

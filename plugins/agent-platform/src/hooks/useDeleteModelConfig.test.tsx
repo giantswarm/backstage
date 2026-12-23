@@ -646,6 +646,11 @@ describe('through model-manager', () => {
         ModelManagerNotConnectedError,
       ),
     );
+    // The page checks on its own: only a click may open a sign-in.
+    expect(mockCallTool.mock.calls.length).toBeGreaterThan(0);
+    for (const [, , , options] of mockCallTool.mock.calls) {
+      expect(options?.urlElicitation).toBeFalsy();
+    }
     expect(result.current.isDeletable).toBe(false);
     expect(mockDeleteModel).not.toHaveBeenCalled();
   });

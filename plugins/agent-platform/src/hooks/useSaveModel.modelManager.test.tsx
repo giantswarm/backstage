@@ -36,6 +36,7 @@ let failsReads = false;
 let wiringDisabled = false;
 let mayNotList = false;
 let signedOut = false;
+let signsIn = false;
 /** The models that carry the default mark. */
 let marked: string[] = [];
 jest.mock('./useOrganizationContentMode', () => ({
@@ -154,6 +155,7 @@ async function save(
     options?: { urlElicitation?: boolean },
   ) => {
     tools.push(name);
+    if (signsIn && options?.urlElicitation) signedOut = false;
     if (signedOut && name.startsWith('x_model-manager_')) {
       throw new Error(
         "auth_required: server 'model-manager' requires authentication; sign in to it to use its tools.",
@@ -245,6 +247,7 @@ beforeEach(() => {
   wiringDisabled = false;
   mayNotList = false;
   signedOut = false;
+  signsIn = false;
   marked = [];
 });
 
@@ -521,6 +524,24 @@ describe('useSaveModel through model-manager', () => {
       expect(writes).toEqual([]);
     },
   );
+
+  it('goes on with the save once the person signed in to model-manager', async () => {
+    signedOut = true;
+    signsIn = true;
+    const original = stored(
+      { provider: 'Anthropic' },
+      PLATFORM,
+      'model-manager',
+    );
+    const { writes, error } = await save({
+      original,
+      values: { ...modelConfigFormValues(original)!, displayName: 'New' },
+    });
+    expect(error).toBeFalsy();
+    expect(writes).toEqual([
+      { tool: 'update_model', args: { name: 'sonnet', displayName: 'New' } },
+    ]);
+  });
 
   it('sends agent-manager no endpoint for a change of the TLS verification alone', async () => {
     const original = stored({
