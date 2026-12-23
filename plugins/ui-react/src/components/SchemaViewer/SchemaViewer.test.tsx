@@ -83,6 +83,31 @@ describe('SchemaViewer', () => {
     expect(screen.getByText('port')).toBeInTheDocument();
   });
 
+  it('keeps the matches when the rest is shown, however far down they are', async () => {
+    const values = Object.fromEntries(
+      Array.from({ length: 150 }, (_, i) => [`other${i}`, {}]),
+    );
+    show({
+      schema: {
+        properties: { probe: { properties: { ...values, probePath: {} } } },
+      },
+    });
+    await userEvent.type(filter(), 'probe');
+    await userEvent.click(await screen.findByText('Show 150 more in probe'));
+    expect(screen.getByText('other0')).toBeInTheDocument();
+    expect(screen.queryByText('other120')).not.toBeInTheDocument();
+    expect(screen.getAllByText('probe', { selector: 'mark' })).toHaveLength(2);
+  });
+
+  it('marks an item found by its path', async () => {
+    show();
+    await userEvent.type(filter(), 'tenants[[]');
+    expect(await screen.findByText('1 value matches.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Each item', { selector: 'mark' }),
+    ).toBeInTheDocument();
+  });
+
   it('says when nothing matches', async () => {
     show();
     await userEvent.type(filter(), 'nothing-like-it');

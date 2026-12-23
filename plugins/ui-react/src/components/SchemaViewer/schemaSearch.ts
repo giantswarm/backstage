@@ -62,7 +62,10 @@ export type SchemaMatches = {
   total: number;
 };
 
-/** The values whose name has the text, or whose path has it up to their name. */
+/**
+ * The values whose name has the text, or whose path has it up to their name,
+ * and the items and the like whose path ends in it: `tenants[]`.
+ */
 export function search(index: SchemaIndex, text: string): SchemaMatches {
   const query = queryOf(text);
   const matches = new Set<SchemaRow>();
@@ -88,9 +91,17 @@ export function queryOf(text: string): string {
   return text.trim().toLowerCase();
 }
 
-function isMatch({ name, path }: SchemaRow, query: string): boolean {
+function isMatch(
+  { name, path, above: outer }: SchemaRow,
+  query: string,
+): boolean {
   if (name === undefined) {
-    return false;
+    // Options and conditions have the path of the row they are under.
+    return (
+      path !== outer?.path &&
+      /[\]*]$/.test(query) &&
+      path.toLowerCase().endsWith(query)
+    );
   }
   const lowerName = name.toLowerCase();
   if (lowerName.includes(query)) {

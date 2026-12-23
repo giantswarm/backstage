@@ -353,25 +353,36 @@ function read(
         if (options.length === 0) {
           return;
         }
-        const others = options.filter(option => !isNull(option));
-        const isNullToo = orNull || others.length < options.length;
-        const constants = others.map(option =>
-          constantsOf(option, file.draft, BESIDE_CONSTANT),
+        const constants = options.map(option =>
+          isNull(option)
+            ? [null]
+            : constantsOf(option, file.draft, BESIDE_CONSTANT),
         );
-        if (others.length === 1) {
-          add(within(placed, others[0]), isNullToo);
-        } else if (constants.every(Boolean)) {
-          reading.constants.push([
-            ...constants.flatMap(values => values!),
-            ...(isNullToo ? [null] : []),
-          ]);
+        if (constants.every(Boolean)) {
+          const taken = optionValues(word, constants as unknown[][]);
+          reading.constants.push(orNull ? [...taken, null] : taken);
+          return;
+        }
+        const placedIn = (option: unknown) => within(placed, option);
+        const others = options.filter(option => !isNull(option));
+        const nulls = options.length - others.length;
+        // `oneOf` refuses null where another option takes it as well: that
+        // is left to the options' own rows.
+        const isFolded =
+          nulls > 0 &&
+          (word === 'any' ||
+            (nulls === 1 &&
+              others.every(option => refusesNull(placedIn(option), resolve))));
+        const shown = isFolded ? others : options;
+        if (shown.length === 1) {
+          add(placedIn(shown[0]), orNull || isFolded);
         } else {
           reading.choices.push({
             word,
-            orNull: isNullToo,
+            orNull: orNull || isFolded,
             layer,
             from: placed,
-            options: others.map(option => within(placed, option)),
+            options: shown.map(placedIn),
           });
         }
       });
@@ -435,6 +446,59 @@ function constantsOf(
   return common(lists).filter(
     value => !types || types.some(type => fits(value, type)),
   );
+}
+
+/** What options that list values allow: `oneOf` refuses what two of them take. */
+function optionValues(word: Choice['word'], lists: unknown[][]): unknown[] {
+  if (word === 'any') {
+    return lists.flat();
+  }
+  const counts = new Map<string, number>();
+  lists.forEach(list =>
+    new Set(list.map(keyOf)).forEach(key =>
+      counts.set(key, (counts.get(key) ?? 0) + 1),
+    ),
+  );
+  return lists.flat().filter(value => counts.get(keyOf(value)) === 1);
+}
+
+/** How many schemas are read to tell whether an option refuses null. */
+const MAX_READ_FOR_NULL = 100;
+
+/** Whether a schema surely refuses null, as far as it is read. */
+function refusesNull(
+  option: PlacedSchema,
+  resolve: ReturnType<typeof schemaRefs>['resolve'],
+): boolean {
+  let count = 0;
+  const refuses = (placed: PlacedSchema): boolean => {
+    if (placed.schema === false) {
+      return true;
+    }
+    if (!isObject(placed.schema) || ++count > MAX_READ_FOR_NULL) {
+      return false;
+    }
+    const schema = inDraft(placed.schema, placed.file.draft);
+    const { $ref } = schema;
+    const target = typeof $ref === 'string' && resolve($ref, placed);
+    if (target && refuses(target)) {
+      return true;
+    }
+    if (typeof $ref === 'string' && ignoresRefSiblings(placed.file)) {
+      return false;
+    }
+    const types = namedTypes(schema);
+    const part = (inner: unknown) => refuses(within(placed, inner));
+    return (
+      (types !== undefined && !types.includes('null')) ||
+      listsOf(schema).some(list => !list.includes(null)) ||
+      schemasIn(schema.allOf).some(part) ||
+      [schema.anyOf, schema.oneOf]
+        .map(schemasIn)
+        .some(options => options.length > 0 && options.every(part))
+    );
+  };
+  return refuses(option);
 }
 
 /** What `enum` and `const` allow, of which both apply. */
@@ -567,7 +631,7 @@ function rowsBelow(row: SchemaRow, reading: Reading): SchemaRow[] {
         `names ${pattern}`,
         ['Names matching ', { code: cut(pattern) }],
         part,
-        `${row.path}.*`,
+        pathOf(row.path, '*'),
       ),
     );
     const rest =
@@ -582,7 +646,7 @@ function rowsBelow(row: SchemaRow, reading: Reading): SchemaRow[] {
               : 'Any name',
           ],
           part,
-          `${row.path}.*`,
+          pathOf(row.path, '*'),
         );
       }
     });

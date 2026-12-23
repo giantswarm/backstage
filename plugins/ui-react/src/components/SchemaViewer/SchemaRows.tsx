@@ -306,7 +306,7 @@ function Level({ row, depth }: { row: SchemaRow; depth: number }) {
               variant="tertiary"
               onPress={() => showWhole(row)}
             >
-              {`Show ${hidden} more in ${row.name}`}
+              {`Show ${hidden} more in ${row.name ?? row.path}`}
             </Button>
           </Flex>
         )}
@@ -315,9 +315,24 @@ function Level({ row, depth }: { row: SchemaRow; depth: number }) {
   }
   return (
     <>
-      <ShowMore items={all} initial={LEVEL_ROWS} noun="row">
-        {list}
-      </ShowMore>
+      {matching.length > 0 ? (
+        // The matches stay, wherever they are among the others.
+        <ShowMore
+          items={all.filter(child => !found!.shown.has(child))}
+          initial={LEVEL_ROWS}
+          noun="row without a match"
+          plural="rows without a match"
+        >
+          {others => {
+            const shown = new Set([...matching, ...others]);
+            return list(all.filter(child => shown.has(child)));
+          }}
+        </ShowMore>
+      ) : (
+        <ShowMore items={all} initial={LEVEL_ROWS} noun="row">
+          {list}
+        </ShowMore>
+      )}
       {closed && (
         <Text
           as="p"
@@ -339,21 +354,29 @@ function Row({ row, depth }: { row: SchemaRow; depth: number }) {
   const { tree, found, isOpen, toggle } = useRows();
   const canOpen = tree.childrenOf(row).length > 0;
   const isShown = canOpen && isOpen(row);
+  const isItemFound = row.name === undefined && found?.matches.has(row);
   const label = (
     <span className={classes.label}>
-      {row.label.map((part, index) =>
-        typeof part === 'string' ? (
-          part
+      {row.label.map((part, index) => {
+        if (typeof part !== 'string') {
+          return (
+            <code key={index} className={classes.code}>
+              {found?.matches.has(row) ? (
+                <Marked text={part.code} query={found.query} />
+              ) : (
+                part.code
+              )}
+            </code>
+          );
+        }
+        return isItemFound ? (
+          <mark key={index} className={classes.match}>
+            {part}
+          </mark>
         ) : (
-          <code key={index} className={classes.code}>
-            {found?.matches.has(row) ? (
-              <Marked text={part.code} query={found.query} />
-            ) : (
-              part.code
-            )}
-          </code>
-        ),
-      )}
+          part
+        );
+      })}
     </span>
   );
   return (

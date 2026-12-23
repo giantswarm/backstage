@@ -80,19 +80,38 @@ export function schemaRefs(
   );
   const root = addFile(schema, filename);
 
-  const found = new Map<string, PlacedSchema | undefined>();
-
-  // Read once, on the first reference to need it.
+  // Read once, on the first reference to need them.
+  const inFile = new Map<SchemaFile, Map<string, PlacedSchema>>();
+  const addressesIn = (file: PlacedSchema) => {
+    const known = inFile.get(file.file);
+    if (known) {
+      return known;
+    }
+    const addresses = new Map<string, PlacedSchema>();
+    addNamed(file, addresses);
+    inFile.set(file.file, addresses);
+    return addresses;
+  };
+  const documents = new Map([...files, root].map(file => [file.file, file]));
   let isIndexed = false;
-  const index = () => {
-    isIndexed = true;
-    [...files, root].forEach(file => addNamed(file, byAddress));
+  const inAll = () => {
+    if (!isIndexed) {
+      isIndexed = true;
+      documents.forEach(file =>
+        addressesIn(file).forEach((placed, address) => {
+          if (!byAddress.has(address)) {
+            byAddress.set(address, placed);
+          }
+        }),
+      );
+    }
+    return byAddress;
   };
 
-  const find = (ref: string, base: string): PlacedSchema | undefined => {
-    if (!isIndexed) {
-      index();
-    }
+  const find = (
+    ref: string,
+    { base, file }: PlacedSchema,
+  ): PlacedSchema | undefined => {
     const target = resolved(ref, base);
     if (target === undefined) {
       return undefined;
@@ -100,21 +119,28 @@ export function schemaRefs(
     const hash = target.indexOf('#');
     const address = hash < 0 ? target : target.slice(0, hash);
     const fragment = hash < 0 ? '' : target.slice(hash + 1);
-    if (fragment && !fragment.startsWith('/')) {
-      return byAddress.get(`${address}#${fragment}`);
+    const isAnchor = fragment !== '' && !fragment.startsWith('/');
+    // Several files may carry the same `$id`: its own comes first.
+    const own = addressesIn(documents.get(file)!);
+    const addresses = own.has(address) ? own : inAll();
+    if (isAnchor) {
+      return addresses.get(`${address}#${fragment}`);
     }
-    const document = byAddress.get(address);
+    const document = addresses.get(address);
     return document && follow(document, fragment);
   };
 
+  const found = new Map<SchemaFile, Map<string, PlacedSchema | undefined>>();
   return {
     root,
-    resolve: (ref, { base }) => {
-      const key = `${base} ${ref}`;
-      if (!found.has(key)) {
-        found.set(key, find(ref, base));
+    resolve: (ref, from) => {
+      const known = found.get(from.file) ?? new Map();
+      found.set(from.file, known);
+      const key = `${from.base} ${ref}`;
+      if (!known.has(key)) {
+        known.set(key, find(ref, from));
       }
-      return found.get(key);
+      return known.get(key);
     },
   };
 }

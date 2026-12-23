@@ -544,6 +544,58 @@ describe('schemaTree', () => {
     expect(labels('a')).toEqual(['Option 1', 'Option 2']);
   });
 
+  it('looks a reference up in its own file first, where files share an address', () => {
+    const file = (type: string) => ({
+      $id: 'http://example.com/example.json',
+      properties: { p: { $ref: '#/$defs/x' }, q: { $ref: '#y' } },
+      $defs: { x: { type }, y: { $anchor: 'y', type } },
+    });
+    const { facts } = read(
+      {
+        ...file('boolean'),
+        properties: {
+          own: { $ref: '#/$defs/x' },
+          a: { $ref: 'schema://files/a.json' },
+          b: { $ref: 'schema://files/b.json' },
+        },
+      },
+      { refs: { 'a.json': file('string'), 'b.json': file('integer') } },
+    );
+    expect(facts('own').type).toBe('boolean');
+    expect(facts('a', 'p').type).toBe('string');
+    expect(facts('b', 'p').type).toBe('integer');
+    expect(facts('b', 'q').type).toBe('integer');
+  });
+
+  it('leaves out what more than one option of a oneOf takes', () => {
+    const a = (schema: object) => read(value(schema));
+    const enums = [{ enum: ['a', 'b'] }, { enum: ['b', 'c', 'c'] }];
+    expect(a({ oneOf: enums }).facts('a').allowed).toEqual(['"a"', '"c"']);
+    expect(a({ anyOf: enums }).facts('a').allowed).toEqual([
+      '"a"',
+      '"b"',
+      '"c"',
+    ]);
+    const none = { type: 'null' };
+    expect(
+      a({ oneOf: [{ enum: ['a', null] }, none] }).facts('a').allowed,
+    ).toEqual(['"a"']);
+    const some = { type: ['string', 'null'] };
+    expect(a({ anyOf: [some, none] }).facts('a').type).toBe('string or null');
+    const twice = a({ oneOf: [some, none] });
+    expect(twice.facts('a').type).toBe('one of 2 options');
+    expect(twice.labels('a')).toEqual(['Option 1', 'Option 2']);
+    expect(twice.facts('a', 'Option 2').type).toBe('null');
+    // Without a type it takes null as well.
+    expect(a({ oneOf: [{ minLength: 1 }, none] }).labels('a')).toHaveLength(2);
+    const referred = read({
+      ...value({ oneOf: [{ $ref: '#/$defs/x' }, none] }),
+      $defs: { x: { allOf: [{ type: 'string' }] } },
+    });
+    expect(referred.facts('a').type).toBe('string or null');
+    expect(referred.labels('a')).toEqual([]);
+  });
+
   it('survives keywords of the wrong type and names of Object', () => {
     const { tree, labels, facts } = read({
       properties: {
@@ -578,6 +630,28 @@ describe('search', () => {
   const { tree } = read(EXAMPLE_SCHEMA, { refs: EXAMPLE_REFS });
   const paths = (text: string) =>
     [...search(indexOf(tree), text).matches].map(row => row.path);
+
+  it('finds an item by its path, and starts no path with a dot', () => {
+    const maps = read({
+      patternProperties: { '^x': { properties: { b: {} } } },
+      additionalProperties: {
+        type: 'array',
+        items: { oneOf: [{ properties: { c: {} } }, { type: 'array' }] },
+      },
+    });
+    const index = indexOf(maps.tree);
+    const pathsOf = (text: string) =>
+      [...search(index, text).matches].map(row => row.path);
+    expect(pathsOf('*.b')).toEqual(['*.b']);
+    expect(pathsOf('*[]')).toEqual(['*[]']);
+    expect(pathsOf('.*')).toEqual([]);
+    const examples = search(
+      indexOf(schemaTree(EXAMPLE_SCHEMA, {})),
+      'tenants[]',
+    );
+    expect([...examples.matches].map(row => row.path)).toEqual(['tenants[]']);
+    expect(examples.shown.size).toBe(2);
+  });
 
   it('finds values by name and by path, with the rows above them', () => {
     expect(paths('CPU')).toEqual([
