@@ -1247,7 +1247,7 @@ describe('DeployAppPage', () => {
       ],
       [
         'whose schema the portal cannot run',
-        { hasSchema: true, schema: { pattern: '(?i)a' }, compiles: true },
+        { hasSchema: true, schema: { $ref: 'gone.json' }, compiles: true },
         /The portal cannot check the values/,
       ],
     ])('says so for a chart %s, and goes on', async (_, schema, said) => {
@@ -1257,6 +1257,70 @@ describe('DeployAppPage', () => {
       await toConfiguration(user);
       expect(await screen.findByText(said)).toBeInTheDocument();
       await user.type(await valuesEditor(), 'anything: 1');
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      expect(
+        await screen.findByRole('heading', { name: 'Review and deploy' }),
+      ).toBeInTheDocument();
+    });
+
+    it('says that values refer to themselves, and keeps them', async () => {
+      const user = userEvent.setup();
+      const { callTool } = await renderPage();
+      await toConfiguration(user);
+      expect(await screen.findByText(/^Valid against/)).toBeInTheDocument();
+      await user.click(await valuesEditor());
+      await user.paste('image: &x\n  again: *x');
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      expect(
+        await screen.findByText(/^The values refer to themselves/),
+      ).toBeInTheDocument();
+      expect(await valuesEditor()).toHaveValue('image: &x\n  again: *x');
+      expect(callTool).not.toHaveBeenCalledWith(
+        'x_cluster-manager_check_app_deployment',
+        expect.anything(),
+        expect.anything(),
+      );
+    });
+
+    it.each<[string, string, object, RegExp]>([
+      [
+        'compares objects of the defaults',
+        'hosts: [{ name: a }, { name: b }]',
+        { uniqueItems: true },
+        /^Valid against the schema/,
+      ],
+      [
+        'fails',
+        'hosts: [{ valueOf: 1 }, { valueOf: 1 }]',
+        { uniqueItems: true },
+        /^The portal cannot check the values/,
+      ],
+      [
+        'leaves a rule out',
+        'hosts: a',
+        { pattern: '\\Qa\\E' },
+        /^No mismatch with the schema of 1\.1\.0 found\. Some/,
+      ],
+      [
+        'cannot read the defaults',
+        'hosts: &x [*x]',
+        {},
+        /^The portal cannot check the values/,
+      ],
+    ])('keeps the step when the check %s', async (_, defaults, hosts, said) => {
+      mockChartFiles = {
+        values: async () => ({ hasValues: true, values: defaults }),
+        schema: async () => ({
+          hasSchema: true,
+          schema: { properties: { hosts } },
+          compiles: true,
+        }),
+      };
+      const user = userEvent.setup();
+      await renderPage();
+      await toConfiguration(user);
+      expect(await screen.findByText(said)).toBeInTheDocument();
+      await user.type(await valuesEditor(), 'other: 1');
       await user.click(screen.getByRole('button', { name: 'Review' }));
       expect(
         await screen.findByRole('heading', { name: 'Review and deploy' }),

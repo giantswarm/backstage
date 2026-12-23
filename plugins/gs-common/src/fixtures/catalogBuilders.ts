@@ -546,7 +546,7 @@ const TEMPLATES: Template[] = [
     lifecycle: 'production',
     tags: ['helm', 'observability', HELM_CHART_TAG, DEPLOYABLE_TAG],
     pageShows:
-      'Deploy of an entity that names three charts: the Version step offers a Chart picker. On the Configuration step, grafana-agent’s defaults and schema fail their first read (Try again reads them), and prometheus-blackbox-exporter’s schema refers to a file outside the chart, so it cannot be used.',
+      'Deploy of an entity that names three charts: the Version step offers a Chart picker. On the Configuration step, loki’s schema has a rule only the review checks, grafana-agent’s defaults and schema fail their first read (Try again reads them), and prometheus-blackbox-exporter’s schema refers to a file outside the chart, so it cannot be used.',
     deploymentsShows:
       'Three charts, deployed in every environment: the Chart column and the Chart filter, failing releases first when sorted by status.',
   },

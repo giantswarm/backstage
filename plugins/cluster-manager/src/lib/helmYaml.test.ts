@@ -1,4 +1,4 @@
-import { loadHelmYaml, yamlErrorPlace } from './helmYaml';
+import { loadHelmYaml, SelfReferenceError, yamlErrorPlace } from './helmYaml';
 
 describe('loadHelmYaml', () => {
   // What cluster-manager's reader (sigs.k8s.io/yaml v1.6.0) gives for each.
@@ -28,6 +28,20 @@ describe('loadHelmYaml', () => {
     ['"0644"', '0644'],
   ])('reads %s as Helm does', (written, read) => {
     expect(loadHelmYaml(`a: ${written}`)).toEqual({ a: read });
+  });
+
+  it.each(['a: &x\n  b: *x', 'a: &x [1, *x]', 'a: &x\n  b: [{ c: *x }]'])(
+    'refuses an anchor that refers to itself: %j',
+    text => {
+      expect(() => loadHelmYaml(text)).toThrow(SelfReferenceError);
+    },
+  );
+
+  it('takes an anchor used more than once', () => {
+    expect(loadHelmYaml('a: &x { b: 1 }\nc: [*x, *x]')).toEqual({
+      a: { b: 1 },
+      c: [{ b: 1 }, { b: 1 }],
+    });
   });
 
   it('merges << keys', () => {

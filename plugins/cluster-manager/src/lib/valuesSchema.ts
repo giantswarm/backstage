@@ -10,28 +10,38 @@
  * the schema one the portal cannot check.
  */
 
-import Ajv, { type ErrorObject, type Options } from 'ajv';
+import Ajv, { type ErrorObject, type Options, str } from 'ajv';
 import Ajv2019 from 'ajv/dist/2019';
 import Ajv2020 from 'ajv/dist/2020';
 import Ajv04 from 'ajv-draft-04';
 import addFormats from 'ajv-formats';
 
 import type { ChartValuesSchema } from './appDeployments';
+import { CHECKED_FORMATS, checkableSchema } from './checkableSchema';
+import { goRegExp } from './goRegExp';
 
 type Values = Record<string, unknown>;
 
 /** A value the chart's schema refuses: where, and what the schema wants there. */
 export type SchemaProblem = { path: string; message: string };
 
-/** Checks the merged values of a chart version. */
-export type ValuesCheck = (layers: {
-  defaults: Values;
-  secretValues: Values;
-  values: Values;
-}) => SchemaProblem[];
+/** The check of a chart version's values. */
+export type ValuesCheck = {
+  /** The merged values' problems; `undefined` where the check failed. */
+  problemsOf: (layers: {
+    defaults: Values;
+    secretValues: Values;
+    values: Values;
+  }) => SchemaProblem[] | undefined;
+  /** Some of the schema's rules are left out: only the review checks them. */
+  isPartial: boolean;
+};
 
 /** Where the chart's referenced files sit in the bundled schema. */
 const FILES_KEY = 'x-chart-files';
+
+/** What a reference may point into beside a `$ref`. */
+const KEPT_WITH_REF = new Set(['$ref', '$defs', 'definitions']);
 
 /** A chart file as a URL, for relative references only: nothing reads it. */
 const CHART_BASE = 'chart://archive/';
@@ -54,7 +64,7 @@ export function bundleChartSchema(
     ]),
   ]);
 
-  const isOld = isOldDraft(schema);
+  const isRootOld = isOldDraft(schema);
 
   const bundled = (document: unknown, file: string): unknown => {
     if (!isObject(document)) {
@@ -64,6 +74,7 @@ export function bundleChartSchema(
     // rewritten to where it sits now. Its draft is the root's.
     const { $id, id, $schema: _draft, ...rest } = document;
     const own = $id ?? id;
+    const isOld = isOldDraft(document);
     const fileUrl = new URL(encodeURI(file), CHART_BASE).href;
     const base = (typeof own === 'string' && resolved(own, fileUrl)) || fileUrl;
     const here = pointers.get(fileUrl) ?? '#';
@@ -91,11 +102,13 @@ export function bundleChartSchema(
       if (!isObject(node)) {
         return node;
       }
-      // Ajv checks a `type` beside a `$ref` whatever its options say.
-      const ignoresType = isOld && typeof node.$ref === 'string';
-      const entries = Object.entries(node).filter(
-        ([key]) => !(ignoresType && key === 'type'),
-      );
+      // Up to draft-07 what stands beside a `$ref` is ignored. Ajv's option
+      // for it holds for the root's draft, and never for a `type`.
+      const isIgnored = (key: string) =>
+        isOld &&
+        typeof node.$ref === 'string' &&
+        (key === 'type' || (!isRootOld && !KEPT_WITH_REF.has(key)));
+      const entries = Object.entries(node).filter(([key]) => !isIgnored(key));
       return Object.fromEntries(
         entries.map(([key, value]) => [
           key,
@@ -121,21 +134,33 @@ export function bundleChartSchema(
 
 /**
  * The check of a chart version's schema; `undefined` where the portal cannot
- * run it (a reference to nothing it has, a pattern JavaScript does not take).
+ * run it (a reference to nothing it has). Neither compiling nor checking
+ * throws: the check only informs, and must not take the page with it.
  */
 export function compileValuesCheck(
   answer: Pick<ChartValuesSchema, 'schema' | 'refs'>,
 ): ValuesCheck | undefined {
   try {
-    const validate = ajvFor(answer.schema).compile(
-      bundleChartSchema(answer.schema, answer.refs) as object | boolean,
+    const { schema, isPartial } = checkableSchema(
+      bundleChartSchema(answer.schema, answer.refs),
+      {
+        root: isOldDraft(answer.schema),
+        files: Object.values(answer.refs ?? {}).map(isOldDraft),
+      },
+      FILES_KEY,
     );
-    return ({ defaults, secretValues, values }) => {
-      const merged = layered(defaults, secretValues, values);
-      if (validate(merged)) {
-        return [];
-      }
-      return problemsOf(validate.errors ?? [], secretValues);
+    const validate = ajvFor(answer.schema).compile(schema as object | boolean);
+    return {
+      isPartial,
+      problemsOf: ({ defaults, secretValues, values }) => {
+        try {
+          return validate(merged(merged(defaults, secretValues), values))
+            ? []
+            : problemsOf(validate.errors ?? [], secretValues);
+        } catch {
+          return undefined;
+        }
+      },
     };
   } catch {
     return undefined;
@@ -144,21 +169,25 @@ export function compileValuesCheck(
 
 /**
  * The validator of the schema's draft, with cluster-manager's rules: 2020-12
- * without a `$schema`; up to draft-07 formats are checked and what stands
- * beside a `$ref` is ignored, since 2019-09 neither. cluster-manager
- * compiled the schema already, so it is not checked against its meta-schema.
+ * without a `$schema`; up to draft-07 what stands beside a `$ref` is
+ * ignored. `checkableSchema` leaves only formats that are checked.
+ * cluster-manager compiled the schema already, so it is not checked against
+ * its meta-schema.
  */
 function ajvFor(schema: unknown): Ajv {
   const draft = draftOf(schema);
   const isOld = isOldDraft(schema);
+  // Reached for patterns `checkableSchema` left in only.
+  const regExp = (pattern: string) => goRegExp(pattern) ?? new RegExp(pattern);
+  regExp.code = 'goRegExp';
   const options: Options = {
     allErrors: true,
     strict: false,
     validateSchema: false,
     logger: false,
-    // Go's patterns escape freely (`[a-z\-]`), which the `u` flag refuses.
-    unicodeRegExp: false,
-    validateFormats: isOld,
+    // No `constructor` and `toString` on every mapping.
+    ownProperties: true,
+    code: { regExp },
     ignoreKeywordsWithRef: isOld,
   };
   let ajv: Ajv;
@@ -171,7 +200,17 @@ function ajvFor(schema: unknown): Ajv {
   } else {
     ajv = new Ajv2020(options);
   }
-  return addFormats(ajv);
+  ajv.removeKeyword('multipleOf');
+  ajv.addKeyword({
+    keyword: 'multipleOf',
+    type: 'number',
+    schemaType: 'number',
+    validate: (factor: number, value: number) => isMultipleOf(value, factor),
+    error: {
+      message: ({ schemaCode }) => str`must be multiple of ${schemaCode}`,
+    },
+  });
+  return addFormats(ajv, [...CHECKED_FORMATS]);
 }
 
 function draftOf(schema: unknown): string {
@@ -186,41 +225,45 @@ function isOldDraft(schema: unknown): boolean {
 }
 
 /**
- * The layers merged as Helm merges them: mappings key by key, anything else
- * replaces, and a null removes the key. Without a prototype, so a schema's
- * property `constructor` is not found on every mapping.
+ * A layer merged over the values below as Helm merges it: mappings key by
+ * key, anything else replaces, and a null removes the key. Neither is
+ * changed, and no key, `__proto__` included, is more than a key.
  */
-function layered(...layers: Values[]): Values {
-  const merge = (into: Values, layer: Values) => {
-    for (const [key, value] of Object.entries(layer)) {
-      const current = into[key];
-      if (value === null || value === undefined) {
-        delete into[key];
-      } else if (isObject(value) && isObject(current)) {
-        merge(current, value);
-      } else {
-        into[key] = copied(value);
-      }
+function merged(below: Values, layer: Values): Values {
+  const result = new Map(Object.entries(below));
+  for (const [key, value] of Object.entries(layer)) {
+    const current = result.get(key);
+    if (value === null || value === undefined) {
+      result.delete(key);
+    } else {
+      result.set(
+        key,
+        isObject(value) && isObject(current) ? merged(current, value) : value,
+      );
     }
-    return into;
-  };
-  // The first layer, the chart's defaults, keeps its nulls.
-  const [first, ...rest] = layers;
-  return rest.reduce(merge, copied(first) as Values);
+  }
+  return Object.fromEntries(result);
 }
 
-function copied(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(copied);
-  }
-  if (!isObject(value)) {
-    return value;
-  }
-  const copy: Values = Object.create(null);
-  for (const [key, entry] of Object.entries(value)) {
-    copy[key] = copied(entry);
-  }
-  return copy;
+/**
+ * Whether a number is a multiple of another as written in decimals, exactly
+ * as cluster-manager's validator counts: 0.3 is one of 0.1.
+ */
+function isMultipleOf(value: number, factor: number): boolean {
+  const [a, b] = [decimalOf(value), decimalOf(factor)];
+  const exponent = Math.min(a.exponent, b.exponent);
+  const scaled = ({ digits, exponent: own }: typeof a) =>
+    digits * 10n ** BigInt(own - exponent);
+  return b.digits !== 0n && scaled(a) % scaled(b) === 0n;
+}
+
+function decimalOf(value: number): { digits: bigint; exponent: number } {
+  const [mantissa, exponent = '0'] = String(value).split('e');
+  const [whole, fraction = ''] = mantissa.split('.');
+  return {
+    digits: BigInt(whole + fraction),
+    exponent: Number(exponent) - fraction.length,
+  };
 }
 
 /**

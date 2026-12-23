@@ -6,7 +6,7 @@ export type FixtureChartFiles = {
   values?: string;
   /** `values.schema.json`; none for a chart without one. */
   schema?: {
-    properties: Record<string, { type?: string; $ref?: string }>;
+    properties: Record<string, { type?: string } & Values>;
   } & Values;
   /** The chart's other files the schema references. */
   refs?: Record<string, unknown>;
@@ -113,12 +113,29 @@ const SERVICE_MONITOR_SCHEMA = {
   },
 };
 
+const TENANTS_VALUES = `
+# Who may write logs.
+tenants:
+  - name: bramble-heather
+  - name: nettle-ivy
+`;
+
+/** Objects to compare, and a pattern only Go matches: checked in part. */
+const TENANTS_SCHEMA = {
+  uniqueItems: true,
+  items: {
+    type: 'object',
+    properties: { name: { type: 'string', pattern: '^(?-s).+$' } },
+  },
+};
+
 /**
  * What a chart ships at a version, by the chart's name. Every chart has the
  * same defaults and schema, with one reference to another file of the chart,
  * and `serviceMonitor` from 2.0.0 on, except `ingress-nginx` (no schema),
  * `toolbox-agent` (no `values.yaml`), `prometheus-blackbox-exporter` (a
- * schema with a reference out of the chart) and `grafana-agent` (each file's
+ * schema with a reference out of the chart), `loki` (`tenants`, with a rule
+ * the portal cannot check) and `grafana-agent` (each file's
  * first read fails).
  */
 export function chartValuesFilesOf(
@@ -158,6 +175,15 @@ export function chartValuesFilesOf(
         },
         compileError:
           "refused to load https://schemas.example.org/resources.json: a chart's schema may only reference files inside the chart archive",
+      };
+    case 'loki':
+      return {
+        values: `${files.values}${TENANTS_VALUES}`,
+        schema: {
+          ...files.schema,
+          properties: { ...files.schema.properties, tenants: TENANTS_SCHEMA },
+        },
+        refs: files.refs,
       };
     case 'grafana-agent':
       return { ...files, failsOnce: true };

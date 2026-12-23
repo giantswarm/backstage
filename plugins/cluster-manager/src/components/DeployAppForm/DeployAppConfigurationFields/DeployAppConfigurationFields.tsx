@@ -44,13 +44,15 @@ export function DeployAppConfigurationFields({
     form.chosenVersion,
   );
   const schema = files.schema.data;
-  const completions = useMemo(
-    () =>
-      schema?.compiles
+  const completions = useMemo(() => {
+    try {
+      return schema?.compiles
         ? (bundleChartSchema(schema.schema, schema.refs) as object)
-        : NO_SCHEMA,
-    [schema],
-  );
+        : NO_SCHEMA;
+    } catch {
+      return NO_SCHEMA;
+    }
+  }, [schema]);
   const { chosenVersion } = form;
   return (
     <Flex direction="column" gap="4" ref={form.scope}>

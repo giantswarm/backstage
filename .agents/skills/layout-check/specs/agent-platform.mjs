@@ -1353,6 +1353,12 @@ export default [
       said: /ships no values\.yaml/,
     },
     {
+      name: 'schema checked in part',
+      entity: 'observability-charts',
+      chart: /giantswarm\/loki/,
+      said: /only checked by the review/,
+    },
+    {
       name: 'schema out of the chart',
       entity: 'observability-charts',
       chart: /prometheus-blackbox-exporter/,

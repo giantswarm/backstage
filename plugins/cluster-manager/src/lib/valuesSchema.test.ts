@@ -18,11 +18,13 @@ function problems(
     secretValues?: string;
   } = {},
 ): string[] | undefined {
-  return compileValuesCheck({ schema, refs })?.({
-    defaults: yaml(defaults),
-    secretValues: yaml(secretValues),
-    values: yaml(values),
-  }).map(({ path, message }) => `${path}: ${message}`);
+  return compileValuesCheck({ schema, refs })
+    ?.problemsOf({
+      defaults: yaml(defaults),
+      secretValues: yaml(secretValues),
+      values: yaml(values),
+    })
+    ?.map(({ path, message }) => `${path}: ${message}`);
 }
 
 describe('compileValuesCheck', () => {
@@ -108,14 +110,14 @@ describe('compileValuesCheck', () => {
       $schema,
       definitions: { any: {} },
       properties: {
-        mail: { type: 'string', format: 'email' },
+        host: { type: 'string', format: 'hostname' },
         ref: { $ref: '#/definitions/any', type: 'string' },
       },
     });
-    const values = 'mail: nobody\nref: 1';
+    const values = 'host: no_host\nref: 1';
     expect(
       problems(of('http://json-schema.org/draft-07/schema#'), values),
-    ).toEqual(['/mail: must match format "email"']);
+    ).toEqual(['/host: must match format "hostname"']);
     expect(
       problems(of('https://json-schema.org/draft/2020-12/schema'), values),
     ).toEqual(['/ref: must be string']);
@@ -126,12 +128,154 @@ describe('compileValuesCheck', () => {
     expect(problems(pattern, 'a: b-c')).toEqual([]);
   });
 
-  it('gives no check for a schema JavaScript cannot run', () => {
+  const isPartial = (schemaOf: unknown) =>
+    compileValuesCheck({ schema: schemaOf })?.isPartial;
+
+  it('compares objects in uniqueItems, enum and const', () => {
+    const lists = {
+      properties: {
+        a: { uniqueItems: true },
+        b: { enum: [{ size: 2 }] },
+        c: { const: { z: [1] } },
+      },
+    };
     expect(
-      compileValuesCheck({
-        schema: { properties: { a: { pattern: '(?i)^a$' } } },
+      problems(lists, 'b: { size: 2 }\nc: { z: [1] }', {
+        defaults: 'a: [{ b: 1 }, { b: 2 }]',
       }),
+    ).toEqual([]);
+    expect(problems(lists, 'a: [{ b: 1 }, { b: 1 }]')).toEqual([
+      '/a: must NOT have duplicate items (items ## 0 and 1 are identical)',
+    ]);
+  });
+
+  it('gives no answer, and does not throw, where checking fails', () => {
+    // Ajv calls the values' own valueOf to compare them.
+    expect(
+      problems(
+        { properties: { a: { uniqueItems: true } } },
+        'a: [{ valueOf: 1 }, { valueOf: 1 }]',
+      ),
     ).toBeUndefined();
+  });
+
+  it('takes __proto__ for a key like any other', () => {
+    expect(
+      problems({ additionalProperties: false }, '__proto__: { polluted: 1 }'),
+    ).toEqual(['/: the schema does not know the key __proto__']);
+    expect({}).not.toHaveProperty('polluted');
+  });
+
+  it('counts multipleOf in decimals', () => {
+    const steps = {
+      properties: { a: { multipleOf: 0.1 }, b: { multipleOf: 1e-7 } },
+    };
+    expect(problems(steps, 'a: 0.3\nb: 0.0000003')).toEqual([]);
+    expect(problems(steps, 'a: 10000000000.7')).toEqual([]);
+    expect(problems(steps, 'a: 0.35')).toEqual(['/a: must be multiple of 0.1']);
+  });
+
+  it('matches patterns as Go does', () => {
+    const patterns = {
+      properties: {
+        a: { pattern: '^\\p{L}+$' },
+        b: { pattern: '\\Aabc\\z' },
+      },
+      patternProperties: { '\\Ax-': { type: 'integer' } },
+      additionalProperties: false,
+    };
+    expect(problems(patterns, 'a: äb\nb: abc\nx-a: 1')).toEqual([]);
+    expect(problems(patterns, 'b: abcd\nx-a: b')).toEqual([
+      '/b: must match pattern "\\Aabc\\z"',
+      '/x-a: must be integer',
+    ]);
+    expect(isPartial(patterns)).toBe(false);
+  });
+
+  it('leaves out a pattern JavaScript cannot match, and nothing else', () => {
+    const patterns = {
+      properties: {
+        a: { type: 'string', pattern: '\\Qa.b\\E' },
+        // A key of these names is no rule.
+        pattern: { type: 'string' },
+        format: { type: 'string' },
+      },
+      default: { pattern: '\\Qa\\E' },
+    };
+    expect(problems(patterns, 'a: x')).toEqual([]);
+    expect(problems(patterns, 'a: 1\npattern: 1')).toEqual([
+      '/a: must be string',
+      '/pattern: must be string',
+    ]);
+    expect(isPartial(patterns)).toBe(true);
+    expect(
+      isPartial({ ...patterns, properties: { a: { type: 'string' } } }),
+    ).toBe(false);
+  });
+
+  it.each<[string, object]>([
+    ['not', { not: { pattern: '\\Qa\\E' } }],
+    ['not by $ref', { not: { $ref: '#/$defs/quoted' } }],
+    ['oneOf', { oneOf: [{ pattern: '\\Qa\\E' }, { pattern: '^b$' }] }],
+    ['if', { if: { pattern: '\\Qa\\E' }, then: { const: 'a' } }],
+  ])('reports no mismatch for a rule left out under %s', (_, rule) => {
+    const schemaOf = {
+      $defs: { quoted: { pattern: '\\Qa\\E' } },
+      properties: { v: { ...rule, type: 'string' } },
+    };
+    expect(problems(schemaOf, 'v: b')).toEqual([]);
+    expect(problems(schemaOf, 'v: 1')).toEqual(['/v: must be string']);
+    expect(isPartial(schemaOf)).toBe(true);
+  });
+
+  it('reports no key as additional that a pattern left out may allow', () => {
+    expect(
+      problems(
+        {
+          patternProperties: { '\\Qa.b\\E': {} },
+          additionalProperties: false,
+        },
+        'a.b: 1',
+      ),
+    ).toEqual([]);
+  });
+
+  // Checked against cluster-manager's validator, jsonschema v6.0.3.
+  it.each([
+    ['url', 'svc:80', false],
+    ['byte', 'x', false],
+    ['iso-time', 'x', false],
+    ['email', 'a@localhost', true],
+    ['uri', 'https://ä.example', true],
+    ['regex', '(?i)a', true],
+  ])('refuses nothing for the format %s', (format, value, partial) => {
+    const formats = {
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      properties: { a: { format } },
+    };
+    expect(problems(formats, `a: ${value}`)).toEqual([]);
+    expect(isPartial(formats)).toBe(partial);
+    // Later drafts check no format at all: nothing is left out.
+    expect(isPartial({ ...formats, $schema: undefined })).toBe(false);
+  });
+
+  it("checks a referenced file by its own file's draft", () => {
+    const old = 'http://json-schema.org/draft-07/schema#';
+    const file = {
+      definitions: { any: {} },
+      properties: {
+        ip: { format: 'ipv4' },
+        ref: { $ref: '#/definitions/any', minimum: 5 },
+      },
+    };
+    const refs = (of: object) => ({ refs: { 'f.json': of } });
+    const values = 'ip: x\nref: 1';
+    expect(
+      problems({ $schema: old, $ref: 'f.json' }, values, refs(file)),
+    ).toEqual([]);
+    expect(
+      problems({ $ref: 'f.json' }, values, refs({ $schema: old, ...file })),
+    ).toEqual(['/ip: must match format "ipv4"']);
   });
 
   describe('$ref', () => {

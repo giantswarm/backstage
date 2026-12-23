@@ -57,7 +57,7 @@ export function ValuesSchemaStatus({
   const problems = useMemo(
     () =>
       check && defaultValues && settled
-        ? check({ defaults: defaultValues, ...settled })
+        ? check.problemsOf({ defaults: defaultValues, ...settled })
         : undefined,
     [check, defaultValues, settled],
   );
@@ -90,7 +90,11 @@ export function ValuesSchemaStatus({
       <ChartFileFailure read={defaults} what="the chart's default values" />
     );
   }
-  if (!check || !defaultValues) {
+  // The values are no YAML: their field says so.
+  if (check && defaultValues && (!layers || !settled)) {
+    return null;
+  }
+  if (!check || !problems) {
     return (
       <Note>
         The portal cannot check the values against this chart&apos;s schema: the
@@ -98,14 +102,14 @@ export function ValuesSchemaStatus({
       </Note>
     );
   }
-  // The values are no YAML: their field says so.
-  if (!layers || !problems) {
-    return null;
-  }
   return (
     <Flex direction="column" gap="1" role="status">
       {problems.length === 0 ? (
-        <Note>Valid against the schema of {answer.version}.</Note>
+        <Note>
+          {check.isPartial
+            ? `No mismatch with the schema of ${answer.version} found. Some of its rules are only checked by the review.`
+            : `Valid against the schema of ${answer.version}.`}
+        </Note>
       ) : (
         <Problems problems={problems} version={answer.version} />
       )}

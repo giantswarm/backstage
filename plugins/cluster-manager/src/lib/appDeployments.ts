@@ -17,7 +17,7 @@ import {
   type ClusterManagerInfo,
   type ClusterWriteResult,
 } from './clusterManager';
-import { loadHelmYaml, yamlErrorPlace } from './helmYaml';
+import { loadHelmYaml, SelfReferenceError, yamlErrorPlace } from './helmYaml';
 
 /** `list_chart_versions`: the chart's tags that are a strict semantic version, newest first. */
 export type ChartVersions = {
@@ -353,6 +353,12 @@ export function checkAppValues(
     }
     return { values: text, parsed: parsed as Record<string, unknown> };
   } catch (error) {
+    if (error instanceof SelfReferenceError) {
+      return {
+        parsed: {},
+        problem: `${what} refer to themselves: an alias (*name) stands inside the anchor (&name) it names. They cannot be used like this.`,
+      };
+    }
     return {
       parsed: {},
       problem: secret

@@ -55,12 +55,40 @@ const HELM_YAML_SCHEMA = YAML11_SCHEMA.withTags(
   }),
 );
 
+/** Values with an anchor inside what it names: Helm refuses them. */
+export class SelfReferenceError extends Error {}
+
 /**
  * A values text as Helm reads it, to check it here: what is sent is always
- * the text itself. Throws js-yaml's error, whose message quotes the text.
+ * the text itself. Throws js-yaml's error, whose message quotes the text, or
+ * a `SelfReferenceError`: js-yaml reads such values as endless ones.
  */
 export function loadHelmYaml(text: string): unknown {
-  return load(text, { schema: HELM_YAML_SCHEMA });
+  const values = load(text, { schema: HELM_YAML_SCHEMA });
+  if (containsItself(values)) {
+    throw new SelfReferenceError('The YAML refers to itself.');
+  }
+  return values;
+}
+
+function containsItself(
+  value: unknown,
+  above = new Set<unknown>(),
+  done = new Set<unknown>(),
+): boolean {
+  if (typeof value !== 'object' || value === null || done.has(value)) {
+    return false;
+  }
+  if (above.has(value)) {
+    return true;
+  }
+  above.add(value);
+  const found = Object.values(value).some(entry =>
+    containsItself(entry, above, done),
+  );
+  above.delete(value);
+  done.add(value);
+  return found;
 }
 
 /** Where a YAML error is, ` at line 2, column 5`, without any of the text. */
