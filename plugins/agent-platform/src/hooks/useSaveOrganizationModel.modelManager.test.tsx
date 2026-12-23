@@ -541,6 +541,8 @@ describe('useSaveOrganizationModel through model-manager', () => {
         },
       },
     );
-    expect(half.error?.message).toContain('endpoint and its key are saved');
+    expect(half.error?.message).toMatch(
+      /endpoint and its key are saved.*Reload the page.*unavailable/,
+    );
   });
 });

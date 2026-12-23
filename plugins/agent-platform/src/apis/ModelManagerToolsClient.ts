@@ -210,7 +210,7 @@ export function createModel(
   musterApi: Pick<MusterApi, 'callTool' | 'listTools'>,
   installation: string,
   args: ModelWriteTarget &
-    ModelFields & { provider: string; projectID?: string } & (
+    ModelFields & { provider: string; model: string; projectID?: string } & (
       | { requestId: string }
       | { credential: { name: string; key: string } }
       | { noCredential: true }

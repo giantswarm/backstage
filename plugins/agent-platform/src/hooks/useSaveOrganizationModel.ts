@@ -660,7 +660,9 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       } catch (error) {
         await invalidateModelReads(queryClient, installation, namespace);
         throw new Error(
-          `The endpoint and its key are saved, but the other changes are not. ${(error as Error).message}`,
+          // The form still compares with the former endpoint, so a second save
+          // from it would ask for the key again.
+          `The endpoint and its key are saved, but the other changes are not. Reload the page before you save them again. ${(error as Error).message}`,
           { cause: error },
         );
       }
