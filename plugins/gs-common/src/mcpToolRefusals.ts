@@ -50,12 +50,14 @@ export type AgentManagerRefusalCode =
 
 /**
  * model-manager's refusals, by the status word its tools prefix them with;
- * `does_not_fit` is the fit check's verdict on a model for a backend.
+ * `does_not_fit` is the fit check's verdict on a model for a backend, and
+ * `already_exists` a new model whose name is taken.
  */
 export const MODEL_MANAGER_REFUSAL_CODES = [
   'not_found',
   'invalid_request',
   'conflict',
+  'already_exists',
   'forbidden',
   'unsupported',
   'does_not_fit',

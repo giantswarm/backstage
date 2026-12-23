@@ -4,6 +4,7 @@ export {
   setSignedInConfig,
   subscribeSignedInConfig,
   useSignedInConfig,
+  useCredentialPages,
   __resetSignedInConfigForTests,
   type UseSignedInConfigResult,
 } from './signedInConfig';

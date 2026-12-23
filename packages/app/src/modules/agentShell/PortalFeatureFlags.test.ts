@@ -6,6 +6,7 @@ import {
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { AGENT_SHELL_FLAG } from './predicates';
 import { PLATFORM_SECTION_FLAG } from './platformSection';
+import { SOFTWARE_SECTION_FLAG } from './softwareSection';
 import {
   FIXTURE_ORGANIZATIONS_STARTED,
   PortalFeatureFlags,
@@ -207,6 +208,42 @@ describe('PortalFeatureFlags', () => {
         flagsWith({
           gs: { features: { platformSection: { enabled: false } } },
         }).isActive(PLATFORM_SECTION_FLAG),
+      ).toBe(false);
+    });
+  });
+
+  describe('the Software section flag', () => {
+    function flagsWith(data: object) {
+      return new PortalFeatureFlags(
+        mockApis.config({ data }),
+        mockApis.featureFlags({
+          initialStates: { [SOFTWARE_SECTION_FLAG]: FeatureFlagState.Active },
+        }),
+      );
+    }
+
+    it('is off by default, whatever the browser holds', () => {
+      expect(flagsWith({}).isActive(SOFTWARE_SECTION_FLAG)).toBe(false);
+    });
+
+    it('follows gs.features.softwareSection.enabled', () => {
+      expect(
+        flagsWith({
+          gs: { features: { softwareSection: { enabled: true } } },
+        }).isActive(SOFTWARE_SECTION_FLAG),
+      ).toBe(true);
+      expect(
+        flagsWith({
+          gs: { features: { softwareSection: { enabled: false } } },
+        }).isActive(SOFTWARE_SECTION_FLAG),
+      ).toBe(false);
+    });
+
+    it('is independent of the Platform section', () => {
+      expect(
+        flagsWith({
+          gs: { features: { platformSection: { enabled: true } } },
+        }).isActive(SOFTWARE_SECTION_FLAG),
       ).toBe(false);
     });
   });

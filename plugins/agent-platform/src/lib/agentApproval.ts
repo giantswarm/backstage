@@ -496,13 +496,17 @@ export function approvalSummary(
 
 /**
  * What of an agent its approval save is composed from — its tool list, the
- * default, the grants and the release generation — as one comparable key:
- * a save stops when it changed since the form read it.
+ * default, the grants and the release etag and generation — as one
+ * comparable key: a save stops when it changed since the form read it.
  */
 export function approvalStateKey(
   agent: Pick<
     AgentManagerAgent,
-    typeof TOOL_LIST_FIELD | 'defaultApproval' | 'grants' | 'generation'
+    | typeof TOOL_LIST_FIELD
+    | 'defaultApproval'
+    | 'grants'
+    | 'generation'
+    | 'etag'
   >,
 ): string {
   const grants = (agent.grants ?? [])
@@ -519,6 +523,7 @@ export function approvalStateKey(
     default: agent.defaultApproval ?? null,
     grants,
     generation: agent.generation ?? null,
+    etag: agent.etag ?? null,
   });
 }
 

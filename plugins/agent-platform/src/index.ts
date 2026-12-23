@@ -7,6 +7,7 @@ export {
 export { useOrganizationsAvailable } from './components/OrganizationDirectoryProvider';
 export { AgentTagSource, SkillTagSource } from './components/TagSources';
 export { RecentSessions } from './components/RecentSessions';
+export { SessionPanelGate } from './components/PortalSessionPanel';
 export type { RecentSessionsProps } from './components/RecentSessions';
 export { AgentAvatar } from './components/AgentAvatar';
 export { PHONE_FULL_SCREEN_DIALOG } from './components/NewSessionDialog';
@@ -61,6 +62,7 @@ export {
   useCanAddSkill,
 } from './components/CustomizeSkillsPanel';
 export type { CustomizeSkillsPanelProps } from './components/CustomizeSkillsPanel';
+export { CustomizeCredentialsPanel } from './components/CustomizeCredentialsPanel';
 export { CustomizeModelsPanel } from './components/CustomizeModelsPanel';
 export { CustomizeNetworkPoliciesPanel } from './components/CustomizeNetworkPoliciesPanel';
 export { ModelHostingEntry } from './components/ModelHostingEntry';
@@ -73,6 +75,7 @@ export type { CustomizeWorkspacesPanelProps } from './components/CustomizeWorksp
 export { WorkspaceOrganizationSelect } from './components/WorkspaceOrganizationSelect';
 export { CustomizeToolchainsPanel } from './components/CustomizeToolchainsPanel';
 export type { CustomizeToolchainsPanelProps } from './components/CustomizeToolchainsPanel';
+export type { CustomizeCredentialsPanelProps } from './components/CustomizeCredentialsPanel';
 export type { CustomizeModelsPanelProps } from './components/CustomizeModelsPanel';
 export type { CustomizeNetworkPoliciesPanelProps } from './components/CustomizeNetworkPoliciesPanel';
 export { CustomizeModelPage } from './components/CustomizeModelPage';

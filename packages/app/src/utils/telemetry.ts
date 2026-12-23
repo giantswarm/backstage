@@ -12,13 +12,21 @@ import {
 import { ORGANIZATION_CONNECTOR_SEGMENT } from '@giantswarm/backstage-plugin-muster-react';
 import { CUSTOMIZE_TAB_IDS } from '../modules/agentShell/customizeTabIds';
 import { PLATFORM_TAB_IDS } from '../modules/agentShell/platformTabIds';
-import { PLATFORM_CLUSTER_PAGE_TABS } from '@giantswarm/backstage-plugin-gs';
+import { SOFTWARE_TAB_IDS } from '../modules/agentShell/softwareTabIds';
+import {
+  PLATFORM_CLUSTER_PAGE_TABS,
+  SOFTWARE_APP_PAGE_TABS,
+  SOFTWARE_CATALOG_ENTITY_PAGE_TABS,
+} from '@giantswarm/backstage-plugin-gs';
 
 /** The `/customize/:tab` tabs, a fixed set safe to report as a view. */
 const CUSTOMIZE_TABS: ReadonlySet<string> = new Set(CUSTOMIZE_TAB_IDS);
 
 /** The `/platform/:tab` tabs, a fixed set safe to report as a view. */
 const PLATFORM_TABS: ReadonlySet<string> = new Set(PLATFORM_TAB_IDS);
+
+/** The `/software/:tab` tabs, a fixed set safe to report as a view. */
+const SOFTWARE_TABS: ReadonlySet<string> = new Set(SOFTWARE_TAB_IDS);
 
 /**
  * A Platform cluster page's tabs below its own address (Overview, the index,
@@ -28,6 +36,59 @@ const PLATFORM_TABS: ReadonlySet<string> = new Set(PLATFORM_TAB_IDS);
 const PLATFORM_CLUSTER_TABS: ReadonlySet<string> = new Set(
   PLATFORM_CLUSTER_PAGE_TABS.map(tab => tab.path).filter(Boolean),
 );
+
+/**
+ * A Software app page's tabs below its own address (Overview, the index,
+ * left out), from the page's own list.
+ */
+const SOFTWARE_APP_TABS: ReadonlySet<string> = new Set(
+  SOFTWARE_APP_PAGE_TABS.map(tab => tab.path as string).filter(Boolean),
+);
+
+/**
+ * A Software catalog entity page's tabs below its own address (Overview,
+ * the index, left out), from the page's own list.
+ */
+const SOFTWARE_CATALOG_ENTITY_TABS: ReadonlySet<string> = new Set(
+  SOFTWARE_CATALOG_ENTITY_PAGE_TABS.map(tab => tab.path as string).filter(
+    Boolean,
+  ),
+);
+
+/**
+ * The catalog's own kinds, safe to report in an entity page's route; any
+ * other kind (a catalog may define its own) reports as `:kind`.
+ */
+const CATALOG_KINDS: ReadonlySet<string> = new Set([
+  'component',
+  'api',
+  'system',
+  'domain',
+  'resource',
+  'group',
+  'user',
+  'template',
+  'location',
+]);
+
+/**
+ * The kinds of a workload only Mimir reports, whose address in the Software
+ * section names its cluster (`<installation>/<kind>/<cluster>/<namespace>/
+ * <name>`); an App's or a HelmRelease's names none. Every kind is a fixed
+ * set, safe to report in the route.
+ */
+const SOFTWARE_WORKLOAD_KINDS: ReadonlySet<string> = new Set([
+  'deployment',
+  'statefulset',
+  'daemonset',
+]);
+
+/** The steps of deploying an app after its first, `/software/apps/deploy/<step>`. */
+const DEPLOY_APP_STEPS: ReadonlySet<string> = new Set([
+  'cluster',
+  'configuration',
+  'review',
+]);
 
 /** The steps of creating a cluster after its first, `/platform/clusters/new/<step>`. */
 const NEW_CLUSTER_STEPS: ReadonlySet<string> = new Set(['review']);
@@ -554,21 +615,25 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
       break;
     }
 
-    // An organization's connector's tool settings, the same wizard's Test &
-    // Tools step under its own address (`…/-/<namespace>/<server>/edit/test`),
-    // its one step: the same page and view as any edit's.
+    // An organization's connector's edit, the same wizard's steps under its
+    // own address (`…/-/<namespace>/<server>/edit[/<step>]`): the same page
+    // and views as any edit's.
     case segments[0] === 'customize' &&
       segments[1] === 'connectors' &&
       segments[3] === ORGANIZATION_CONNECTOR_SEGMENT &&
-      segments.length === 8 &&
       segments[6] === 'edit' &&
-      segments[7] === 'test':
+      (segments.length === 7 ||
+        (segments.length === 8 &&
+          (segments[7] === 'sign-in' || segments[7] === 'test'))): {
+      const step = segments[7] as 'sign-in' | 'test' | undefined;
       payload = {
         page: 'Connector registration',
-        view: CONNECTOR_WIZARD_STEP_VIEWS.test,
+        view: step ? CONNECTOR_WIZARD_STEP_VIEWS[step] : 'server',
       };
-      route = `/customize/connectors/:installation/${ORGANIZATION_CONNECTOR_SEGMENT}/:namespace/:server/edit/test`;
+      const base = `/customize/connectors/:installation/${ORGANIZATION_CONNECTOR_SEGMENT}/:namespace/:server/edit`;
+      route = step ? `${base}/${step}` : base;
       break;
+    }
 
     // A tool's page beneath its connector, in either address form
     // (`CONNECTOR_ADDRESSES`), with its tab as the view (never its name). Its
@@ -950,6 +1015,22 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
       break;
     }
 
+    // An environment's page in the Platform section
+    // (`/platform/environments/<installation>`), the installation in no
+    // attribute. Anything below it only redirects.
+    case /^\/platform\/environments\/[^/]+(\/.*)?$/.test(pathname): {
+      const rest = segments.slice(3).join('/');
+      payload =
+        rest === ''
+          ? { page: 'Platform environment' }
+          : { page: 'Platform environment', view: 'redirect' };
+      route =
+        rest === ''
+          ? '/platform/environments/:installation'
+          : '/platform/environments/:installation/*';
+      break;
+    }
+
     // The shell's Platform section, where a deployment turned it on: the
     // bare path redirects to its first tab, Clusters. Any other address
     // only redirects to it.
@@ -960,6 +1041,83 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
         view: PLATFORM_TABS.has(tab) ? tab : 'redirect',
       };
       route = tabRoute('/platform', tab, PLATFORM_TABS);
+      break;
+    }
+
+    // Deploying a catalog app in the Software section, a wizard:
+    // `/software/apps/deploy[/<step>]`, the entity in the query string, in
+    // no attribute. Its step goes in `view`; an unknown step redirects to
+    // the first. Before an app's page, whose installation segment `deploy`
+    // is reserved for it.
+    case pathname === '/software/apps/deploy' ||
+      pathname.startsWith('/software/apps/deploy/'): {
+      const step = segments.slice(3).join('/');
+      let view = 'redirect';
+      if (step === '') {
+        view = 'apps/deploy';
+      } else if (DEPLOY_APP_STEPS.has(step)) {
+        view = `apps/deploy/${step}`;
+      }
+      payload = { page: 'Software', view };
+      route = tabRoute('/software/apps/deploy', step, DEPLOY_APP_STEPS);
+      break;
+    }
+
+    // An app's page in the Software section: its kind, a fixed set, in the
+    // route, the other segments in no attribute; its tab goes in `view`, a
+    // closed set; Overview, the index, carries none.
+    case /^\/software\/apps\/[^/]+\/(app|helmrelease)\/[^/]+\/[^/]+(\/.*)?$/.test(
+      pathname,
+    ) ||
+      /^\/software\/apps\/[^/]+\/(deployment|statefulset|daemonset)\/[^/]+\/[^/]+\/[^/]+(\/.*)?$/.test(
+        pathname,
+      ): {
+      const kind = segments[3];
+      const isWorkload = SOFTWARE_WORKLOAD_KINDS.has(kind);
+      const base = isWorkload
+        ? `/software/apps/:installation/${kind}/:cluster/:namespace/:name`
+        : `/software/apps/:installation/${kind}/:namespace/:name`;
+      const tab = segments.slice(isWorkload ? 7 : 6).join('/');
+      payload =
+        tab === ''
+          ? { page: 'Software app' }
+          : {
+              page: 'Software app',
+              view: SOFTWARE_APP_TABS.has(tab) ? tab : 'redirect',
+            };
+      route = tabRoute(base, tab, SOFTWARE_APP_TABS);
+      break;
+    }
+
+    // A catalog entity's page in the Software section: its kind in the
+    // route where it is one of the catalog's own, the namespace and name in
+    // no attribute; its tab goes in `view`, a closed set; Overview, the
+    // index, carries none.
+    case /^\/software\/catalog\/[^/]+\/[^/]+\/[^/]+(\/.*)?$/.test(pathname): {
+      const kind = segments[2];
+      const base = `/software/catalog/${CATALOG_KINDS.has(kind) ? kind : ':kind'}/:namespace/:name`;
+      const tab = segments.slice(5).join('/');
+      payload =
+        tab === ''
+          ? { page: 'Software catalog entity' }
+          : {
+              page: 'Software catalog entity',
+              view: SOFTWARE_CATALOG_ENTITY_TABS.has(tab) ? tab : 'redirect',
+            };
+      route = tabRoute(base, tab, SOFTWARE_CATALOG_ENTITY_TABS);
+      break;
+    }
+
+    // The shell's Software section, where a deployment turned it on: the
+    // bare path redirects to its first tab, Apps. Any other address only
+    // redirects to it.
+    case pathname === '/software' || pathname.startsWith('/software/'): {
+      const tab = segments.slice(1).join('/');
+      payload = {
+        page: 'Software',
+        view: SOFTWARE_TABS.has(tab) ? tab : 'redirect',
+      };
+      route = tabRoute('/software', tab, SOFTWARE_TABS);
       break;
     }
 

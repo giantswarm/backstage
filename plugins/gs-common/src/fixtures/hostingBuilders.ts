@@ -360,7 +360,7 @@ const ZONES = ['eu-central-1a', 'eu-central-1b', 'eu-central-1c'];
 /** What a backend shows on Running models, by its state. */
 const MODEL_BACKEND_SHOWS: Record<ModelBackendState, string> = {
   kserve:
-    'A KServe backend, Registered by cluster-manager, with its endpoint and Remove backend.',
+    'A KServe backend, Registered by cluster-manager, with its endpoint and no Remove backend.',
   ollama:
     'An Ollama host, Registered from the portal, with its version and endpoint.',
   ollamaUnhealthy:

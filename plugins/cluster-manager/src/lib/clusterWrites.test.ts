@@ -55,6 +55,52 @@ describe('judgeModes', () => {
     expect(dryRun).toHaveBeenCalledTimes(2);
   });
 
+  it('runs the dry runs one after the other, Commit first, when sequential', async () => {
+    const order: string[] = [];
+    let running = 0;
+    const dryRun = jest.fn(async (mode: WriteMode) => {
+      running += 1;
+      expect(running).toBe(1);
+      order.push(`start ${mode}`);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      order.push(`end ${mode}`);
+      running -= 1;
+      return { ...RESULT, mode };
+    });
+    const verdicts = await judgeModes(dryRun, true, { sequential: true });
+    expect(order).toEqual([
+      'start commit',
+      'end commit',
+      'start apply',
+      'end apply',
+    ]);
+    expect(preferredMode(verdicts)).toBe('commit');
+  });
+
+  it('stops at a dry run whose error stopOn takes, asking no other, and throws it', async () => {
+    const withheld = new Error('withheld');
+    const dryRun = jest.fn(async (mode: WriteMode) => {
+      if (mode === 'commit') {
+        throw withheld;
+      }
+      return { ...RESULT, mode };
+    });
+    await expect(
+      judgeModes(dryRun, true, {
+        sequential: true,
+        stopOn: error => error === withheld,
+      }),
+    ).rejects.toBe(withheld);
+    expect(dryRun).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs Deploy alone when sequential and Commit is not offered', async () => {
+    const dryRun = jest.fn(answering({}));
+    const verdicts = await judgeModes(dryRun, false, { sequential: true });
+    expect(dryRun).toHaveBeenCalledTimes(1);
+    expect(modeBlocker(verdicts.commit)).toBe(COMMIT_NOT_OFFERED);
+  });
+
   it('never calls mode commit where the installation does not offer it', async () => {
     const dryRun = jest.fn(answering({}));
     const verdicts = await judgeModes(dryRun, false);

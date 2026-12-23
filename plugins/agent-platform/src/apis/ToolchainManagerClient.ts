@@ -9,6 +9,8 @@ import {
   type AddSourceResult,
   type BuildStatusResult,
   type CreateToolchainResult,
+  type DeprecateToolchainInput,
+  type DeprecateToolchainResult,
   type PackageSearch,
   type ToolchainDescribeResult,
   type ToolchainList,
@@ -21,7 +23,7 @@ import {
   callManagerTool,
   providerAppGrantsOf,
   type ManagerErrors,
-} from '../lib/managerToolCall';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 const TOOLCHAIN_MANAGER_ERRORS: ManagerErrors = {
   classify: classifyToolchainManagerError,
@@ -52,6 +54,7 @@ export class ToolchainManagerClient {
   private async call<T>(
     tool: ToolchainManagerTool,
     args: Record<string, unknown>,
+    urlElicitation = false,
   ): Promise<T> {
     try {
       return await callManagerTool<T>(
@@ -60,6 +63,7 @@ export class ToolchainManagerClient {
         toolchainManagerToolName(tool),
         args,
         TOOLCHAIN_MANAGER_ERRORS,
+        urlElicitation ? { urlElicitation: true } : undefined,
       );
     } catch (error) {
       const apps = providerAppGrantsOf(error);
@@ -99,6 +103,16 @@ export class ToolchainManagerClient {
     return this.call<ToolchainDescribeResult>(
       TOOLCHAIN_MANAGER_TOOLS.describeToolchain,
       { ...input },
+    );
+  }
+
+  deprecateToolchain(
+    input: DeprecateToolchainInput,
+  ): Promise<DeprecateToolchainResult> {
+    return this.call<DeprecateToolchainResult>(
+      TOOLCHAIN_MANAGER_TOOLS.deprecateToolchain,
+      { ...input, confirm: true },
+      true,
     );
   }
 

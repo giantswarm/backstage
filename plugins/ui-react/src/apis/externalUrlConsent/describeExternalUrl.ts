@@ -101,3 +101,40 @@ export function describeExternalUrl(
     warnings,
   };
 }
+
+/** An installation's credential-api origin, where API keys are entered. */
+export type CredentialPage = {
+  /** The installation's name, as `gs.installations` keys it. */
+  installation: string;
+  /** The credential-api origin: scheme, host and port. */
+  origin: string;
+};
+
+/** The heading shown on an address that is an installation's credential page. */
+export function credentialPageText(page: CredentialPage): string {
+  return `Credential page of ${page.installation}`;
+}
+
+/**
+ * The credential page `href` is on (scheme, host and port all equal), or
+ * `undefined` for any other address. `href` is an address as
+ * {@link describeExternalUrl} serializes it.
+ */
+export function credentialPageFor(
+  href: string,
+  credentialPages: readonly CredentialPage[],
+): CredentialPage | undefined {
+  let origin: string;
+  try {
+    origin = new URL(href).origin;
+  } catch {
+    return undefined;
+  }
+  return credentialPages.find(page => {
+    try {
+      return new URL(page.origin).origin === origin;
+    } catch {
+      return false;
+    }
+  });
+}

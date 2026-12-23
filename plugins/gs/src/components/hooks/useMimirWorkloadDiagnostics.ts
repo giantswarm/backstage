@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { type PodSelection, selectPods } from './podSelection';
 import {
   useMimirQuery,
   MimirQueryResponse,
@@ -91,6 +92,34 @@ export function workloadDiagnosticsQueries(
   };
 }
 
+/**
+ * The same queries for the pods a selection names ({@link PodSelection}),
+ * joined on their owners or matched by name, for the Software section's
+ * pages; the classic pages keep {@link workloadDiagnosticsQueries}.
+ */
+export function workloadDiagnosticsQueriesOfPods(
+  clusterName: string | undefined,
+  namespace: string | undefined,
+  name: string,
+  pods: PodSelection,
+) {
+  const scope = `cluster_id="${clusterName}",namespace="${namespace}"`;
+  const of = (select: (extra: string) => string) => selectPods(pods, select);
+  return {
+    waitingQuery: of(
+      extra =>
+        `${KubePodContainerStatusWaitingReason.name}{${scope}${extra}} == 1`,
+    ),
+    terminatedQuery: of(
+      extra =>
+        `${KubePodContainerStatusTerminatedReason.name}{${scope}${extra}} == 1`,
+    ),
+    restartsQuery: `sum by (container) (${of(extra => `${KubePodContainerStatusRestartsTotal.name}{${scope}${extra}}`)})`,
+    phasesQuery: `count by (phase) (${of(extra => `${KubePodStatusPhase.name}{${scope}${extra}} == 1`)})`,
+    conditionsQuery: `${KubeDeploymentStatusCondition.name}{cluster_id="${clusterName}",namespace="${namespace}",deployment="${name}"} == 1`,
+  };
+}
+
 export function useMimirWorkloadDiagnostics(options: {
   installationName: string;
   clusterName: string | undefined;
@@ -98,6 +127,13 @@ export function useMimirWorkloadDiagnostics(options: {
   name: string;
   kind: string;
   enabled?: boolean;
+  /**
+   * The pods to ask about, for the Software section's pages; by default,
+   * as the classic pages ask, any pod named `<name>-…`.
+   */
+  pods?: PodSelection;
+  /** Read again this often, while the tab is visible; not by default. */
+  refetchInterval?: number | false;
 }): WorkloadDiagnostics {
   const {
     installationName,
@@ -106,6 +142,8 @@ export function useMimirWorkloadDiagnostics(options: {
     name,
     kind,
     enabled = true,
+    pods,
+    refetchInterval,
   } = options;
 
   const isEnabled = Boolean(enabled && clusterName && namespace && name);
@@ -115,7 +153,9 @@ export function useMimirWorkloadDiagnostics(options: {
     restartsQuery,
     phasesQuery,
     conditionsQuery,
-  } = workloadDiagnosticsQueries(clusterName, namespace, name);
+  } = pods
+    ? workloadDiagnosticsQueriesOfPods(clusterName, namespace, name, pods)
+    : workloadDiagnosticsQueries(clusterName, namespace, name);
 
   const {
     data: waitingData,
@@ -125,6 +165,7 @@ export function useMimirWorkloadDiagnostics(options: {
     installationName,
     query: waitingQuery,
     enabled: isEnabled,
+    refetchInterval,
   });
 
   const {
@@ -135,6 +176,7 @@ export function useMimirWorkloadDiagnostics(options: {
     installationName,
     query: terminatedQuery,
     enabled: isEnabled,
+    refetchInterval,
   });
 
   const {
@@ -145,6 +187,7 @@ export function useMimirWorkloadDiagnostics(options: {
     installationName,
     query: restartsQuery,
     enabled: isEnabled,
+    refetchInterval,
   });
 
   const {
@@ -155,6 +198,7 @@ export function useMimirWorkloadDiagnostics(options: {
     installationName,
     query: phasesQuery,
     enabled: isEnabled,
+    refetchInterval,
   });
 
   const {
@@ -165,6 +209,7 @@ export function useMimirWorkloadDiagnostics(options: {
     installationName,
     query: conditionsQuery,
     enabled: isEnabled && kind === 'deployment',
+    refetchInterval,
   });
 
   return useMemo(

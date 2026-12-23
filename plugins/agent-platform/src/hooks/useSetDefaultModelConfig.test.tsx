@@ -12,6 +12,7 @@ import type { OrganizationListing } from '../lib/organizations';
 import { useSetDefaultModelConfig } from './useSetDefaultModelConfig';
 
 const mockCallTool = jest.fn();
+const mockDescribeModelManagerTool = jest.fn();
 const analyticsApi = mockApis.analytics.mock();
 const mockDescribeTool = jest.fn(async () => ({
   inputSchema: {
@@ -38,7 +39,10 @@ jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
         ? { namespaces: { default: 'kagent', managed: [] }, ...answer }
         : answer;
     },
-    describeTool: mockDescribeTool,
+    describeTool: async (...args: unknown[]) =>
+      args[0] === 'x_model-manager_set_default_model'
+        ? mockDescribeModelManagerTool(...args)
+        : (mockDescribeTool as jest.Mock)(...args),
   }),
 }));
 let mockDirectoryFailure: string | undefined;
@@ -88,6 +92,7 @@ beforeEach(() => {
   mockDirectoryFailure = undefined;
   mockListing = undefined;
   mockCallTool.mockReset();
+  mockDescribeModelManagerTool.mockReset();
   analyticsApi.captureEvent.mockClear();
 });
 
@@ -106,7 +111,10 @@ it('sets the installation default through agent-manager without a credential val
       requestId: expect.any(String),
     },
     'gazelle',
-    { urlElicitation: true, waitForPage: true },
+    {
+      urlElicitation: true,
+      pagePurpose: expect.any(Function),
+    },
   );
   expect(analyticsApi.captureEvent).toHaveBeenCalledTimes(1);
   expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
@@ -153,7 +161,10 @@ it("moves the mark of an organization's public model by the organization's name 
       requestId: expect.any(String),
     },
     'gazelle',
-    { urlElicitation: true, waitForPage: true },
+    {
+      urlElicitation: true,
+      pagePurpose: expect.any(Function),
+    },
   );
 });
 
@@ -181,7 +192,9 @@ it('refuses a manager without the model credential contract before issuing a wri
       result.current.setDefault({ modelConfig: model }),
     ).rejects.toThrow('model credential operations');
   });
-  expect(mockCallTool).not.toHaveBeenCalled();
+  expect(mockCallTool.mock.calls.map(([tool]) => tool)).toEqual([
+    'x_model-manager_list_models',
+  ]);
   expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
 });
 
@@ -295,7 +308,10 @@ describe('in an organization applied from git, where agent-manager opens pull re
       'x_agent-manager_set_organization_model',
       expect.objectContaining({ default: true, mode: 'commit' }),
       'gazelle',
-      { urlElicitation: true, waitForPage: true },
+      {
+        urlElicitation: true,
+        pagePurpose: expect.any(Function),
+      },
     );
     expect(saved).toEqual({ commit: PULL_REQUEST });
     await waitFor(() =>
@@ -315,4 +331,26 @@ describe('in an organization applied from git, where agent-manager opens pull re
     )!;
     expect(args).not.toHaveProperty('mode');
   });
+});
+
+it('sets the default through Model Manager when the model operation is available', async () => {
+  mockDescribeModelManagerTool.mockResolvedValue({
+    inputSchema: { properties: { name: {}, organization: {} } },
+  });
+  mockCallTool.mockImplementation(async (tool: string) =>
+    tool === 'x_model-manager_get_model' ? { namespace: 'kagent' } : {},
+  );
+  const { result } = setup();
+  await act(async () => {
+    await result.current.setDefault({ modelConfig: model });
+  });
+  expect(mockCallTool).toHaveBeenCalledWith(
+    'x_model-manager_set_default_model',
+    { name: 'sonnet' },
+    'gazelle',
+    expect.objectContaining({ urlElicitation: true }),
+  );
+  expect(mockCallTool.mock.calls.map(([tool]) => tool)).not.toContain(
+    'x_agent-manager_set_organization_model',
+  );
 });

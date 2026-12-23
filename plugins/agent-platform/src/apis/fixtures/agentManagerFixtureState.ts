@@ -6,6 +6,7 @@ import {
   INCOMPLETE_MODEL,
   INCOMPLETE_MODEL_INSTALLATION,
   INCOMPLETE_ORGANIZATION_MODEL,
+  SHARED_KEY_MODEL,
   UNUSED_VERTEX_MODEL,
   type FixtureModelConfig,
   FOREIGN_ORGANIZATION,
@@ -35,6 +36,7 @@ import type {
   AgentManagerAgent,
   AgentToolEntry,
   AgentManagerEgressPolicy,
+  OrganizationEgressPolicyRequest,
   AgentManagerModelConfig,
   AgentManifests,
   AgentSpec,
@@ -75,6 +77,8 @@ import {
   type OrganizationUpdateResult,
 } from '../../lib/organizations';
 import {
+  FIXTURE_CODING_HARNESS,
+  FIXTURE_CODING_HARNESS_EGRESS,
   FIXTURE_HARNESS,
   FIXTURE_MODEL_CONFIG,
   FIXTURE_TOOLSET,
@@ -82,6 +86,7 @@ import {
   agentObjectOf,
   carrierObjectOf,
   fixtureAdminsOf,
+  codingHarnessObjectOf,
   harnessObjectOf,
   isGitOpsUnconfirmed,
   isVertexProvider,
@@ -137,6 +142,38 @@ import type {
 /** How long the controller takes to reach a verdict on a written agent. */
 export const SETTLE_MS = 4000;
 
+/**
+ * The installation whose agent-manager reports an agent's `generation` but no
+ * `etag` (the 4.x line, before giantswarm/agent-manager#705): its writes take
+ * `expectedGeneration` alone. The other installations with tool approval
+ * report both and take either; the one without tool approval reports
+ * neither.
+ */
+export const WITHOUT_AGENT_ETAG = INCOMPLETE_MODEL_INSTALLATION;
+
+/**
+ * The agent's etag as agent-manager builds it (`k8s.ETag` of its
+ * HelmRelease): weak, from the release's uid and its generation, so a
+ * release deleted and created again under the same name has another.
+ * Opaque to the portal.
+ */
+function etagOf(agent: {
+  namespace: string;
+  name: string;
+  uid?: string;
+  generation?: number;
+}) {
+  const uid = agent.uid ?? `${agent.namespace}/${agent.name}`;
+  return `W/"${uid}-${agent.generation ?? 1}"`;
+}
+
+/** A new release's uid: never one a release had before. */
+let releasesCreated = 0;
+function newReleaseUid(): string {
+  releasesCreated += 1;
+  return `release-${releasesCreated}`;
+}
+
 /** The stages of an erase the operator goes through, one per {@link SETTLE_MS}. */
 export const ERASURE_STEPS = ['sessions', 'agents', 'namespace'] as const;
 
@@ -154,6 +191,7 @@ export {
   INCOMPLETE_MODEL,
   INCOMPLETE_MODEL_INSTALLATION,
   INCOMPLETE_ORGANIZATION_MODEL,
+  SHARED_KEY_MODEL,
   UNUSED_VERTEX_MODEL,
 };
 
@@ -199,6 +237,7 @@ const ORGANIZATION_GROUP = 'security.giantswarm.io';
 const ADMIN_WRITES = new Set([
   'rbac.authorization.k8s.io/rolebindings',
   '/secrets',
+  'api.kagent.dev/egresspolicies',
 ]);
 
 /** The Secrets agent-manager owns, and writes, in the installation namespace. */
@@ -224,6 +263,8 @@ export function refusal(code: string, message: string): Error {
 }
 
 type StoredAgent = FixtureAgentRecord & {
+  /** The release's uid when the fixture created it; the data set's agents go by name. */
+  uid?: string;
   /** When the agent was created; the data set's creation time if unset. */
   createdAt?: string;
   /** When the last write was made. */
@@ -252,6 +293,7 @@ const SET_APPROVAL_ARGS = new Set([
   'settings',
   'default',
   'expectedGeneration',
+  'etag',
   'mode',
   'dryRun',
   'force',
@@ -572,6 +614,14 @@ function organizationPullRequest(
   };
 }
 
+/** The pull request a model-manager write opens in mode commit. */
+function modelManagerPullRequest(action: string, name: string) {
+  return {
+    ...organizationPullRequest('update', name),
+    branch: `model-manager/${action}-${name}`,
+  };
+}
+
 /**
  * The answer of a key replacement in mode commit: the pull request that
  * carries the encrypted value, never merged, so nothing live changes.
@@ -737,6 +787,31 @@ function seedUnconfirmed(agents: Map<string, StoredAgent>): void {
   }
 }
 
+/**
+ * The agent the data set marks `codingHarness` runs on
+ * {@link FIXTURE_CODING_HARNESS}, so agent-manager wrote the platform's
+ * origins for it as its egress.
+ */
+function seedCodingHarness(agents: Map<string, StoredAgent>): void {
+  for (const agent of agents.values()) {
+    if (agent.seeded?.includes('codingHarness')) {
+      agent.harness = FIXTURE_CODING_HARNESS;
+      agent.egress = [...FIXTURE_CODING_HARNESS_EGRESS];
+    }
+  }
+}
+
+/** The namespaces that hold {@link FIXTURE_CODING_HARNESS}: its agent's. */
+function codingHarnessNamespaces(
+  agents: Map<string, StoredAgent>,
+): Set<string> {
+  return new Set(
+    [...agents.values()]
+      .filter(agent => agent.seeded?.includes('codingHarness'))
+      .map(agent => agent.namespace),
+  );
+}
+
 /** The release's Flux labels name {@link GONE_KUSTOMIZATION}: unconfirmed. */
 function labelUnconfirmed(agent: StoredAgent): void {
   agent.managed = 'unconfirmed';
@@ -779,11 +854,33 @@ function mustConfirmFlux(agent: StoredAgent, commits: boolean): void {
 }
 
 /**
- * agent-manager's stale-write refusal: the release moved past the generation
- * the write was composed from.
+ * agent-manager's stale-write refusal: the release moved past the etag or
+ * generation the write was composed from. An `etag` wins over
+ * `expectedGeneration`; an agent-manager without etags refuses the argument,
+ * as it refuses any it does not declare.
  */
-function mustBeAt(agent: StoredAgent, expected: unknown): void {
+function mustBeAt(
+  installation: string,
+  agent: StoredAgent,
+  args: { etag?: unknown; expectedGeneration?: unknown },
+): void {
+  if (args.etag !== undefined) {
+    if (installation === WITHOUT_AGENT_ETAG) {
+      throw refusal('invalid_request', 'unknown argument etag');
+    }
+    const now = etagOf(agent);
+    if (args.etag !== now) {
+      throw refusal(
+        'conflict',
+        `Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "${agent.name}": the object has been modified (etag ${now} now, etag ${String(
+          args.etag,
+        )} sent): read it again with get_agent and apply the change to what it holds now`,
+      );
+    }
+    return;
+  }
   const now = agent.generation ?? 1;
+  const expected = args.expectedGeneration;
   if (typeof expected === 'number' && expected !== now) {
     throw refusal(
       'conflict',
@@ -821,6 +918,10 @@ function selectorsOf(tools: readonly AgentToolEntry[]): string[] {
 
 export class AgentManagerFixtureState {
   private readonly installations = new Map<string, InstallationState>();
+  private readonly editedEgressPolicies = new Map<
+    string,
+    AgentManagerEgressPolicy
+  >();
   /** The answers of the writes that take an idempotency key, by key. */
   private readonly answered = new Map<string, unknown>();
   private revision = 0;
@@ -939,6 +1040,7 @@ export class AgentManagerFixtureState {
       if (installation === UNCONFIRMED_AGENT_INSTALLATION) {
         seedUnconfirmed(agents);
       }
+      seedCodingHarness(agents);
       state = {
         organizations,
         publicNamespaces,
@@ -1698,13 +1800,87 @@ export class AgentManagerFixtureState {
     installation: string,
     namespace: string,
   ): AgentManagerEgressPolicy[] {
-    return this.data.egressPolicies
+    const seeded = this.data.egressPolicies
       .filter(
         policy =>
           policy.installation === installation &&
           policy.namespace === namespace,
       )
       .map(({ name, destinations }) => ({ name, namespace, destinations }));
+    const prefix = `${installation}/${namespace}/`;
+    const policies = new Map(seeded.map(policy => [policy.name, policy]));
+    for (const [id, policy] of this.editedEgressPolicies) {
+      if (id.startsWith(prefix)) policies.set(policy.name, policy);
+    }
+    return [...policies.values()];
+  }
+
+  setOrganizationEgressPolicy(
+    installation: string,
+    namespace: string,
+    request: OrganizationEgressPolicyRequest,
+  ): ResourceResult {
+    const organization = this.writableNamed(installation, request.organization);
+    this.mustManage(organization);
+    return this.once(
+      installation,
+      'set_organization_egress_policy',
+      request.requestId,
+      () => {
+        const { name, mode, create, expectedDestinations } = request;
+        const current = this.egressPoliciesIn(installation, namespace).find(
+          policy => policy.name === name,
+        );
+        if (current && create) {
+          throw refusal(
+            'already_exists',
+            `EgressPolicy ${namespace}/${name} exists already.`,
+          );
+        }
+        if (
+          expectedDestinations &&
+          (!current ||
+            JSON.stringify(current.destinations) !==
+              JSON.stringify(expectedDestinations))
+        ) {
+          throw refusal(
+            'conflict',
+            `EgressPolicy ${namespace}/${name} changed. Reload before editing it again.`,
+          );
+        }
+        const result: ResourceResult = {
+          namespace,
+          name,
+          kind: 'egressPolicy',
+          created: !current,
+        };
+        if (mode === 'commit') {
+          mustCommitOrganization(installation, organization);
+          const { commit } = committedCredential(result);
+          return { ...result, commit };
+        }
+        const destinations = request.destinations.map(destination => {
+          if (!destination.credentialHeader) return destination;
+          const previous = current?.destinations.find(
+            entry => entry.origin === destination.origin,
+          );
+          return {
+            ...destination,
+            credentialSecret:
+              destination.credentialSecret ??
+              previous?.credentialSecret ??
+              `tenant-credential-egresspolicy-${name}`,
+            credentialKey: destination.credentialKey ?? 'token',
+          };
+        });
+        this.editedEgressPolicies.set(`${installation}/${namespace}/${name}`, {
+          namespace,
+          name,
+          destinations,
+        });
+        return result;
+      },
+    );
   }
 
   // Models and their keys
@@ -1727,6 +1903,10 @@ export class AgentManagerFixtureState {
       accepted: true,
       // kagent finds no key Secret for a model whose key is missing.
       resolvedRefs: !model.keyMissing,
+      ...(model.secret && {
+        credentialSecret: model.secret,
+        credentialKey: model.key,
+      }),
       default: model.default,
       ...(model.helmRelease && { managedBy: 'Helm' }),
       ...(model.displayName && { displayName: model.displayName }),
@@ -1806,12 +1986,138 @@ export class AgentManagerFixtureState {
     request: OrganizationModelRequest,
   ): ResourceResult {
     const organization = this.modelTarget(installation, request.namespace);
+    if (request.dryRun) {
+      return this.writeModel(installation, organization, request);
+    }
     return this.once(
       installation,
       'set_organization_model',
       request.requestId,
       () => this.writeModel(installation, organization, request),
     );
+  }
+
+  /**
+   * model-manager's `create_model` and `update_model`. Unlike agent-manager's
+   * write, a first model does not become the default, and mode commit changes
+   * nothing live.
+   */
+  writeAgentModel(installation: string, request: OrganizationModelRequest) {
+    const { namespace, name } = request;
+    const organization = this.modelTarget(installation, namespace);
+    const before = this.modelsIn(installation, namespace).find(
+      model => model.default,
+    )?.name;
+    const commits = request.mode === 'commit';
+    this.writeModel(installation, organization, {
+      ...request,
+      dryRun: request.dryRun || commits,
+    });
+    const written = this.modelsIn(installation, namespace).find(
+      model => model.name === name,
+    );
+    if (written && request.create) {
+      written.managedBy = 'model-manager';
+      if (before === undefined) written.default = false;
+    }
+    return {
+      model: { name, default: written?.default === true },
+      ...(commits && {
+        commit: modelManagerPullRequest(
+          request.create ? 'create' : 'update',
+          name,
+        ),
+      }),
+    };
+  }
+
+  /**
+   * model-manager's `replace_model_key`: a new Secret this model alone reads,
+   * and its new endpoint in the same write.
+   */
+  replaceModelKey(
+    installation: string,
+    request: {
+      namespace: string;
+      name: string;
+      requestId: string;
+      baseUrl?: string;
+      mode: 'apply' | 'commit';
+    },
+  ): { mode: 'apply' | 'commit'; commit?: OrganizationCommit } {
+    const { namespace, name, requestId, baseUrl, mode } = request;
+    this.modelTarget(installation, namespace);
+    const model = this.modelsIn(installation, namespace).find(
+      candidate => candidate.name === name,
+    );
+    if (!model?.secret) {
+      throw refusal(
+        'invalid_request',
+        'this model has no API key reference to replace',
+      );
+    }
+    this.mustNotBeHelms(model);
+    if (baseUrl?.toLowerCase().startsWith('http:')) {
+      throw refusal(
+        'invalid_request',
+        'a model with a key needs an https baseUrl, or the key is sent unencrypted',
+      );
+    }
+    if (mode === 'commit') {
+      return { mode, commit: modelManagerPullRequest('replace-key', name) };
+    }
+    return this.once(installation, 'replace_model_key', requestId, () => {
+      if (baseUrl !== undefined) {
+        this.configureModel(model, {
+          namespace,
+          name,
+          endpoint: baseUrl,
+        } as OrganizationModelRequest);
+      }
+      model.secret = `tenant-credential-model-${requestId.slice(0, 5)}`;
+      delete model.keyMissing;
+      this.changed();
+      return { mode };
+    });
+  }
+
+  setDefaultModel(
+    installation: string,
+    namespace: string,
+    name: string,
+    mode: 'apply' | 'commit',
+    dryRun: boolean,
+  ) {
+    this.modelTarget(installation, namespace);
+    const models = this.modelsIn(installation, namespace);
+    const model = models.find(candidate => candidate.name === name);
+    if (!model) {
+      throw refusal('not_found', `ModelConfig ${namespace}/${name}`);
+    }
+    const previous = models.filter(
+      candidate => candidate !== model && candidate.default,
+    );
+    const result = { name, namespace, mode, dryRun };
+    if (model.default && previous.length === 0) {
+      return result;
+    }
+    for (const candidate of [model, ...previous]) {
+      this.mustNotBeHelms(candidate);
+    }
+    if (mode === 'commit') {
+      return {
+        ...result,
+        commit: {
+          ...modelManagerPullRequest('set-default', name),
+          ...(dryRun && { pullRequest: undefined, number: undefined }),
+        },
+      };
+    }
+    if (!dryRun) {
+      this.markDefault(installation, model);
+      this.changed();
+    }
+    return result;
   }
 
   /** `delete_organization_object` for a model: the ModelConfig and its key. */
@@ -1979,6 +2285,16 @@ export class AgentManagerFixtureState {
       );
     }
     if (
+      installation === ORGANIZATION_PULL_REQUEST_INSTALLATION &&
+      request.mode === 'commit' &&
+      /secret|credential/.test(name)
+    ) {
+      throw refusal(
+        'invalid_request',
+        `layout: content/${namespace}/modelconfig-${name}.yaml is a secret file by its name or .sops.yaml: only v1 Secrets may be written to a secret file`,
+      );
+    }
+    if (
       organization &&
       (request.endpoint ||
         request.insecureSkipTLSVerify ||
@@ -2010,6 +2326,9 @@ export class AgentManagerFixtureState {
       // changes nothing, as the API server's dry run refuses it whole.
       const draft = { ...existing };
       const changed = this.configureModel(draft, request);
+      if (request.dryRun) {
+        return { namespace, kind: 'model', name, dryRun: true };
+      }
       Object.assign(existing, draft);
       const makeDefault = Boolean(request.default) && !existing.default;
       if (makeDefault) {
@@ -2028,16 +2347,33 @@ export class AgentManagerFixtureState {
     }
     const provider = (request.provider ?? 'OpenAI') as FixtureModel['provider'];
     const vertex = isVertexProvider(provider);
+    const credential = request.credentialSecret
+      ? this.modelsIn(installation, namespace).find(
+          other =>
+            other.secret === request.credentialSecret &&
+            other.key === request.credentialKey &&
+            other.provider === provider &&
+            !other.keyMissing,
+        )
+      : undefined;
+    if (request.credentialSecret && !credential) {
+      throw refusal(
+        'not_found',
+        'No model uses that credential reference in this namespace.',
+      );
+    }
     const model: FixtureModel = {
       namespace,
       name,
       provider,
       model: request.model ?? '',
       default: false,
-      secret: organization
-        ? `${name}-model-key`
-        : `${PLATFORM_CREDENTIAL_PREFIX}${name}`,
-      key: keyNameOf(provider),
+      secret:
+        credential?.secret ??
+        (organization
+          ? `${name}-model-key`
+          : `${PLATFORM_CREDENTIAL_PREFIX}${name}`),
+      key: credential?.key ?? keyNameOf(provider),
     };
     this.configureModel(model, request, true);
     if (request.noCredential) {
@@ -2049,6 +2385,9 @@ export class AgentManagerFixtureState {
       }
       model.secret = '';
       model.key = '';
+    }
+    if (request.dryRun) {
+      return { namespace, kind: 'model', name, dryRun: true };
     }
     // The key is entered on credential-api's page before the write
     // answers.
@@ -2087,14 +2426,6 @@ export class AgentManagerFixtureState {
     }
     return [
       ...models,
-      ...connectorsOf()
-        .filter(connector =>
-          connector.credentials.some(
-            credential =>
-              credential.secret === secret && credential.key === key,
-          ),
-        )
-        .map(connector => ({ kind: 'RemoteMCPServer', name: connector.name })),
       ...this.egressPoliciesIn(installation, namespace)
         .filter(policy =>
           policy.destinations.some(
@@ -2119,6 +2450,19 @@ export class AgentManagerFixtureState {
       throw refusal(
         'invalid_request',
         `agent-manager writes only ${PLATFORM_CREDENTIAL_PREFIX}* Secrets in the installation namespace: replace the value of Secret ${request.secret} where it is managed`,
+      );
+    }
+    if (
+      organization &&
+      connectorsOf().some(connector =>
+        connector.credentials.some(
+          credential => credential.secret === request.secret,
+        ),
+      )
+    ) {
+      throw refusal(
+        'unsupported',
+        "a connector's credential cannot be entered yet; nothing was written",
       );
     }
     const readers = this.readersOf(
@@ -2263,6 +2607,7 @@ export class AgentManagerFixtureState {
       ...(agent.defaultApproval && { defaultApproval: agent.defaultApproval }),
       ...(grants.length > 0 && { grants: grants.map(grant => ({ ...grant })) }),
       generation: agent.generation ?? 1,
+      ...(installation !== WITHOUT_AGENT_ETAG && { etag: etagOf(agent) }),
       approvalSettings: true,
       // Bound to Sessions once the release ran its current generation.
       ...(pending
@@ -2386,7 +2731,7 @@ export class AgentManagerFixtureState {
     }
     this.mustWriteAgentsIn(installation, args.namespace);
     const agent = this.stored(installation, args.namespace, args.name);
-    mustBeAt(agent, args.expectedGeneration);
+    mustBeAt(installation, agent, args);
     const { before, tools, fallback, granted, kept, dropped, generation } =
       this.prepareApprovalChange(installation, agent, args);
     agent.tools = tools;
@@ -2548,10 +2893,27 @@ export class AgentManagerFixtureState {
         `modelConfig: ModelConfig "${model}" not found in namespace ${agent.namespace}`,
       );
     }
-    if ((agent.harness ?? FIXTURE_HARNESS) !== FIXTURE_HARNESS) {
+    const harness = agent.harness ?? FIXTURE_HARNESS;
+    const coding =
+      harness === FIXTURE_CODING_HARNESS &&
+      codingHarnessNamespaces(this.stateOf(installation).agents).has(
+        agent.namespace,
+      );
+    if (harness !== FIXTURE_HARNESS && !coding) {
       errors.push(
         `harness: Harness "${agent.harness}" not found in namespace ${agent.namespace}`,
       );
+    }
+    // As agent-manager words it (`guardCoding`): a coding agent reaches its
+    // Harness's origins only.
+    for (const origin of coding ? (agent.egress ?? []) : []) {
+      if (!FIXTURE_CODING_HARNESS_EGRESS.includes(origin)) {
+        errors.push(
+          `egress origin "${origin}" is not one of Harness ${harness}'s origins (${FIXTURE_CODING_HARNESS_EGRESS.join(
+            ', ',
+          )}): a coding agent reaches its Harness's origins only, which the platform sets`,
+        );
+      }
     }
     for (const ref of agent.egressPolicyRefs ?? []) {
       if (
@@ -2750,6 +3112,7 @@ export class AgentManagerFixtureState {
     }
     this.stateOf(installation).agents.set(keyOf(spec.namespace, spec.name), {
       ...record,
+      uid: newReleaseUid(),
       createdAt: new Date(this.now()).toISOString(),
       writtenAt: this.now(),
       settlesAt: this.now() + SETTLE_MS,
@@ -2839,6 +3202,9 @@ export class AgentManagerFixtureState {
   ): ValidateAgentResult {
     commitsAgent(update.mode, installation);
     const agent = this.stored(installation, update.namespace, update.name);
+    if (takesToolApproval(installation)) {
+      mustBeAt(installation, agent, update);
+    }
     this.checkAccessList(installation, agent, update);
     const next = this.merged(agent, update);
     const validation = this.validation(installation, next, 'update');
@@ -2847,6 +3213,7 @@ export class AgentManagerFixtureState {
       approval,
       mode: _mode,
       expectedGeneration: _generation,
+      etag: _etag,
       ...agentUpdate
     } = update;
     const previous = agent.grants ?? [];
@@ -2910,10 +3277,10 @@ export class AgentManagerFixtureState {
     const agent = this.stored(installation, update.namespace, update.name);
     mustConfirmFlux(agent, commits);
     if (takesToolApproval(installation)) {
-      mustBeAt(agent, update.expectedGeneration);
+      mustBeAt(installation, agent, update);
     }
     this.checkAccessList(installation, agent, update);
-    const { expectedGeneration: _expected, ...fields } = update;
+    const { expectedGeneration: _expected, etag: _etag, ...fields } = update;
     const next = this.merged(agent, fields);
     const validation = this.validation(installation, next, 'update');
     if (!validation.valid) {
@@ -3202,6 +3569,8 @@ export class AgentManagerFixtureState {
     state.agents.delete(keyOf(from, request.name));
     state.agents.set(keyOf(to, request.name), {
       ...agent,
+      // A release of its own in the namespace it moved to.
+      uid: newReleaseUid(),
       namespace: to,
       ...moved,
       ...(recovers && {
@@ -3457,6 +3826,9 @@ export class AgentManagerFixtureState {
             .filter(namespace => state.publicNamespaces.has(namespace)),
         ),
       ].map(namespace => harnessObjectOf(namespace, at)),
+      ...[...codingHarnessNamespaces(state.agents)].map(namespace =>
+        codingHarnessObjectOf(namespace, at),
+      ),
       ...[...state.models.values()].map(model =>
         modelConfigObjectOf(model, at),
       ),
@@ -3593,6 +3965,7 @@ function fixtureModelOf(model: FixtureModelConfig): FixtureModel {
         key: keyNameOf('GeminiVertexAI'),
         projectID: 'fixture-models',
         location: 'europe-west1',
+        managedBy: 'model-manager',
       };
     case 'incomplete':
     case 'organizationIncomplete':
@@ -3608,6 +3981,15 @@ function fixtureModelOf(model: FixtureModelConfig): FixtureModel {
         secret: `${name}-model-key`,
         key: keyNameOf('Anthropic'),
         keyMissing: true,
+      };
+    case 'organizationSharedKey':
+      return {
+        ...named,
+        provider: 'OpenAI',
+        model: 'gpt-4.1-mini',
+        default: false,
+        secret: `${FIXTURE_MODEL_CONFIG}-model-key`,
+        key: keyNameOf('OpenAI'),
       };
     case 'platform':
       return {

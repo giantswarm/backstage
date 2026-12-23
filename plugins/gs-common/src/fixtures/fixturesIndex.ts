@@ -1,5 +1,6 @@
 import { fixturePublicAgentsOf } from './builders';
 import { WITHOUT_EGRESS_POLICIES } from './networkPolicyBuilders';
+import { fixtureAppPath, onClusterName } from './appBuilders';
 import { fixtureClusterNamespaceOf } from './clusterBuilders';
 import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
 import { PLATFORM_OWNER_KEY } from '../organizationNamespace';
@@ -111,6 +112,66 @@ function hostedModelName(data: FixtureDataSet, model: FixtureHostedModel) {
 }
 
 /**
+ * The states of a Software app's Routes tab, by the app (its name before a
+ * workload cluster's prefix) whose namespace has them, in the first
+ * installation unless another is named; `overview` for the line on its
+ * Overview.
+ */
+const SOFTWARE_ROUTE_STATES: ReadonlyArray<{
+  app: string;
+  shows: string;
+  installation?: string;
+  overview?: boolean;
+}> = [
+  {
+    app: 'checkout',
+    shows:
+      "Only its own route, matched by its backend Service: two hostnames, each a link that opens in a new tab, with its certificate; not checkout-worker's route in the same namespace.",
+  },
+  {
+    app: 'checkout-worker',
+    shows:
+      "Only its own routes (hooks.…, callbacks.legacy.…), not checkout's, though both run in shop; callbacks' certificate is being issued (neutral, no alert).",
+  },
+  {
+    app: 'checkout',
+    installation: FIXTURE_INSTALLATIONS[1],
+    shows:
+      'A cluster whose metrics name no route backends: every route of shop, with the line above the table saying so; the one on a plain HTTP listener has no certificate.',
+  },
+  {
+    app: 'shop-frontend',
+    shows:
+      'A chart that names its Deployment storefront, not after the release: the routes to the Services storefront, storefront-next and storefront-legacy.',
+  },
+  {
+    app: 'payments-api',
+    shows:
+      'Two hostnames whose certificate expires in 5 days: a warning in their rows and above the table.',
+  },
+  {
+    app: 'payments-api',
+    overview: true,
+    shows:
+      "The Overview's Status panel: Routes, 2 hostnames (a link to the Routes tab) · 1 certificate expires in 5 days.",
+  },
+  {
+    app: 'orders-db',
+    shows: 'No routes in its namespace: a one-line empty state.',
+  },
+  {
+    app: 'redis',
+    shows:
+      'The routes could not be read: a warning with the error and Copy error.',
+  },
+  {
+    app: 'shipping-label-renderer-batch-processor-primary-eu',
+    shows:
+      'The routes were read but not their certificates: a warning with Copy error, the hostnames listed with a dash for the certificate.',
+  },
+];
+
+/**
  * The pages of the index. An area whose items carry notes adds its page
  * here.
  */
@@ -194,11 +255,17 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
   {
     title: 'Connector',
     route: '/customize/connectors/:installation/:server',
-    rows: data =>
-      firstOfEachNote(data, data.connectors, connector => ({
+    rows: data => [
+      ...firstOfEachNote(data, data.connectors, connector => ({
         name: connector.displayName,
         path: `/customize/connectors/${connector.installation}/${connector.name}`,
       })),
+      // A family's page is at its family's name, not an instance's.
+      ...firstOfEachNote(data, data.connectorFamilies ?? [], connector => ({
+        name: connector.displayName,
+        path: `/customize/connectors/${connector.installation}/${connector.family ?? connector.name}`,
+      })),
+    ],
   },
   {
     title: "An organization's connector",
@@ -262,7 +329,7 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         {
           name: 'https://registry.npmjs.org',
           shows:
-            "Refused to two of your sessions and two of other people's, on two gateway pods, one restarted: each agent by display name with what allows it, your sessions named, someone else's of an agent you can see by its id and agent, the one of an agent you cannot see counted.",
+            "Refused to three of your sessions and two of other people's, on two gateway pods, one restarted: each agent by display name with what allows it, an edit for the one on the platform Harness and a toolchain for the one on Claude Code, your sessions named, someone else's of an agent you can see by its id and agent, the one of an agent you cannot see counted.",
           path: `${blocked}/https/registry.npmjs.org/443`,
         },
         ...data.sessions
@@ -302,6 +369,50 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
           shows:
             'No session, so no refusal: No blocked connections, and no notice on Network policies.',
           path: '/customize/netpolicies/blocked?fixtures=empty',
+        },
+      ];
+    },
+  },
+  {
+    title: 'Credentials',
+    route: '/customize/credentials',
+    rows: data => {
+      const of = (state: string) =>
+        data.models.find(model => model.state === state);
+      const shared = of('organizationSharedKey');
+      const missing = of('organizationIncomplete');
+      return [
+        ...(shared
+          ? [
+              {
+                name: 'A key two models use',
+                shows:
+                  'One row for the Secret both models read, Used by both, Model references found, and Replace credential for the organization admin.',
+                path: `/customize/credentials?installation=${shared.installation}&owner=${shared.namespace}`,
+              },
+              {
+                name: 'Wiki connector credential',
+                shows:
+                  'The Wiki connector’s authorization key reference, resolved by Muster, with Replace credential for the organization admin.',
+                path: `/customize/credentials?installation=${shared.installation}&owner=${shared.namespace}`,
+              },
+            ]
+          : []),
+        ...(missing
+          ? [
+              {
+                name: 'A key no model finds',
+                shows:
+                  'The Incomplete model references a missing Secret. The row points to model configuration.',
+                path: `/customize/credentials?installation=${missing.installation}&owner=${missing.namespace}`,
+              },
+            ]
+          : []),
+        {
+          name: 'empty',
+          shows:
+            'No model, network policy or connector names a credential: No credentials yet, with Add a model.',
+          path: '/customize/credentials?fixtures=empty',
         },
       ];
     },
@@ -360,6 +471,155 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         name: cluster.name,
         path: `/platform/clusters/${cluster.installation}/${fixtureClusterNamespaceOf(cluster)}/${cluster.name}`,
       })),
+  },
+  {
+    // Each state is an app's page, which its row in the list opens.
+    title: 'Software app',
+    route: '/software/apps/:installation/:kind/[:cluster/]:namespace/:name',
+    rows: data => [
+      ...firstOfEachNote(data, data.apps, app => ({
+        name: app.name,
+        path: fixtureAppPath(app),
+      })),
+      {
+        name: 'gone',
+        shows:
+          'An address that names no App: No App gone in meadow, with Back to apps.',
+        path: '/software/apps/meadow/app/giantswarm/gone',
+      },
+      {
+        name: 'nowhere',
+        shows:
+          'An environment the portal does not know: No environment, with Back to apps.',
+        path: '/software/apps/nowhere/app/giantswarm/kyverno',
+      },
+      {
+        name: 'error',
+        shows:
+          'Every read fails: Could not read kyverno, with Try again and Back to apps.',
+        path: '/software/apps/meadow/app/giantswarm/kyverno?fixtures=error',
+      },
+    ],
+  },
+  {
+    // Each state is an app's Routes tab: the HTTPRoutes of the namespace it
+    // runs in on its cluster (`gatewayApiSeries` in gs-common), the
+    // environment's first.
+    title: 'Software app routes',
+    route:
+      '/software/apps/:installation/:kind/[:cluster/]:namespace/:name/routes',
+    rows: data =>
+      SOFTWARE_ROUTE_STATES.flatMap(
+        ({ app: name, shows, installation, overview }) => {
+          const app = data.apps.find(
+            candidate =>
+              candidate.installation ===
+                (installation ?? FIXTURE_INSTALLATIONS[0]) &&
+              (candidate.name === name ||
+                candidate.name === onClusterName(candidate.cluster, name)),
+          );
+          return app
+            ? [
+                {
+                  name: app.name,
+                  shows,
+                  path: overview
+                    ? fixtureAppPath(app)
+                    : `${fixtureAppPath(app)}/routes`,
+                },
+              ]
+            : [];
+        },
+      ),
+  },
+  {
+    // Each state is a row of the list, found by its kind and its name in
+    // the search, both kept in the address.
+    title: 'Software catalog',
+    route: '/software/catalog',
+    rows: data =>
+      firstOfEach(
+        data.catalogEntities.flatMap(entity =>
+          entity.shows ? [{ ...entity, shows: entity.shows }] : [],
+        ),
+        entity => ({
+          name: entity.name,
+          path: `/software/catalog?kind=${entity.kind.toLowerCase()}&q=${entity.name}`,
+        }),
+      ),
+  },
+  {
+    // An entity's page, kind first, the namespace always.
+    title: 'Software catalog entity',
+    route: '/software/catalog/:kind/:namespace/:name',
+    rows: data => [
+      ...data.catalogEntities.flatMap(entity =>
+        entity.pageShows
+          ? [
+              {
+                name: entity.name,
+                shows: entity.pageShows,
+                path: `/software/catalog/${entity.kind.toLowerCase()}/${entity.namespace}/${entity.name}`,
+              },
+            ]
+          : [],
+      ),
+      {
+        name: 'gone',
+        shows:
+          'An address that names no entity: No component gone in namespace default, with Back to catalog.',
+        path: '/software/catalog/component/default/gone',
+      },
+      {
+        name: 'error',
+        shows:
+          'The read of the entity fails: Could not read payments-api, with Try again and Back to catalog.',
+        path: '/software/catalog/component/default/payments-api?fixtures=error',
+      },
+      {
+        name: 'sign-in-needed',
+        shows:
+          'Not signed in to cluster-manager on meadow: Deploy shows all the same; the flow’s Version step offers the sign-in, then lists the versions.',
+        path: '/software/catalog/component/platform/metrics-exporter?fixtures=sign-in-needed',
+      },
+    ],
+  },
+  {
+    // The Deployments tab of an entity tagged `helmchart`: the rows of the
+    // Software Apps list that deploy one of its charts.
+    title: 'Software catalog entity: Deployments',
+    route: '/software/catalog/:kind/:namespace/:name/deployments',
+    rows: data => [
+      ...data.catalogEntities.flatMap(entity =>
+        entity.deploymentsShows
+          ? [
+              {
+                name: entity.name,
+                shows: entity.deploymentsShows,
+                path: `/software/catalog/${entity.kind.toLowerCase()}/${entity.namespace}/${entity.name}/deployments`,
+              },
+            ]
+          : [],
+      ),
+      {
+        name: 'kubernetes-partial',
+        shows:
+          'Partly read: tarragon’s apps cannot be read, so a warning names it above the rows meadow and fennel have.',
+        path: '/software/catalog/component/default/observability-charts/deployments?fixtures=kubernetes-partial',
+      },
+      {
+        name: 'kubernetes-partial',
+        shows:
+          'Nothing found, but tarragon did not answer: the warning naming it, then Not found in what could be read, and no count on the tab.',
+        path: '/software/catalog/component/platform/metrics-exporter/deployments?fixtures=kubernetes-partial',
+      },
+      {
+        name: 'kubernetes-error',
+        shows:
+          'No environment’s apps can be read: Could not read your apps, naming every environment, with Try again.',
+        path: '/software/catalog/component/default/ingress-chart/deployments?fixtures=kubernetes-error',
+      },
+    ],
   },
   {
     // What the person may do on the list, by scenario: Create organization

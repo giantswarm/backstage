@@ -5,16 +5,56 @@ import {
 } from '@backstage/backend-plugin-api';
 import { format, transports } from 'winston';
 import Sentry from 'winston-sentry-log';
-import { WinstonLogger } from '@backstage/backend-defaults/rootLogger';
+import { DefaultRootLoggerService } from '@backstage/backend-defaults/rootLogger';
 import { createConfigSecretEnumerator } from '@backstage/backend-defaults/rootConfig';
 import { normalizeSentryEvent, SentryEvent } from './normalizeSentryEvent';
 import { isStartupPollFailure, STARTUP_REQUEST_FAILURE } from './startupRace';
+import {
+  createSecretRedacter,
+  redactingFormat,
+  SecretRedacter,
+} from './secretRedacter';
+
+/**
+ * How many characters of the message, the exception's value and the request
+ * URL Sentry keeps: its default `maxValueLength`.
+ */
+const SENTRY_MAX_VALUE_LENGTH = 250;
+
+/** Shortens a string the way Sentry's `maxValueLength` does. */
+function truncate(value: string): string {
+  return value.length <= SENTRY_MAX_VALUE_LENGTH
+    ? value
+    : `${value.slice(0, SENTRY_MAX_VALUE_LENGTH)}...`;
+}
+
+/**
+ * What Sentry cuts to `maxValueLength` in `_applyClientOptions`, cut after the
+ * secrets are redacted.
+ */
+function truncateEvent<T extends SentryEvent>(event: T): T {
+  if (typeof event.message === 'string') {
+    event.message = truncate(event.message);
+  }
+  const exception = event.exception?.values?.[0];
+  if (typeof exception?.value === 'string') {
+    exception.value = truncate(exception.value);
+  }
+  if (typeof event.request?.url === 'string') {
+    event.request.url = truncate(event.request.url);
+  }
+  return event;
+}
 
 /**
  * The options of the Sentry transport, passed to `Sentry.init` as they are;
- * `undefined` when backend Sentry is not configured.
+ * `undefined` when backend Sentry is not configured. `redacter` holds the
+ * config secrets, which `beforeSend` replaces in the whole event.
  */
-export function getSentryTransportConfig(config: RootConfigService) {
+export function getSentryTransportConfig(
+  config: RootConfigService,
+  redacter: SecretRedacter,
+) {
   const sentryConfig = config.getOptionalConfig('backend.errorReporter.sentry');
   if (!sentryConfig) {
     return undefined;
@@ -62,9 +102,19 @@ export function getSentryTransportConfig(config: RootConfigService) {
       /^\[HPM\] Error occurred while proxying request \S+ to undefined /,
     ],
     // The events poll loop's startup failures need the event's cause, which
-    // `ignoreErrors` cannot see.
+    // `ignoreErrors` cannot see. The root logger redacts config secrets only
+    // in its formatted line, which the transport does not read: the message,
+    // the exception, the extras (the stack and an error's cause among them)
+    // and the breadcrumbs are redacted here, before normalizing, so that the
+    // original message kept in extra data is redacted too.
     beforeSend: <T extends SentryEvent>(event: T) =>
-      isStartupPollFailure(event) ? null : normalizeSentryEvent(event),
+      isStartupPollFailure(event)
+        ? null
+        : normalizeSentryEvent(truncateEvent(redacter.redact(event))),
+    // Sentry would cut the message, the exception's value and the request URL
+    // before `beforeSend`, and a secret across the cut would leave its start
+    // in clear. `beforeSend` cuts them instead, after redacting.
+    maxValueLength: Number.MAX_SAFE_INTEGER,
   };
 }
 
@@ -76,7 +126,7 @@ export function getSentryTransportConfig(config: RootConfigService) {
 export function getLogFormat(nodeEnv = process.env.NODE_ENV) {
   return nodeEnv === 'production'
     ? format.combine(format.timestamp(), format.json())
-    : WinstonLogger.colorFormat();
+    : DefaultRootLoggerService.colorFormat();
 }
 
 export const rootLogger = createServiceFactory({
@@ -86,14 +136,17 @@ export const rootLogger = createServiceFactory({
   },
   async factory({ config }) {
     const trasporters: any[] = [new transports.Console()];
-    const sentryConfig = getSentryTransportConfig(config);
+    // One set of secrets and one pattern for both: the logger's line and what
+    // reaches Sentry.
+    const redacter = createSecretRedacter();
+    const sentryConfig = getSentryTransportConfig(config, redacter);
     if (sentryConfig) {
       trasporters.push(new Sentry({ config: sentryConfig, level: 'warn' }));
     }
 
-    const logger = WinstonLogger.create({
+    const logger = DefaultRootLoggerService.create({
       level: process.env.LOG_LEVEL || 'info',
-      format: getLogFormat(),
+      format: redactingFormat(getLogFormat(), redacter),
       transports: trasporters,
       meta: {
         service: 'backstage',
@@ -103,8 +156,11 @@ export const rootLogger = createServiceFactory({
     const secretEnumerator = await createConfigSecretEnumerator({
       logger,
     });
-    logger.addRedactions(secretEnumerator(config));
-    config.subscribe?.(() => logger.addRedactions(secretEnumerator(config)));
+    // Not `logger.addRedactions`: upstream's pattern tries the secrets in the
+    // order they were added (see `createSecretRedacter`).
+    const addRedactions = () => redacter.add(secretEnumerator(config));
+    addRedactions();
+    config.subscribe?.(addRedactions);
 
     return logger;
   },

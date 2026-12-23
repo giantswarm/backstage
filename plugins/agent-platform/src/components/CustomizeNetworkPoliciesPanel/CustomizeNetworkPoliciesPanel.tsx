@@ -21,6 +21,8 @@ import {
   musterInstallationsQueryKey,
   OWNER_FACET_ID,
   OWNER_LABEL,
+  organizationOwnerLabel,
+  OwnerCell,
   useLinkedOwners,
   useOwnerFilterAddress,
   useOwnersOfInstallation,
@@ -41,13 +43,16 @@ import {
 
 import { useModelKeyAccess } from '../../hooks/useOrganizationAccess';
 import {
+  egressPolicyTargetKey,
+  useEgressPolicyAccess,
+} from '../../hooks/useEgressPolicyAccess';
+import {
   type NetworkPolicyRow,
   useNetworkPolicies,
 } from '../../hooks/useNetworkPolicies';
 import { useReplaceOrganizationCredential } from '../../hooks/useReplaceOrganizationCredential';
 import { useSortOnShownColumn } from '../../hooks/useSortOnShownColumn';
 import { listOf } from '../../lib/listOf';
-import type { OrganizationNamespace } from '../../lib/organizations';
 import { BlockedConnectionsNotice } from '../BlockedConnectionsNotice';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 import { areChangesOff } from '../OrganizationPage/OrganizationStatusAlert';
@@ -60,6 +65,7 @@ import {
   credentialPairsOf,
   originsText,
 } from './networkPolicyCredentials';
+import { EgressPolicyDialog } from './EgressPolicyDialog';
 
 export type CustomizeNetworkPoliciesPanelProps = {
   search: string;
@@ -73,7 +79,7 @@ type Row = NetworkPolicyRow & {
 /** A Replace asked for, with the organization whose Secret it writes. */
 type Replacing = ReplaceCredentialTarget & {
   installation: string;
-  organization: OrganizationNamespace;
+  organization: NonNullable<NetworkPolicyRow['source']['organization']>;
 };
 
 const COLUMN_MIN_WIDTHS = {
@@ -82,7 +88,7 @@ const COLUMN_MIN_WIDTHS = {
   origins: 240,
   installation: 120,
   // The button's whole label.
-  replace: 170,
+  actions: 200,
 } as const;
 
 /** Left out first; its value joins the owner under the name. */
@@ -131,15 +137,6 @@ function searchRows(rows: Row[], search: string): Row[] {
   );
 }
 
-/**
- * The Replace credential buttons of one policy of an organization's own
- * namespace: one per Secret and key, to a person who may replace the
- * organization's Secrets, as the organization page's Egress tab offered
- * them. A rotation writes that Secret only, for every object that reads it;
- * the policy is not sent. `managedBy` (Helm for one) does not say the
- * platform owns the policy: agent-manager refuses a copy the platform
- * curates, and the dialog says why.
- */
 function ReplaceButtons({
   row,
   onReplace,
@@ -275,6 +272,10 @@ export function CustomizeNetworkPoliciesPanel({
   );
   useOwnersOfInstallation(scope, keepsOwner);
   const policies = useNetworkPolicies(installations);
+  const { createTargets, editTargets } = useEgressPolicyAccess(
+    policies.sources,
+  );
+  const [editor, setEditor] = useState<{ policy?: Row }>();
   // Where nothing could be read, and where only the platform's policies were.
   const installationFailures = [
     ...unchecked.map(({ installation, message }) => ({
@@ -295,21 +296,17 @@ export function CustomizeNetworkPoliciesPanel({
   const linkedOwners = useLinkedOwners();
   const linkedOwnersKey = linkedOwners.key;
   const listRows = useMemo<Row[]>(() => {
-    // A public namespace always adds its namespace, so it never reads as
-    // its organization's own; the rest add theirs where two read alike.
     const labels = connectorOwnerLabels(
       new Map(
-        policies.rows
-          .filter(row => row.source.kind !== 'public')
-          .map(row => [row.source.owner, row.source.ownerName]),
+        policies.rows.map(({ source }) => [
+          source.owner,
+          organizationOwnerLabel(source.ownerName, source.kind === 'public'),
+        ]),
       ),
     );
     return policies.rows.map(row => ({
       ...row,
-      ownerLabel:
-        row.source.kind === 'public'
-          ? `${row.source.ownerName} (${row.source.namespace})`
-          : (labels.get(row.source.owner) ?? row.source.ownerName),
+      ownerLabel: labels.get(row.source.owner) ?? row.source.ownerName,
     }));
   }, [policies.rows]);
   const facets = useMemo<CatalogFacet<Row>[]>(() => {
@@ -361,7 +358,8 @@ export function CustomizeNetworkPoliciesPanel({
       .organizationsOf(replacing.installation)
       ?.organizations.find(
         organization =>
-          organization.namespace === replacing.organization.namespace,
+          organization.namespace === replacing.organization.namespace ||
+          organization.publicNamespace === replacing.organization.namespace,
       );
     return listed ? areChangesOff(listed) : false;
   }, [directory, replacing]);
@@ -370,13 +368,36 @@ export function CustomizeNetworkPoliciesPanel({
       setReplacing(undefined);
     }
   }, [replacingOff]);
-  const withReplace = listRows.some(isReplaceable);
-  const replaceCell = useCallback(
+  const canEdit = useCallback(
     (row: Row) =>
-      isReplaceable(row) ? (
-        <ReplaceButtons row={row} onReplace={setReplacing} />
-      ) : null,
-    [],
+      editTargets.has(egressPolicyTargetKey(row.source)) &&
+      row.destinations.every(
+        destination =>
+          !destination.credentialHeader ||
+          Boolean(destination.credentialSecret && destination.credentialKey),
+      ),
+    [editTargets],
+  );
+  const withActions = listRows.some(row => canEdit(row) || isReplaceable(row));
+  const actionsCell = useCallback(
+    (row: Row) => (
+      <Flex direction="column" gap="1" align="start">
+        {canEdit(row) && (
+          <Button
+            variant="tertiary"
+            size="small"
+            aria-label={`Edit network policy ${row.name}`}
+            onPress={() => setEditor({ policy: row })}
+          >
+            Edit
+          </Button>
+        )}
+        {isReplaceable(row) && (
+          <ReplaceButtons row={row} onReplace={setReplacing} />
+        )}
+      </Flex>
+    ),
+    [canEdit],
   );
 
   const columnsFor = useCallback(
@@ -419,11 +440,7 @@ export function CustomizeNetworkPoliciesPanel({
         isSortable: true,
         defaultWidth: '1.2fr',
         cell: row => (
-          <Cell>
-            <Text variant="body-medium" truncate title={row.ownerLabel}>
-              {row.ownerLabel}
-            </Text>
-          </Cell>
+          <OwnerCell label={row.ownerLabel} namespace={row.source.namespace} />
         ),
       },
       {
@@ -460,18 +477,18 @@ export function CustomizeNetworkPoliciesPanel({
             },
           ] satisfies ColumnConfig<Row>[])
         : []),
-      ...(withReplace
+      ...(withActions
         ? ([
             {
-              id: 'replace',
+              id: 'actions',
               label: '',
               defaultWidth: '1fr',
-              cell: (row: Row) => <Cell>{replaceCell(row)}</Cell>,
+              cell: (row: Row) => <Cell>{actionsCell(row)}</Cell>,
             },
           ] satisfies ColumnConfig<Row>[])
         : []),
     ],
-    [showsInstallation, withReplace, replaceCell],
+    [showsInstallation, withActions, actionsCell],
   );
   const fit = useFittingColumns(columnsFor, {
     minWidths: COLUMN_MIN_WIDTHS,
@@ -487,10 +504,10 @@ export function CustomizeNetworkPoliciesPanel({
             title: row.name,
             facts: [row.ownerLabel, showsInstallation && row.installation],
             description: originsText(row),
-            actions: replaceCell(row),
+            actions: actionsCell(row),
           }))
         : [],
-    [fit.isCompact, filters.filtered, showsInstallation, replaceCell],
+    [fit.isCompact, filters.filtered, showsInstallation, actionsCell],
   );
 
   const readFailures = policies.failures;
@@ -560,7 +577,7 @@ export function CustomizeNetworkPoliciesPanel({
     body = (
       <EmptyStateCard
         title="No network policies"
-        description="Neither the platform nor your organizations have a network policy here. An admin of an organization adds one by asking an agent with the Agent Manager tools."
+        description="Neither the platform nor your organizations have a network policy here."
       />
     );
   } else if (listRows.length === 0) {
@@ -593,6 +610,13 @@ export function CustomizeNetworkPoliciesPanel({
   return (
     <Flex direction="column" gap="5">
       <BlockedConnectionsNotice />
+      {createTargets.length > 0 && (
+        <Flex justify="end">
+          <Button variant="primary" onPress={() => setEditor({})}>
+            Add network policy
+          </Button>
+        </Flex>
+      )}
       <CatalogFilterBar
         dimensions={filters.dimensions}
         onSelect={onSelect}
@@ -655,6 +679,25 @@ export function CustomizeNetworkPoliciesPanel({
           key={`${replacing.installation}/${replacing.organization.namespace}`}
           replacing={replacing}
           onClose={() => setReplacing(undefined)}
+        />
+      )}
+      {editor && (
+        <EgressPolicyDialog
+          targets={
+            editor.policy
+              ? policies.sources.flatMap(source =>
+                  source.organization &&
+                  source.installation === editor.policy?.installation &&
+                  source.namespace === editor.policy?.namespace &&
+                  canEdit(editor.policy)
+                    ? [{ ...source, organization: source.organization }]
+                    : [],
+                )
+              : createTargets
+          }
+          policy={editor.policy}
+          policies={policies.rows}
+          onClose={() => setEditor(undefined)}
         />
       )}
     </Flex>

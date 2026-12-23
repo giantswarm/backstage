@@ -1,9 +1,11 @@
 import type { SortDescriptor } from '@backstage/ui';
+import { organizationOwnerLabel } from '@giantswarm/backstage-plugin-muster-react';
 import type { CatalogFacet } from '@giantswarm/backstage-plugin-ui-react';
 
 import { type CustomizeStatus, modelStatus } from '../../lib/customize';
 import { providerName } from '../../lib/modelConfigs';
 import type { OrganizationDirectory } from '../../lib/organizations';
+import { type PublicOwner, publicOwnerName } from '../../lib/publicNamespaces';
 import {
   isOwnerPending,
   ownerDisplayOf,
@@ -54,13 +56,18 @@ export function toModelListRow(
   use: ModelUse,
   platform: string | undefined,
   ownerPending = false,
+  publicOwner?: PublicOwner,
 ): ModelListRow {
-  const pending = isOwnerPending(row.namespace, directory, ownerPending);
+  const pending =
+    !publicOwner && isOwnerPending(row.namespace, directory, ownerPending);
   const ownerIsNamespace =
+    !publicOwner &&
     !pending &&
     tenantKindOf(row.namespace, directory, platform) === 'namespace';
   let owner = '';
-  if (ownerIsNamespace) {
+  if (publicOwner) {
+    owner = organizationOwnerLabel(publicOwnerName(publicOwner), true);
+  } else if (ownerIsNamespace) {
     owner = row.namespace;
   } else if (!pending) {
     owner = ownerDisplayOf(row.namespace, directory, platform);

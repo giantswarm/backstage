@@ -37,11 +37,7 @@ export type NetworkPolicySource = {
   owner: string;
   /** The owner as the person reads it: Platform, or the organization's name. */
   ownerName: string;
-  /**
-   * The organization whose own namespace this is: its admins replace the
-   * policies' credentials, as they did on its page's Egress tab.
-   */
-  organization?: OrganizationNamespace;
+  organization?: OrganizationNamespace & { public?: true };
   /**
    * The organization is Pending erase or Erasing: nothing of it is changed
    * any more.
@@ -76,6 +72,7 @@ export type NetworkPolicyInstallationFailure = {
 export type NetworkPoliciesState = {
   /** Every policy read so far, by owner and name. */
   rows: NetworkPolicyRow[];
+  sources: NetworkPolicySource[];
   /** A read is still out: its installation's or namespace's rows may follow. */
   isLoading: boolean;
   /** The namespaces whose read failed: the rest are listed. */
@@ -109,6 +106,7 @@ export type NetworkPoliciesState = {
  */
 export function useNetworkPolicies(
   installations: readonly string[],
+  { membersOnly = false }: { membersOnly?: boolean } = {},
 ): NetworkPoliciesState {
   const musterApi = useMusterPluginApi();
   const clientOf = useAgentManagerClients();
@@ -171,6 +169,9 @@ export function useNetworkPolicies(
       return;
     }
     for (const organization of listing.organizations) {
+      if (membersOnly && !organization.permissions?.member) {
+        continue;
+      }
       const ownerName = organization.displayName || organization.name;
       if (organization.namespace) {
         sources.push({
@@ -193,6 +194,12 @@ export function useNetworkPolicies(
           kind: 'public',
           owner: organization.publicNamespace,
           ownerName,
+          organization: {
+            namespace: organization.publicNamespace,
+            organization: organization.name,
+            public: true,
+          },
+          changesOff: areChangesOff(organization),
         });
       }
     }
@@ -267,6 +274,7 @@ export function useNetworkPolicies(
 
   return {
     rows,
+    sources,
     isLoading,
     failures,
     installationFailures,

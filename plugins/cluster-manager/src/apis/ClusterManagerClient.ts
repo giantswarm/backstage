@@ -1,5 +1,9 @@
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
+import type {
+  MusterApi,
+  MusterCallOptions,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
+  MusterInputNotAcceptedError,
   portalSessionError,
   PortalSessionEndedError,
 } from '@giantswarm/backstage-plugin-muster-react';
@@ -26,6 +30,13 @@ import {
   type WriteMode,
   type CreateNodePoolSchema,
 } from '../lib/clusterManager';
+import type {
+  AppWriteResult,
+  ChartDefaultValues,
+  ChartValuesSchema,
+  ChartVersions,
+  DeployAppInput,
+} from '../lib/appDeployments';
 
 export type WriteOptions = {
   dryRun?: boolean;
@@ -57,6 +68,7 @@ export class ClusterManagerClient {
   private async call<T>(
     tool: ClusterManagerTool,
     args: Record<string, unknown>,
+    options?: MusterCallOptions,
   ): Promise<T> {
     let result: unknown;
     try {
@@ -64,8 +76,14 @@ export class ClusterManagerClient {
         clusterManagerToolName(tool),
         args,
         this.installation,
+        ...(options ? [options] : []),
       );
     } catch (error) {
+      // The person withheld muster's approval: the caller says so, not
+      // muster's answer to the retry.
+      if (error instanceof MusterInputNotAcceptedError) {
+        throw error;
+      }
       // The portal refusing the session token is said as that, never in its
       // words: nothing reached muster (`lib/portalSession.ts`).
       const ended = portalSessionError(error);
@@ -212,6 +230,118 @@ export class ClusterManagerClient {
         ...compact(input),
         ...writeArgs(options),
       },
+    );
+  }
+
+  /**
+   * `list_chart_versions`: the chart's versions newest first, the newest
+   * stable one named; pre-releases only with `includePrereleases`. Refused
+   * for a registry not on cluster-manager's allow list.
+   */
+  async listChartVersions(
+    chart: string,
+    includePrereleases = false,
+  ): Promise<ChartVersions> {
+    const result = await this.call<Partial<ChartVersions>>(
+      CLUSTER_MANAGER_TOOLS.listChartVersions,
+      { chart, ...(includePrereleases ? { includePrereleases: true } : {}) },
+    );
+    return {
+      chart: result.chart ?? chart,
+      versions: result.versions ?? [],
+      prereleases: result.prereleases ?? includePrereleases,
+      ...(result.latestStable && { latestStable: result.latestStable }),
+      ...(result.ignoredTags && { ignoredTags: result.ignoredTags }),
+    };
+  }
+
+  /** `get_chart_default_values`: the `values.yaml` of one exact chart version. */
+  async getChartDefaultValues(
+    chart: string,
+    version: string,
+  ): Promise<ChartDefaultValues> {
+    const result = await this.call<Partial<ChartDefaultValues>>(
+      CLUSTER_MANAGER_TOOLS.getChartDefaultValues,
+      { chart, version },
+    );
+    return {
+      chart: result.chart ?? chart,
+      version: result.version ?? version,
+      hasValues: result.hasValues ?? false,
+      values: result.values ?? '',
+      ...(result.note && { note: result.note }),
+    };
+  }
+
+  /**
+   * `get_chart_values_schema`: the `values.schema.json` of one exact chart
+   * version as shipped, and the chart's files it references.
+   */
+  async getChartValuesSchema(
+    chart: string,
+    version: string,
+  ): Promise<ChartValuesSchema> {
+    const result = await this.call<Partial<ChartValuesSchema>>(
+      CLUSTER_MANAGER_TOOLS.getChartValuesSchema,
+      { chart, version },
+    );
+    return {
+      chart: result.chart ?? chart,
+      version: result.version ?? version,
+      hasSchema: result.hasSchema ?? false,
+      compiles: result.compiles ?? false,
+      ...(result.schema !== undefined && { schema: result.schema }),
+      ...(result.refs && { refs: result.refs }),
+      ...(result.note && { note: result.note }),
+    };
+  }
+
+  /**
+   * An app deployment's dry run in one mode: `check_app_deployment`, which
+   * muster runs without asking, where `checkTool` says this cluster-manager
+   * has it; else `deploy_app` with `dryRun`, which muster asks the person
+   * for where the connector asks (`approvalPage`).
+   */
+  checkAppDeployment(
+    input: DeployAppInput,
+    mode: WriteMode,
+    {
+      checkTool,
+      approvalPage,
+    }: {
+      checkTool: boolean;
+      approvalPage?: MusterCallOptions['approvalPage'];
+    },
+  ): Promise<AppWriteResult> {
+    const args = { ...compact(input), mode };
+    if (checkTool) {
+      return this.call<AppWriteResult>(
+        CLUSTER_MANAGER_TOOLS.checkAppDeployment,
+        args,
+      );
+    }
+    return this.call<AppWriteResult>(
+      CLUSTER_MANAGER_TOOLS.deployApp,
+      { ...args, dryRun: true },
+      { urlElicitation: true, approvalPage },
+    );
+  }
+
+  /**
+   * `deploy_app` as the person: the objects applied (`apply`), or the pull
+   * request (`commit`). muster asks the person first where the connector
+   * asks for the tool: `approvalPage` shows the request where they started
+   * the call.
+   */
+  deployApp(
+    input: DeployAppInput,
+    mode: WriteMode,
+    approvalPage?: MusterCallOptions['approvalPage'],
+  ): Promise<AppWriteResult> {
+    return this.call<AppWriteResult>(
+      CLUSTER_MANAGER_TOOLS.deployApp,
+      { ...compact(input), mode },
+      { urlElicitation: true, approvalPage },
     );
   }
 

@@ -2,6 +2,8 @@ import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster-react
 import {
   OLDER_AGENT_MANAGER_INSTALLATION,
   WITHOUT_EGRESS_POLICIES,
+  fixtureDataSet,
+  inInstallation,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
 import {
@@ -10,6 +12,7 @@ import {
   EGRESS_POLICIES_CAPABILITY,
   TAGS_CAPABILITY,
   type AgentManagerInfo,
+  type OrganizationEgressPolicyRequest,
   type AgentSpec,
   type AgentUpdate,
   type StartSessionRequest,
@@ -30,6 +33,7 @@ import {
   agentManagerFixtureState,
   ORGANIZATION_PULL_REQUEST_INSTALLATION,
   refusal,
+  WITHOUT_AGENT_ETAG,
   type AgentManagerFixtureState,
   type FixtureMemberRequest,
 } from '../agentManagerFixtureState';
@@ -78,6 +82,22 @@ const agentWriteSchema = (installation: string) => ({
 });
 
 /**
+ * The preconditions the four agent write tools take (`update_agent`,
+ * `update_agent_access`, `set_agent_approval`, `validate_agent`): with tool
+ * approval `expectedGeneration`, and `etag` too except on
+ * {@link WITHOUT_AGENT_ETAG}; none before tool approval.
+ */
+const versionArgs = (installation: string) =>
+  takesToolApproval(installation)
+    ? {
+        expectedGeneration: { type: 'integer' },
+        ...(installation !== WITHOUT_AGENT_ETAG && {
+          etag: { type: 'string' },
+        }),
+      }
+    : {};
+
+/**
  * `update_agent`'s arguments: everything on the older agent-manager, what an
  * agent is once it has tool approval (the rest is `update_agent_access`'s).
  */
@@ -85,21 +105,51 @@ const updateSchema = (installation: string) =>
   takesToolApproval(installation)
     ? {
         type: 'object',
-        properties: Object.fromEntries(
-          ['namespace', 'name', ...DESCRIBING_ARGS].map(field => [field, {}]),
-        ),
+        properties: {
+          ...Object.fromEntries(
+            ['namespace', 'name', ...DESCRIBING_ARGS].map(field => [field, {}]),
+          ),
+          ...versionArgs(installation),
+        },
       }
     : agentWriteSchema(installation);
 
 const accessSchema = (installation: string) => ({
   type: 'object',
-  properties: Object.fromEntries(
-    ['namespace', 'name', ...ACCESS_ARGS]
-      .filter(
-        field => field !== 'connectors' || installation !== WITHOUT_CONNECTORS,
-      )
-      .map(field => [field, {}]),
-  ),
+  properties: {
+    ...Object.fromEntries(
+      ['namespace', 'name', ...ACCESS_ARGS]
+        .filter(
+          field =>
+            field !== 'connectors' || installation !== WITHOUT_CONNECTORS,
+        )
+        .map(field => [field, {}]),
+    ),
+    ...versionArgs(installation),
+  },
+});
+
+/** `set_agent_approval`'s arguments, as agent-manager declares them. */
+const approvalSchema = (installation: string) => ({
+  type: 'object',
+  properties: {
+    ...Object.fromEntries(
+      [
+        'organization',
+        'namespace',
+        'name',
+        'settings',
+        'default',
+        'mode',
+        'dryRun',
+        'force',
+        'repository',
+        'branch',
+        'path',
+      ].map(field => [field, {}]),
+    ),
+    ...versionArgs(installation),
+  },
 });
 
 /** The tools an agent-manager before tool approval does not serve. */
@@ -238,7 +288,7 @@ function agentPlace(
  * member tools (`members`) refuse `public: true`: an organization's members
  * are those of its organization namespace.
  */
-function organizationPlace(
+export function organizationPlace(
   state: AgentManagerFixtureState,
   installation: string,
   args: Record<string, unknown>,
@@ -309,6 +359,40 @@ export function agentManagerFixtureServer(
   const tools: FixtureMcpServer['tools'] = {
     [AGENT_MANAGER_TOOLS.getInfo]: (_, { installation }) =>
       infoOf(installation, state().managedNamespaces(installation)),
+    [AGENT_MANAGER_TOOLS.getToolchainUsage]: (args, { installation }) => {
+      const name = text(args, 'name');
+      const version = text(args, 'version').replace(/^v/, '');
+      return {
+        agents: inInstallation(fixtureDataSet().agents, installation).flatMap(
+          agent =>
+            (agent.defaultToolchains ?? []).flatMap(toolchain => {
+              const [selected, pinned] = toolchain.split('@');
+              return selected === name &&
+                (!version || pinned?.replace(/^v/, '') === version)
+                ? [{ namespace: agent.namespace, name: agent.name, toolchain }]
+                : [];
+            }),
+        ),
+        sessions: inInstallation(
+          fixtureDataSet().sessions,
+          installation,
+        ).flatMap(session =>
+          (session.toolchains ?? []).flatMap(toolchain =>
+            toolchain.name === name &&
+            (!version || toolchain.version.replace(/^v/, '') === version)
+              ? [
+                  {
+                    id: session.id,
+                    namespace: session.agent.namespace,
+                    agent: session.agent.name,
+                    image: toolchain.image,
+                  },
+                ]
+              : [],
+          ),
+        ),
+      };
+    },
     [AGENT_MANAGER_TOOLS.listOrganizations]: (_, { installation }) =>
       state().listOrganizations(installation),
     [AGENT_MANAGER_TOOLS.getOrganization]: (args, { installation }) => {
@@ -451,6 +535,20 @@ export function agentManagerFixtureServer(
             at.namespace,
           ),
         },
+        at.organization,
+        at.public,
+      );
+    },
+    [AGENT_MANAGER_TOOLS.setOrganizationEgressPolicy]: (
+      args,
+      { installation },
+    ) => {
+      const at = organizationPlace(state(), installation, args);
+      return naming(
+        state().setOrganizationEgressPolicy(installation, at.namespace, {
+          ...at.rest,
+          organization: at.organization,
+        } as OrganizationEgressPolicyRequest),
         at.organization,
         at.public,
       );
@@ -614,6 +712,21 @@ export function agentManagerFixtureServer(
     unservedTools: installation =>
       takesToolApproval(installation) ? [] : APPROVAL_TOOLS,
     inputSchemas: {
+      [AGENT_MANAGER_TOOLS.setOrganizationEgressPolicy]: {
+        type: 'object',
+        properties: Object.fromEntries(
+          [
+            'organization',
+            'public',
+            'name',
+            'destinations',
+            'expectedDestinations',
+            'create',
+            'mode',
+            'requestId',
+          ].map(field => [field, {}]),
+        ),
+      },
       [AGENT_MANAGER_TOOLS.createAgent]: agentWriteSchema,
       [AGENT_MANAGER_TOOLS.validateAgent]: installation => ({
         type: 'object',
@@ -622,10 +735,12 @@ export function agentManagerFixtureServer(
           ...(takesToolApproval(installation) && {
             approval: { type: 'object' },
           }),
+          ...versionArgs(installation),
         },
       }),
       [AGENT_MANAGER_TOOLS.updateAgent]: updateSchema,
       [AGENT_MANAGER_TOOLS.updateAgentAccess]: accessSchema,
+      [AGENT_MANAGER_TOOLS.setAgentApproval]: approvalSchema,
       [AGENT_MANAGER_TOOLS.setOrganizationModel]: installation => ({
         type: 'object',
         properties: Object.fromEntries(
@@ -638,6 +753,7 @@ export function agentManagerFixtureServer(
             'default',
             'requestId',
             'insecureSkipTLSVerify',
+            'dryRun',
             ...(installation === WITHOUT_MODEL_OPERATIONS
               ? []
               : [...MODEL_OPERATION_FIELDS, ...MODEL_SETTINGS_FIELDS]),

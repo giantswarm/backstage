@@ -20,7 +20,7 @@ import type { ServedModel } from '../../lib/serving';
 import { servingRouteRef } from '../../routes';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { ClusterManagerCommitOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { PartialWriteOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 
@@ -63,6 +63,16 @@ export type RemoveGpuNodePoolDialogProps = {
 };
 
 const nodes = (count: number) => `${count} ${count === 1 ? 'node' : 'nodes'}`;
+
+/** What holds the removal: the pool's busy nodes, else the served models. */
+function refusalTitle(refused: Refusal): string {
+  if (refused.nodes.length > 0) {
+    return `cluster-manager refused: the pool still runs ${nodes(refused.nodes.length)}`;
+  }
+  return refused.models.length > 0
+    ? 'cluster-manager refused: models are still served on this cluster'
+    : 'cluster-manager refused';
+}
 
 /**
  * cluster-manager's structured refusal: the nodes the pool still runs, the
@@ -252,11 +262,7 @@ export function RemoveGpuNodePoolDialog({
           <Alert
             status="warning"
             data-testid="remove-refused"
-            title={
-              refused
-                ? `cluster-manager refused: the pool still runs ${nodes(refused.nodes.length)}`
-                : 'cluster-manager refused'
-            }
+            title={refused ? refusalTitle(refused) : 'cluster-manager refused'}
             description={
               <Flex direction="column" gap="2">
                 {refused ? (
@@ -297,7 +303,7 @@ export function RemoveGpuNodePoolDialog({
           />
         )}
         {notConnected && (
-          <ConnectAgentManagerAlert
+          <ConnectManagerAlert
             installation={row.installation}
             message={failure.message}
             signInRequired={failure.signInRequired}

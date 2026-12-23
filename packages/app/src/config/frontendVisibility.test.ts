@@ -110,6 +110,16 @@ describe('the public frontend config', () => {
     schemas = (schema.serialize() as { schemas: SerializedSchema[] }).schemas;
   }, 120_000);
 
+  it('declares a backend GitHub provider App without requiring an MCPServer', () => {
+    const gs = schemas.find(
+      schema => schema.packageName === '@giantswarm/backstage-plugin-gs',
+    );
+    const path = 'value.properties.gs.properties.github.properties.muster';
+    expect(gs).toHaveProperty(`${path}.properties.app.type`, 'string');
+    expect(gs).toHaveProperty(`${path}.visibility`, 'backend');
+    expect(gs).toHaveProperty(`${path}.required`, ['installation']);
+  });
+
   it('is exactly the set of paths in the golden file', () => {
     const paths = new Set<string>();
     for (const schema of schemas) {

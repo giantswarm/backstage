@@ -5,13 +5,13 @@ so its pages render made-up data without their backends: for local
 development, design reviews and layout checks. Fixture code never ships in a
 production build.
 
-| Flag                           | Plugin                                                                                                        | Fixture implementation                                                                                                            |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `plans.fixtures: true`         | plans (Hive, the plan list)                                                                                   | `plugins/plans/src/apis/PlansFixtureApi.ts`, `plugins/plans/src/lib/hiveFixtures.ts`, `plugins/plans/src/lib/scenarioFixtures.ts` |
-| `roadmap.fixtures: true`       | roadmap (Hive's Roadmap tab)                                                                                  | `plugins/roadmap/src/apis/RoadmapFixtureApi.ts`                                                                                   |
-| `muster.fixtures: true`        | muster (`MusterApi`), and every tool call through it                                                          | `plugins/muster/src/apis/fixtures/`, plus the fixture MCP servers of other plugins                                                |
-| `agentPlatform.fixtures: true` | agent-platform (`KagentApi`, `ModelManagerApi`)                                                               | `plugins/agent-platform/src/apis/fixtures/`                                                                                       |
-| `gs.fixtures: true`            | the Kubernetes API of the installations (`kubernetesApiRef`), their cluster access, and Mimir (`mimirApiRef`) | `packages/app/src/modules/kubernetes/fixtures/`, `plugins/gs/src/apis/mimir/fixtures/`                                            |
+| Flag                           | Plugin                                                                                                                                                | Fixture implementation                                                                                                            |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `plans.fixtures: true`         | plans (Hive, the plan list)                                                                                                                           | `plugins/plans/src/apis/PlansFixtureApi.ts`, `plugins/plans/src/lib/hiveFixtures.ts`, `plugins/plans/src/lib/scenarioFixtures.ts` |
+| `roadmap.fixtures: true`       | roadmap (Hive's Roadmap tab)                                                                                                                          | `plugins/roadmap/src/apis/RoadmapFixtureApi.ts`                                                                                   |
+| `muster.fixtures: true`        | muster (`MusterApi`), and every tool call through it                                                                                                  | `plugins/muster/src/apis/fixtures/`, plus the fixture MCP servers of other plugins                                                |
+| `agentPlatform.fixtures: true` | agent-platform (`KagentApi`, `ModelManagerApi`)                                                                                                       | `plugins/agent-platform/src/apis/fixtures/`                                                                                       |
+| `gs.fixtures: true`            | the Kubernetes API of the installations (`kubernetesApiRef`), their cluster access, Mimir (`mimirApiRef`), and the software catalog (`catalogApiRef`) | `packages/app/src/modules/kubernetes/fixtures/`, `plugins/gs/src/apis/mimir/fixtures/`                                            |
 
 Set the flags in `app-config.local.yaml` and run `yarn start`. In a production
 build (`NODE_ENV=production`, what `backstage-cli package build` and the image
@@ -80,10 +80,13 @@ any page with `?fixtures=<scenario>`.
 | `long-names`          | Every name as long as a Kubernetes name may be (63 characters), display names as long in whole words. Except: GPU clusters 40, so their pools' names, which start with them, stay apart; the mounted cache claim, `hf-cache` as the serving slice names it; executions, named by their id; model backends, which model-manager names by their kind and the pages read as it; and the installations, which the config names. |
 | `loading`             | No call ever answers.                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `error`               | Every call fails (below).                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `kubernetes-error`    | The base data set, but every read of objects from the installations' Kubernetes APIs fails with a 500, as in `error`; discovery, the catalog, Mimir and the other fixture APIs answer. The Software section's apps and an entity's Deployments tab say the environments could not be read.                                                                                                                                  |
+| `kubernetes-partial`  | The same as `kubernetes-error`, but only `tarragon`'s reads fail: the Software section lists the apps of `meadow` and `fennel` and names `tarragon` in a warning.                                                                                                                                                                                                                                                           |
 | `mixed-fleet`         | The base data set, but the installations do not all run the same: `fennel` runs no muster, and `tarragon`'s API groups cannot be read (below).                                                                                                                                                                                                                                                                              |
 | `no-org-create`       | The base data set, but the person may create no organization, as one without the agent-platform:organizations-admin role: the fixture Kubernetes API answers no to `create` on Organizations, and agent-manager's `create_organization` refuses.                                                                                                                                                                            |
 | `send-not-accepted`   | The base data set, but kagent does not take a message or an answer until its fourth try (`KAGENT_SEND_NOT_ACCEPTED`, the backend's 503), as while a session's runtime is resumed: the page sends it again meanwhile.                                                                                                                                                                                                        |
 | `send-never-accepted` | The same, but kagent never takes a message or an answer: the page gives up after its retries and offers to send it again.                                                                                                                                                                                                                                                                                                   |
+| `sign-in-needed`      | The base data set, but the person has not signed in to cluster-manager on `meadow`: its tools fail with muster's `server_sign_in_required` until they sign in to it (the Deploy flow's sign-in on its Version step, for one).                                                                                                                                                                                               |
 
 The app reads the scenario as it starts, before any redirect can drop the
 parameter, and keeps it for the page load (`fixtureScenarioOfPage` in
@@ -104,7 +107,9 @@ serves no `muster.giantswarm.io` API group (its `/apis` leaves it out, and its
 reads answer 404), and `tarragon`'s `GET /apis` answers a 503. muster-backend
 still lists all three installations, as it derives a muster address for every
 installation it knows. So the installation inventory says `fennel` runs no
-muster and cannot read `tarragon`: the state of the Organizations page, whose
+muster and cannot read `tarragon`, and the Platform section's Environments say
+the Agent Platform is not available on `fennel` and that `tarragon`'s
+Kubernetes version timed out (the fixture versions API reports its read so): the state of the Organizations page, whose
 "could not be checked" line leaves `fennel` out and names `tarragon` with the
 inventory's reason, and of every page that reads which installations run
 kagent or muster.
@@ -151,7 +156,14 @@ Fixture mode serves three made-up installations, `meadow`, `fennel` and
 `@giantswarm/backstage-plugin-gs-common`, which every fixture API reads; a
 test checks that `gs.installations` in `app-config.fixtures.yaml` names them
 and no other). muster and kagent report `tarragon` as not reachable from the
-portal, as the base data set says. A call for any other installation fails
+portal, as the base data set says. The config gives `meadow` (AWS,
+`eu-central-1`) and `fennel` (Azure, `westeurope`) a region and the base
+domain `example.com`, and `tarragon` (vSphere) neither, for the Platform
+section's Environments (`/platform/environments`): there `meadow` and `fennel`
+have the Agent Platform and `tarragon` says it couldn't check, its muster not
+being reachable. The management clusters' versions
+(`ManagementClustersFixtureApi`) are read in the browser through the fixture
+Kubernetes API (`v1.33.0`), except in `mixed-fleet`. A call for any other installation fails
 with a console error, in every fixture API. With `gs.fixtures` the fixture
 Kubernetes API answers for each without a cluster: `/version` answers, `/apis`
 lists the API groups of the portal's resource classes (kagent's, muster's and
@@ -189,7 +201,10 @@ person's sign-in status (`auth://status`), and one connector, `wiki`, in each
 ready organization's namespace, which muster names `<namespace>/<name>` and
 whose tools it names `x_<namespace>_wiki_<tool>`, and one, `handbook`, in the
 public namespace of `quince` (agent-manager's fixture below), which the Tools
-step offers every agent with the Public badge; the catalogue, with the tools,
+step offers every agent with the Public badge, and on the first installation
+one connector family, `hedgerow`: six instances sharing `spec.family` and its
+tool prefix, all but the last connected, which the portal lists as one
+_Partly connected_ connector with a searchable Tools tab; the catalogue, with the tools,
 resources and prompts of the connectors that serve the session (Connected and
 Running), the available workflows' `workflow_<name>` tools (an unavailable
 workflow has none, as muster lists no invalid one) and muster's own `core_*`
@@ -237,9 +252,13 @@ arguments and refuse each other's in muster's words before writing
 - connector-manager (`plugins/muster/src/apis/fixtures/connectorManagerFixtures.ts`)
   runs behind every installation's muster but the second
   (`connectorManager` on the data set's installation): `get_connector` answers
-  a connector with its etag and the guest's `permissions`, and
+  a connector with its etag and the guest's `permissions`,
   `set_connector_approval` writes the same `spec.approval` as muster, refusing
-  a stale `etag` (`conflict`) or `ifMatch` (`precondition_failed`). The
+  a stale `etag` (`conflict`) or `ifMatch` (`precondition_failed`), and
+  `create_connector` (the platform's Public connectors only),
+  `update_connector`, `suspend_connector`, `restart_connector` and
+  `delete_connector` write the connectors muster's fixture keeps; `dryRun`
+  writes nothing, and mode `commit` answers a pull request and writes nothing. The
   `many` scenario advertises only the older `ifMatch` argument for this check.
   The guest may update muster's own
   connectors; of an organization's `wiki`, as its admin yes, as a user no, as
@@ -252,7 +271,11 @@ arguments and refuse each other's in muster's words before writing
   `update_agent` from `update_agent_access`, and refuses an `Allow` over a
   connector's `Ask` except through `set_agent_approval` for a connector the
   guest administers. Every save drops grants on connectors the guest does not
-  administer. Writes refuse a stale `expectedGeneration` with `conflict`.
+  administer. Agents carry an `etag`; `update_agent`, `update_agent_access`,
+  `set_agent_approval` and `validate_agent` refuse a stale `etag` or
+  `expectedGeneration` with `conflict` (an `etag` wins). `tarragon`'s
+  agent-manager (`WITHOUT_AGENT_ETAG`) reports `generation` but no `etag`, and
+  takes `expectedGeneration` alone.
   `approvalEnforcement` is `pending` until a write settled, then `enforced`;
   `tarragon`'s first organization serves an older chart (`unsupported`). The
   last ready agent of an organization starts with an exception on its `wiki`
@@ -352,7 +375,7 @@ kustomization file; an organization applied from git (Missing from git,
 Pending erase) has one and gets the pull request.
 Each namespace's default model carries the
 `agent-platform.giantswarm.io/is-default-model-config` annotation, as
-`list_model_configs` reports it (`default`), and the mark moves with
+`list_models` and `list_model_configs` report it (`default`), and the mark moves with
 `set_organization_model`'s `default`. Its settings (`maxTokens`,
 `promptCaching`, `cacheTTL`) are written and listed as agent-manager does: a
 new Anthropic model caches for `5m`, an omitted setting keeps its value, and a
@@ -736,6 +759,8 @@ and a cluster's first pool registers its KServe backend.
   on says it is being created. One whose name starts with `fail` has its
   HelmRelease's install failed, so the page shows the failed state with Try
   again.
+- Deploying an app (the Software section's `/software/apps/deploy`) answers from `appDeploymentFixtureState.ts`. `list_chart_versions` gives every chart of an allowed registry the same versions, two release candidates newer than the newest stable one (2.4.0), so Include pre-releases changes the list; a chart of a registry other than `gsoci.azurecr.io` and `registry.example` is refused as not on the allow list (the catalog's unlisted-tool). tarragon is not reachable from the portal, so whether it deploys a chart is never known: unlisted-tool keeps its Deploy, the flow's Version step names tarragon with Try again, and so does the Cluster step of every other chart. "This app cannot be deployed here", which needs an answer from every environment, therefore shows in no scenario; its tests are `useAppDeploymentOffer.test.tsx` and `DeployAppPage.test.tsx`. `check_app_deployment` and `deploy_app` write an OCIRepository and a HelmRelease into the workload cluster's organization namespace, the values inline in the HelmRelease (YAML text is read as YAML 1.1, as cluster-manager reads it) and registry credentials in a Secret, in both modes: mode `commit` lands in the cluster's GitOps repository with a made-up pull request numbered from 501, and is refused where the cluster has none. `get_chart_default_values` and `get_chart_values_schema` answer from `chartValuesFixture.ts`: the same `values.yaml` and schema for every chart, with a `$ref` to another file of the chart, and `serviceMonitor` from 2.0.0 on, so 1.9.3 checks differently. `ingress-nginx` ships no schema, `toolbox-agent` (the second chart of toolbox-charts) no `values.yaml`, `prometheus-blackbox-exporter` (observability-charts) a schema with a `$ref` out of the chart, which the dry run refuses too, `loki` (observability-charts) a draft-07 schema with the format `email`, which the portal does not check, so it is checked in part, `preview-tool` has pre-releases only, so without them and with a version range no version is known, and the first read of each file of `grafana-agent` (observability-charts) fails, so Try again reads it. Values the schema does not take at the top level, such as a `fail` key, are refused in both modes, and secret values go into a Secret shown without its content; a chart of `registry.example` (the catalog's private-dashboard) is refused without registry credentials; the chart `ingress-nginx` (the catalog's ingress-chart) ships no values schema, so the review says the values were checked as YAML only. A name used once is taken until the page reloads, and a deployment applied is served to the Kubernetes fixture as its OCIRepository and HelmRelease, still reconciling, so the app page Deploy lands on shows it coming up. fennel's cluster-manager predates app deployments: its `get_info` lists none of the app tools (`unservedTools`), so the flow does not offer it. The catalog's toolbox-charts names two charts, the first from a registry no environment allows: the flow preselects the second, and its Chart picker says of the first that not every environment could be read. In the `sign-in-needed` scenario the person is not signed in to cluster-manager on meadow: Deploy shows on a deployable entity all the same, and the flow's Version step offers the sign-in.
+- muster asks the person before `deploy_app` (the server's `asks`; its `writeOnly` arguments show hidden), as cluster-manager's chart sets it: a call that is no dry run and gives an `approvalPage` gets a made-up approval request on `https://muster.<installation>.example.com/approvals/fixtureapprovalNNNN`, which `getApproval` and `decideApproval` serve (`directApprovals.ts` in the muster plugin), and runs once the person approved it; declined, or left undecided, it ends in `MusterInputNotAcceptedError` (`decline` or `cancel`) as the portal's client ends such a call, with muster's own answer to the retry as its cause (`declined: the person declined <tool>. It did not run.`). A call without an `approvalPage` is refused with `approval_required`.
 - `create_node_pool` is described with its input schema (the accelerators,
   zones and cache the Add GPU node pool form offers): a fixture MCP server
   declares the schemas a page reads in `inputSchemas`.
@@ -760,8 +785,23 @@ accepted but not programmed; a set of HTTPRoutes in the states the tabs show
 (a weighted split, a backend in another namespace, a route whose ResolvedRefs
 is false, one with no status, one on two Gateways that the second does not
 accept, one attached through a ListenerSet that was not accepted, one with no
-backends); and Envoy Gateway policies (accepted, invalid, on a Gateway, on a
-route, and one whose target is gone). Every third ready workload
+backends, one with two hostnames in `shipping`); Envoy Gateway policies
+(accepted, invalid, on a Gateway, on a route, and one whose target is gone);
+and cert-manager's series of the Certificate gateway-shim makes for each HTTPS
+listener (`gateway-<gateway>-<listener>`), ready and valid for 62 days but the
+internal Gateway's, which expires in 5. The apps' namespaces on the workload
+cluster give a Software app's Routes tab its states: in `shop`, routes to
+the Services `checkout` and `checkout-worker`, which the two apps' tabs tell
+apart by backend (`checkout-worker`'s callbacks route on the legacy Gateway,
+whose Certificate is not issued yet: an expiry of 0, not ready), and to
+`storefront…`, which `shop-frontend` claims through its Deployment's name; in `payments` a route to `payments-api` on the internal
+Gateway, whose certificate expires soon; `orders` none; the second
+installation's app cluster exports no rule backends (only those series,
+`exportsNoRouteBackends`), so its apps' tabs list every route of their
+namespace; and two reads fail as a query that timed out (`fixtureMimirQueryFailure`
+in gs-common): the routes of `cache` (redis's), and the parents of the routes
+in `shipping`, so their certificates cannot be found. The Gateways tabs read
+by cluster and are not affected. Every third ready workload
 cluster runs older bundles: no conditions, no backends and no policy target
 or status, so the tab shows them as not available. In `many` the first ready
 workload cluster has 150 routes and 12 more Gateways, in `long-names` a cluster with a name of 60
@@ -1019,7 +1059,62 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   revision) and GitRepository per GitOps repository, a Release per release
   the clusters run and an Organization per organization with a namespace (`gsKubernetesObjectsOf` in
   `@giantswarm/backstage-plugin-gs/fixtures`), which the Clusters pages and the
-  Platform section's list and cluster pages read. Each management cluster has
+  Platform section's list and cluster pages read. Each installation with a
+  management cluster has fifteen apps (`appBuilders.ts`, made from the clusters
+  alone), on its management cluster and its first ready workload cluster
+  outside model hosting: Apps deployed (with a friendly Service priority
+  label), with a pending upgrade and failed; HelmReleases from a
+  HelmRepository (reconciled and applied by the management cluster's Flux
+  Kustomization, and reconciling with a StatefulSet not all ready) and from
+  an OCIRepository (failed, its upgrade attempted; and one whose
+  OCIRepository is not served, `sourceMissing`), and from a HelmRepository
+  stalled (`Stalled=True`) and remediated (`Remediated=True` after a
+  rolled-back upgrade), and one whose chart names its Deployment otherwise
+  than the release (`shop-frontend`'s `storefront`, `workloadName`); and Deployments and a
+  StatefulSet only Mimir reports, ready, scaled to zero and with no replica
+  ready, and a Deployment named like the failing one's pods
+  (`checkout-worker` beside `checkout`), and a Deployment with a 50-character
+  name, whose pods' names Kubernetes cuts within the template hash. The reconciling HelmRelease sets no
+  `releaseName`, so its release and StatefulSet are named
+  `<targetNamespace>-<name>`. An App for a workload cluster is named
+  `<cluster>-<name>` with its chart as `spec.name`, and its release is
+  `<name>`, as app-operator names it. gs maps them onto App, HelmRelease, HelmRepository and
+  OCIRepository objects (`appObjectsOf`), and the fixture Mimir serves their
+  workloads' kube-state-metrics series and their pods' (`workloadSeries`):
+  CPU and memory use, requests and limits, phases, their owners
+  (`kube_pod_owner`), and for a pod past the
+  ready ones CrashLoopBackOff and restarts. The Software section's Apps list
+  and app pages and the classic Deployments list read them; `many` has 120 per installation and `empty` none. The software catalog (`catalogBuilders.ts`, fixed templates, the portal's own
+  rather than an installation's) has groups and users that own things,
+  domains, systems, resources and templates, and components and APIs of
+  several types, owners, lifecycles, namespaces and tags; gs's
+  `catalogFixtureApi` serves it as the catalog's `CatalogApi` (the app's
+  `CatalogApiOverride`), so the Software section's Catalog list and the
+  classic `/catalog` show it. `many` has 150 components and APIs, `long-names`
+  names of 63 characters, `empty` no entity at all, and `error` fails the
+  Catalog list's calls and an entity page's read (`queryEntities`,
+  `getEntityFacets`, `getEntityByRef`) while the other pages' catalog
+  reads answer. The templates name their relations as a YAML file would
+  (system, domain, subdomain, subcomponent, provided and consumed APIs,
+  dependencies, a group's parent, a user's groups), and the client turns
+  them into the catalog's relations, both ways, so the entity pages (the
+  Software section's and the classic ones) show them. Two references
+  name an entity that is not there: `payments-cache` is missing, and
+  `ledger-archive` (`UNREADABLE_CATALOG_ENTITY`) fails `getEntitiesByRefs`,
+  a partial read of the `orders` page. `legacy-billing` carries a
+  processing error in `status.items`. Some entities have links, a source
+  location, an edit URL and a GitHub project slug, an API a definition, a
+  template its steps; a template's `pageShows` puts its page in the index
+  of seeded states. The components tagged `helmchart` have the Software
+  entity page's Deployments tab, matched by the charts their
+  `giantswarm.io/helmcharts` annotation names: `ingress-chart` (an App's
+  chart), `payments-api` (workloads only Mimir reports), `metrics-exporter`
+  (a chart nothing runs) and `observability-charts` (three charts);
+  `deploymentsShows` puts their tab in the index. The tag stays as it is
+  in `long-names`, and only the first of each template names its charts,
+  so in `many` the copies say they name no chart. The client expands a filter of several values into
+  one per value, which `InMemoryCatalogClient` does not, so the Ownership
+  counts differ per owner. Each management cluster has
   RBAC bindings (`rbacBuilders.ts`, from a seed of each installation's own),
   which gs maps onto RoleBinding and ClusterRoleBinding objects for the
   cluster pages' RBAC tabs: in every installation the system ones Kubernetes

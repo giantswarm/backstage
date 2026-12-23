@@ -1,6 +1,7 @@
 import {
   createFixtureDataSet,
   fixtureDataSet,
+  fixturePublicNamespaceOf,
   isUnreachableInstallation,
   setFixtureScenarioForTests,
   type FixtureOrganization,
@@ -13,6 +14,7 @@ import {
   AgentManagerError,
   hasReachedWrittenRevision,
   type AgentSpec,
+  type AgentToolEntry,
 } from '../../../lib/agentManager';
 import { hasModelOperations } from '../../../lib/organizations';
 import { DEFAULT_MODEL_ANNOTATION } from '../../../lib/defaultModel';
@@ -34,6 +36,8 @@ import {
   SETTLE_MS,
   UNCONFIRMED_AGENT_INSTALLATION,
   UNUSED_VERTEX_MODEL,
+  SHARED_KEY_MODEL,
+  WITHOUT_AGENT_ETAG,
 } from '../agentManagerFixtureState';
 import {
   agentManagerFixtureServer,
@@ -724,6 +728,7 @@ describe('the fixture agent-manager', () => {
       'default',
       UNUSED_VERTEX_MODEL,
       INCOMPLETE_ORGANIZATION_MODEL,
+      SHARED_KEY_MODEL,
       'claude-sonnet',
     ]);
   });
@@ -920,6 +925,7 @@ describe('the fixture agent-manager', () => {
       'default',
       UNUSED_VERTEX_MODEL,
       INCOMPLETE_ORGANIZATION_MODEL,
+      SHARED_KEY_MODEL,
     ]);
     const result = await client.deleteOrganization({
       name: organization.name,
@@ -1037,55 +1043,59 @@ describe('the fixture agent-manager', () => {
     );
   });
 
-  it('replaces a connector credential', async () => {
+  it('refuses to rotate a Secret a connector references', async () => {
     const { client, organizationWith } = setup();
     const { name, namespace } = organizationWith('admin');
-    const [connector] = (await client.listOrganizationConnectors(name)).filter(
-      candidate => candidate.credentials.length > 0,
-    );
-    const [credential] = connector.credentials;
+    const credential = (await client.listOrganizationConnectors(name))
+      .flatMap(connector => connector.credentials)
+      .find(reference => reference.secret.startsWith('tenant-credential-'))!;
 
-    await expect(
-      client.replaceOrganizationCredential({
-        namespace: namespace!,
-        secret: credential.secret,
-        key: credential.key,
-        requestId: 'request-1',
-      }),
-    ).resolves.toMatchObject({
-      kind: 'credential',
-      name: credential.secret,
-      credentials: [
-        { secret: credential.secret, key: credential.key, state: 'present' },
-      ],
-    });
+    for (const key of [credential.key, 'another-key']) {
+      await expect(
+        client.replaceOrganizationCredential({
+          namespace: namespace!,
+          secret: credential.secret,
+          key,
+          requestId: 'request-1',
+        }),
+      ).rejects.toMatchObject({ code: 'unsupported' });
+    }
   });
 
-  it('replaces an egress credential', async () => {
-    const { client, organizationWith } = setup();
-    const { namespace } = organizationWith('admin');
-    const [policy] = await client.listEgressPolicies(namespace!);
-    const [destination] = policy.destinations;
+  it.each(['own', 'public'])(
+    'replaces an egress credential in the %s namespace',
+    async space => {
+      const { client, organizationWith } = setup();
+      const organization = organizationWith('admin');
+      const isPublic = space === 'public';
+      const namespace = isPublic
+        ? fixturePublicNamespaceOf(organization.name)
+        : organization.namespace!;
+      const [policy] = await client.listEgressPolicies(namespace);
+      const [destination] = policy.destinations;
 
-    await expect(
-      client.replaceOrganizationCredential({
-        namespace: namespace!,
-        secret: destination.credentialSecret!,
-        key: destination.credentialKey!,
-        requestId: 'request-1',
-      }),
-    ).resolves.toMatchObject({
-      kind: 'credential',
-      name: destination.credentialSecret,
-      credentials: [
-        {
-          secret: destination.credentialSecret,
-          key: destination.credentialKey,
-          state: 'present',
-        },
-      ],
-    });
-  });
+      await expect(
+        client.replaceOrganizationCredential({
+          namespace,
+          organization: organization.name,
+          ...(isPublic && { public: true }),
+          secret: destination.credentialSecret!,
+          key: destination.credentialKey!,
+          requestId: 'request-1',
+        }),
+      ).resolves.toMatchObject({
+        kind: 'credential',
+        name: destination.credentialSecret,
+        credentials: [
+          {
+            secret: destination.credentialSecret,
+            key: destination.credentialKey,
+            state: 'present',
+          },
+        ],
+      });
+    },
+  );
 
   it('refuses a replacement no object reads', async () => {
     const { client, organizationWith } = setup();
@@ -1630,6 +1640,129 @@ describe('the fixture agent-manager with tool approval', () => {
         expectedGeneration: 99,
       }),
     ).rejects.toThrow(/changed since it was read/);
+    await expect(
+      client.validateUpdate({
+        namespace: agent.namespace,
+        name: agent.name,
+        description: 'Changed.',
+        expectedGeneration: 99,
+      }),
+    ).rejects.toMatchObject({ code: 'conflict' });
+  });
+
+  it('refuses a write with a stale etag and takes the current one', async () => {
+    const { client, state } = setup();
+    const seededAgent = seeded(state);
+    const read = await client.getAgent(seededAgent.namespace, seededAgent.name);
+    expect(read.etag).toEqual(expect.any(String));
+    const at = { namespace: read.namespace, name: read.name };
+
+    const saved = await client.updateAgent({
+      ...at,
+      description: 'Changed.',
+      etag: read.etag,
+    });
+    expect(saved.agent.etag).toEqual(expect.any(String));
+    expect(saved.agent.etag).not.toBe(read.etag);
+
+    // The etag it read is stale now: every write tool refuses it.
+    await expect(
+      client.updateAgent({ ...at, description: 'Again.', etag: read.etag }),
+    ).rejects.toMatchObject({ code: 'conflict' });
+    await expect(
+      client.updateAgent({ ...at, skills: [], etag: read.etag }),
+    ).rejects.toMatchObject({ code: 'conflict' });
+    await expect(
+      client.setAgentApproval(at.namespace, at.name, {
+        default: 'Ask',
+        etag: read.etag,
+      }),
+    ).rejects.toMatchObject({ code: 'conflict' });
+    await expect(
+      client.validateUpdate({ ...at, description: 'Again.', etag: read.etag }),
+    ).rejects.toMatchObject({ code: 'conflict' });
+
+    // The current etag is taken by each of the four.
+    await expect(
+      client.validateUpdate({
+        ...at,
+        description: 'Again.',
+        etag: saved.agent.etag,
+      }),
+    ).resolves.toMatchObject({ valid: true });
+    // What it can reach, less its last entry: update_agent_access alone.
+    const fewer = (read.toolSettings as AgentToolEntry[]).slice(0, -1);
+    const accessed = await client.updateAgent({
+      ...at,
+      tools: fewer,
+      etag: saved.agent.etag,
+    });
+    expect(accessed.agent.etag).not.toBe(saved.agent.etag);
+    expect((await client.getAgent(at.namespace, at.name)).toolSettings).toEqual(
+      fewer,
+    );
+    await expect(
+      client.setAgentApproval(at.namespace, at.name, {
+        default: 'Ask',
+        etag: accessed.agent.etag,
+      }),
+    ).resolves.toMatchObject({ defaultApproval: 'Ask' });
+  });
+
+  it.each([
+    ['meadow', ['expectedGeneration', 'etag']],
+    [WITHOUT_AGENT_ETAG, ['expectedGeneration']],
+  ])(
+    'advertises the version arguments of the four write tools on %s',
+    async (installation, advertised) => {
+      const { server } = setup();
+      const api = musterApiOf(server);
+      for (const tool of [
+        AGENT_MANAGER_TOOLS.updateAgent,
+        AGENT_MANAGER_TOOLS.updateAgentAccess,
+        AGENT_MANAGER_TOOLS.setAgentApproval,
+        AGENT_MANAGER_TOOLS.validateAgent,
+      ]) {
+        const { inputSchema } = await api.describeTool(
+          `x_agent-manager_${tool}`,
+          installation,
+        );
+        const versions = Object.keys(inputSchema?.properties ?? {}).filter(
+          key => key === 'etag' || key === 'expectedGeneration',
+        );
+        expect([tool, versions.sort()]).toEqual([tool, [...advertised].sort()]);
+      }
+    },
+  );
+
+  it('refuses the etag of a deleted agent for the one created again under its name', async () => {
+    const { client, organizationWith } = setup();
+    const { namespace } = organizationWith('admin');
+    const spec = specIn(namespace!);
+    await client.createAgent(spec);
+    const first = await client.getAgent(namespace!, spec.name);
+    await client.deleteAgent(namespace!, spec.name);
+    await client.createAgent(spec);
+    const again = await client.getAgent(namespace!, spec.name);
+
+    expect(again.generation).toBe(first.generation);
+    expect(again.etag).not.toBe(first.etag);
+    await expect(
+      client.updateAgent({
+        namespace: namespace!,
+        name: spec.name,
+        description: 'Changed.',
+        etag: first.etag,
+      }),
+    ).rejects.toMatchObject({ code: 'conflict' });
+  });
+
+  it('keeps an agent-manager that reports a generation and no etag', () => {
+    const { state } = setup();
+    const [ref] = state.agentRefs(WITHOUT_AGENT_ETAG);
+    const agent = state.getAgent(WITHOUT_AGENT_ETAG, ref.namespace, ref.name);
+    expect(agent.generation).toEqual(expect.any(Number));
+    expect(agent).not.toHaveProperty('etag');
   });
 
   it('lists grants with the tools they cover, every readable namespace at once, the others unreadable', async () => {

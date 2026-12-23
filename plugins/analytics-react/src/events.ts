@@ -66,6 +66,7 @@ export const portalEvents = defineEvents({
         'skillCreationAssist',
         'workflowEdit',
         'workflowCreateAssist',
+        'sessionPanel',
       ],
       workspace: ['picked', 'none'],
     },
@@ -161,6 +162,11 @@ export const portalEvents = defineEvents({
       'A toolchain, tools a coding agent session mounts, was opened as a pull request in a toolchain source, as the signed-in person.',
     attributes: {},
   },
+  'AgentPlatform.toolchainDeprecated': {
+    description:
+      'A toolchain release or source-scoped set of releases was deprecated.',
+    attributes: {},
+  },
   'AgentPlatform.toolchainSourceAdded': {
     description:
       'A repository was added as a toolchain source, offered at once (an owner of the installation added it) or waiting for an owner to approve it.',
@@ -204,6 +210,11 @@ export const portalEvents = defineEvents({
       "A new value of an Agent Platform organization's credential (a model key, a connector or an egress credential) was saved, as the signed-in person, in the window the portal opened for it: live, or as a pull request. Never the value.",
     attributes: { mode: ['apply', 'commit'] },
   },
+  'AgentPlatform.organizationEgressPolicySaved': {
+    description:
+      'An organization network policy was saved by the signed-in person.',
+    attributes: { operation: ['create', 'edit'], mode: ['apply', 'commit'] },
+  },
   'AgentPlatform.organizationDeleteRequested': {
     description:
       'An Agent Platform organization applied from git was asked to be deleted, on its page, as the signed-in person: agent-manager opened the pull request that removes it from git.',
@@ -232,6 +243,11 @@ export const portalEvents = defineEvents({
   'AgentPlatform.nodePoolCreated': {
     description:
       'A GPU node pool was added to a cluster through cluster-manager, applied live or committed to Git.',
+    attributes: { mode: ['apply', 'commit'] },
+  },
+  'Software.appDeployed': {
+    description:
+      "A catalog app's chart was deployed to a workload cluster through cluster-manager, from the Software section's Deploy flow, applied live or committed to Git.",
     attributes: { mode: ['apply', 'commit'] },
   },
   'Scaffolder.taskStarted': {

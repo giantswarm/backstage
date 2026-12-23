@@ -15,7 +15,7 @@
  * `internal/api` of giantswarm/toolchain-manager.
  */
 
-import type { WorkspaceProvider } from './workspaceManager';
+import { providersOfApps, type WorkspaceProvider } from './workspaceManager';
 import { looksNotConnected } from '@giantswarm/backstage-plugin-gs-common';
 
 /** The MCPServer name muster registers the toolchain-manager under. */
@@ -31,6 +31,7 @@ export const TOOLCHAIN_MANAGER_TOOLS = {
   addPackages: 'add_packages',
   createToolchain: 'create_toolchain',
   buildStatus: 'toolchain_build_status',
+  deprecateToolchain: 'deprecate_toolchain',
 } as const;
 
 export type ToolchainManagerTool =
@@ -65,6 +66,8 @@ export type ToolchainAnswer = {
 };
 
 /** A published toolchain of an offered source, at its newest version. */
+type ToolchainDeprecation = { by: string; at?: string; reason?: string };
+
 export type Toolchain = {
   name: string;
   source: string;
@@ -77,6 +80,8 @@ export type Toolchain = {
   releaseURL?: string;
   /** Every published version, newest first. */
   versions: string[];
+  published?: { version: string; deprecated?: ToolchainDeprecation }[];
+  deprecated?: ToolchainDeprecation;
 };
 
 /**
@@ -131,6 +136,18 @@ export type ToolchainDescription = Toolchain & {
 
 export type ToolchainDescribeResult = ToolchainAnswer & {
   toolchain?: ToolchainDescription;
+};
+
+export type DeprecateToolchainInput = {
+  source: string;
+  name: string;
+  version?: string;
+  reason?: string;
+};
+
+export type DeprecateToolchainResult = ToolchainAnswer & {
+  deprecated: boolean;
+  changed: boolean;
 };
 
 /** A toolchain source: configured, or added by a person. */
@@ -257,12 +274,7 @@ export function grantProviders(
   if (answer?.status !== 'grant_required') {
     return [];
   }
-  return [...new Set(answer.apps ?? [])].filter(Boolean).map(app => ({
-    name: app,
-    kind: 'github',
-    connected: false,
-    signIn: `core_auth_login app=${app}`,
-  }));
+  return providersOfApps(answer.apps ?? []);
 }
 
 /** `v0.2.0` as the version a Session names: the image's tag, `0.2.0`. */

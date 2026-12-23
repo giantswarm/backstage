@@ -994,6 +994,16 @@ test('touching: two alerts stacked with no gap', () => {
   assert.equal(findings[0].elements[0].name, 'Could not check whether you can delete this model');
 });
 
+test('touching: an alert on a field is reported, two fields are not', () => {
+  const alert = surface('Partly connected', box(272, 210, 960, 63));
+  const search = surface('Search tools', box(272, 273, 360, 40), { field: true });
+  const filter = surface('What it does', box(640, 273, 200, 40), { field: true });
+  const findings = touchingRule(layout({ surfaces: [alert, search, filter] }));
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /^sits 0px above div "Search tools", the closer of 2 boxes in the row below it:/);
+  assert.deepEqual(touchingRule(layout({ surfaces: [search, filter] })), []);
+});
+
 const tiles = y => [
   surface('Spend', box(272, y, 309, 96), { role: 'article' }),
   surface('Tokens', box(597, y, 309, 96), { role: 'article' }),

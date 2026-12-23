@@ -35,6 +35,16 @@ export interface Config {
         /** @visibility frontend */
         enabled?: boolean;
       };
+      /**
+       * The Software section of the Agent Platform shell (`/software`, the
+       * apps list) with its rail item. Off by default: without it, neither
+       * the route nor the rail item exists. Public because the app decides
+       * which pages to mount as it starts, before sign-in.
+       */
+      softwareSection?: {
+        /** @visibility frontend */
+        enabled?: boolean;
+      };
     };
     /**
      * Groups whose members the portal treats as Giant Swarm staff (the
@@ -253,17 +263,17 @@ export interface Config {
        */
       brokerAudience: string;
       /**
-       * The muster installation and MCPServer whose grant this is: the
-       * server a person without a grant is asked to connect
-       * (`core_auth_login`, the sign-in URL of the bounce) and signed out of
-       * (`core_auth_logout`). Same shape as `plans.muster`.
+       * Choose exactly one of server or app for GitHub sign-in
+       * (`core_auth_login`) and sign-out (`core_auth_logout`).
        * @visibility backend
        */
       muster: {
-        /** Name of the muster installation in `muster.installations`. */
+        /** Name of a Muster installation resolved from portal configuration. */
         installation: string;
         /** Name of the MCPServer in that muster, e.g. `github`. */
-        server: string;
+        server?: string;
+        /** Name of the provider App in muster, e.g. `github`, independent of any MCPServer. */
+        app?: string;
         /** Tool prefix muster exposes the server's tools under; default: the server name. */
         toolPrefix?: string;
       };
@@ -388,6 +398,16 @@ export interface Config {
             /**
              * HTTPS origin of the agentgateway tunnel. Muster uses its /mcp route;
              * kagent uses the gRPC service routes on the same origin.
+             */
+            origin?: string;
+          };
+          credentialApi?: {
+            /**
+             * HTTPS origin of the installation's credential-api page
+             * (`https://credentials.<baseDomain>` with the agent-platform
+             * chart's default). The portal names a URL elicitation on it as the
+             * installation's credential page, in its own words.
+             * The only key of `agentPlatform` the signed-in config serves.
              */
             origin?: string;
           };

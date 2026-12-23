@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Button, Flex, Text, TextField } from '@backstage/ui';
+import { Alert, Button, Flex, Select, Text, TextField } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import CheckIcon from '@material-ui/icons/Check';
 import {
@@ -8,9 +8,19 @@ import {
   TagsField,
   useFieldValidation,
   useProvidePageHeaderActions,
+  type Visibility,
+  VisibilityField,
+  visibilitiesOf,
+  visibilityOf,
   WizardStepHeading,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { musterOwnServer } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  useConnectorManagerWrites,
+  connectorOwnerArguments,
+  PLATFORM_OWNER,
+  useConnectorOwnerChoices,
+} from '../../hooks/useConnectorWriter';
 import { useMusterInstance } from '../MusterInstanceProvider';
 import { ActiveInstallationNote } from '../ActiveInstallationNote';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
@@ -131,9 +141,6 @@ function inStepWords(message: string | undefined): string | undefined {
  * Tags show only where the installation's muster takes them (read from the
  * create or update tool's input schema), since an older one refuses them.
  *
- * The prototype's "Who can use it?" audience choice is deliberately absent:
- * muster registers a connector for the whole installation and has no
- * per-person visibility to map it to, so the wizard does not pretend to ask.
  */
 export function NewConnectorConnectPage() {
   const navigate = useNavigate();
@@ -148,12 +155,14 @@ export function NewConnectorConnectPage() {
     setTagDraft,
     commitTagDraft,
     setInstallation,
+    setConnectorOwner,
     setUrl,
     setTransport,
     detailsErrors,
     fieldErrors,
     registeredName,
     registeredInstallation,
+    registeredNamespace,
     takesTags,
     storedTags,
   } = useNewMcpServerForm();
@@ -172,12 +181,53 @@ export function NewConnectorConnectPage() {
   // Until the schema is read the name stays read-only, as it was before
   // muster took a display name. A family's members are named together (the
   // name they agree on), so one member is not renamed on its own.
-  const updateTakesDisplayName = useToolTakesArgument(
+  const musterUpdateTakesDisplayName = useToolTakesArgument(
     'core_mcpserver_update',
     registeredInstallation,
     'displayName',
     { enabled: Boolean(registeredName) },
   );
+  // connector-manager takes no display name (an annotation).
+  const managerWrites = useConnectorManagerWrites(
+    registeredInstallation ?? state.installation,
+  );
+  const showOwner = !registeredName && managerWrites === true;
+  // Owner and Visibility, as New agent and New model ask for them.
+  const owners = useConnectorOwnerChoices(state.installation, showOwner);
+  const pickedId = state.connectorOwner
+    ? `organization/${state.connectorOwner.organization}`
+    : PLATFORM_OWNER.id;
+  const picked =
+    owners.choices.find(choice => choice.id === pickedId) ?? owners.choices[0];
+  const pickedVisibility: Visibility | undefined = state.connectorOwner?.public
+    ? 'public'
+    : 'organization';
+  const pickedOwner = picked
+    ? connectorOwnerArguments(picked, pickedVisibility)
+    : undefined;
+  // One owner is always picked: the one chosen where it is offered, else the
+  // first, with a visibility it offers.
+  useEffect(() => {
+    if (!showOwner || !pickedOwner) {
+      return;
+    }
+    const current = state.connectorOwner;
+    if (
+      current?.organization !== pickedOwner.organization ||
+      Boolean(current?.public) !== Boolean(pickedOwner.public)
+    ) {
+      setConnectorOwner(
+        pickedOwner.organization
+          ? {
+              organization: pickedOwner.organization,
+              ...(pickedOwner.public && { public: true as const }),
+            }
+          : undefined,
+      );
+    }
+  }, [showOwner, pickedOwner, state.connectorOwner, setConnectorOwner]);
+  const updateTakesDisplayName =
+    managerWrites === false && musterUpdateTakesDisplayName;
   const family = musterOwnServer(
     mcpServers,
     registeredInstallation,
@@ -227,6 +277,7 @@ export function NewConnectorConnectPage() {
     const signIn = wizardLinks('sign-in', {
       name: registeredName,
       installation: registeredInstallation,
+      namespace: registeredNamespace,
     });
     if (signIn) {
       navigate(signIn);
@@ -240,6 +291,7 @@ export function NewConnectorConnectPage() {
     navigate,
     registeredName,
     registeredInstallation,
+    registeredNamespace,
   ]);
   // Problems no field on this step can show: the installation comes from the
   // section, and request metadata has no field of its own (only its
@@ -272,6 +324,52 @@ export function NewConnectorConnectPage() {
       </WizardStepHeading>
 
       <ActiveInstallationNote />
+      {showOwner && (
+        <>
+          <Select
+            label="Owner"
+            selectedKey={picked?.id ?? null}
+            options={owners.choices.map(({ id, label }) => ({ id, label }))}
+            onSelectionChange={key => {
+              const choice = owners.choices.find(entry => entry.id === key);
+              if (choice) {
+                const owner = connectorOwnerArguments(choice, pickedVisibility);
+                setConnectorOwner(
+                  owner.organization
+                    ? {
+                        organization: owner.organization,
+                        ...(owner.public && { public: true as const }),
+                      }
+                    : undefined,
+                );
+              }
+            }}
+            description={
+              owners.isError
+                ? 'Could not read your organizations, so only the platform is offered.'
+                : undefined
+            }
+          />
+          {picked && (
+            <VisibilityField
+              subject="connector"
+              installation={state.installation ?? 'this installation'}
+              owner={picked}
+              offered={visibilitiesOf(picked)}
+              value={visibilityOf(picked, pickedVisibility)}
+              onChange={visibility => {
+                const owner = connectorOwnerArguments(picked, visibility);
+                if (owner.organization) {
+                  setConnectorOwner({
+                    organization: owner.organization,
+                    ...(owner.public && { public: true as const }),
+                  });
+                }
+              }}
+            />
+          )}
+        </>
+      )}
 
       <Flex direction="column" gap="2">
         <TextField

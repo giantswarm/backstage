@@ -6,11 +6,13 @@ import {
   clusterNodeSeries,
   egressRefusalSeries,
   fixtureDataSet,
+  fixtureMimirQueryFailure,
   gatewayApiSeries,
   gatewaySeries,
   labelKey,
   namespaceSeries,
   withFixtureScenario,
+  workloadSeries,
   type FixtureCounterSeries,
   type FixtureDataSet,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
@@ -30,6 +32,17 @@ import {
   type PromqlNode,
 } from './promql';
 
+/**
+ * Fails the queries the data set fails (`fixtureMimirQueryFailure` in
+ * gs-common), with the 422 Mimir answers a query that timed out.
+ */
+function failIfFixtureFails(query: string) {
+  const failure = fixtureMimirQueryFailure(query);
+  if (failure) {
+    throw new MimirQueryError(failure, { status: 422 });
+  }
+}
+
 /** The most points a range query answers, as Mimir limits them. */
 const MAX_POINTS = 11000;
 
@@ -41,13 +54,15 @@ const PARSED_LIMIT = 500;
  * agent gateway series (`gatewaySeries` in gs-common) and the series of its
  * clusters' nodes and Karpenter pools (`clusterNodeSeries`), their Gateway
  * API and Envoy Gateway series (`gatewayApiSeries`), and kube-state-metrics'
- * series of the namespaces it has (`namespaceSeries`) and the egress
+ * series of the namespaces it has (`namespaceSeries`) and of its apps'
+ * workloads (`workloadSeries`), and the egress
  * gateway's refusals of its Sessions (`egressRefusalSeries`), built from the data
  * set of the page's scenario, which the other fixture APIs read, so the usage pages count the agents,
  * people and model the rest of the portal shows. The queries are evaluated
  * (`promql.ts`), and need no token. A metric the data set has no series of
  * answers no series, as Mimir does; so does a query the evaluator does not
- * read, with a console warning naming what it could not read.
+ * read, with a console warning naming what it could not read. A few
+ * HTTPRoute reads fail, as a query that timed out (`fixtureMimirQueryFailure`).
  */
 export class MimirFixtureApi implements MimirApi {
   private readonly parsed = new Map<string, PromqlNode>();
@@ -76,6 +91,7 @@ export class MimirFixtureApi implements MimirApi {
     query: string;
   }): Promise<MimirQueryResponse> {
     const series = this.seriesOf(params.installationName);
+    failIfFixtureFails(params.query);
     const time = this.now() / 1000;
     const [samples = []] = this.run(params.query, series, [time]);
     return {
@@ -98,6 +114,7 @@ export class MimirFixtureApi implements MimirApi {
     step: string;
   }): Promise<MimirRangeQueryResponse> {
     const series = this.seriesOf(params.installationName);
+    failIfFixtureFails(params.query);
     const start = Number(params.start);
     const end = Number(params.end);
     const step = parseDuration(params.step);
@@ -183,6 +200,7 @@ export class MimirFixtureApi implements MimirApi {
         ...gatewayApiSeries(data, installation),
         ...namespaceSeries(data, installation),
         ...egressRefusalSeries(data, installation),
+        ...workloadSeries(data, installation),
       ];
       byInstallation.set(installation, series);
     }

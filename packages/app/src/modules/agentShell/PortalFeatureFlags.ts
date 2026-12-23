@@ -16,6 +16,10 @@ import {
   PLATFORM_SECTION_FLAG,
   isPlatformSectionConfigured,
 } from './platformSection';
+import {
+  SOFTWARE_SECTION_FLAG,
+  isSoftwareSectionConfigured,
+} from './softwareSection';
 
 /** Where fixture mode notes that it turned the Organizations flag on. */
 export const FIXTURE_ORGANIZATIONS_STARTED =
@@ -38,7 +42,9 @@ export const FIXTURE_ORGANIZATIONS_STARTED =
  * flag — so the deployment's choice reaches every one of them through here,
  * at app start, exactly as a flag would. The Platform section's flag
  * (`platform-section`) is the same kind of bridge, without a browser opt-in:
- * it reads `gs.features.platformSection.enabled` and nothing else.
+ * it reads `gs.features.platformSection.enabled` and nothing else; so is the
+ * Software section's (`software-section`), from
+ * `gs.features.softwareSection.enabled`.
  *
  * The flag is listed on the settings page only while it means something
  * (the deployment has the Agent Platform off); otherwise toggling it would
@@ -101,6 +107,9 @@ export class PortalFeatureFlags implements FeatureFlagsApi {
   isActive(name: string): boolean {
     if (name === PLATFORM_SECTION_FLAG) {
       return isPlatformSectionConfigured(this.config);
+    }
+    if (name === SOFTWARE_SECTION_FLAG) {
+      return isSoftwareSectionConfigured(this.config);
     }
     if (name === ORGANIZATIONS_FLAG) {
       return (

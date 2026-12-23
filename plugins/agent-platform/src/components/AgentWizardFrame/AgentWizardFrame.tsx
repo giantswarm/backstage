@@ -125,6 +125,7 @@ export function AgentWizardFrame({
     state,
     edit,
     isDirty,
+    proposal,
     isDraftRestored,
     draftNoticeStep,
     claimDraftNotice,
@@ -181,7 +182,13 @@ export function AgentWizardFrame({
       steps={steps}
       currentStep={step}
       closeHref={closeHref}
-      confirmDiscard={isDirty && !isProposed}
+      // After a partial proposal the rest is unsent whatever the form now
+      // says (approval settings are not in `isDirty`): leaving always asks, as
+      // it does while a proposal is still on its way and may end that way.
+      confirmDiscard={
+        (isDirty || Boolean(proposal?.partial || proposal?.pending)) &&
+        !isProposed
+      }
       onDiscard={edit ? undefined : discardDraft}
       onBack={onBack}
       width="wide"

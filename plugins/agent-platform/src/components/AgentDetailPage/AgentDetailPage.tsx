@@ -58,6 +58,7 @@ import {
 import { useAgentManagerAgent } from '../../hooks/useAgentManagerAgent';
 import { useUpdateAgent } from '../../hooks/useUpdateAgent';
 import {
+  agentPreconditionOf,
   awaitsDefaultModel,
   ownershipUncertainReason,
   type CommitAgentResult,
@@ -72,6 +73,7 @@ import type { ComposerImage } from '../../lib/messageImages';
 import { AvatarSize } from '../../lib/agentAvatar';
 import { clientLookupOf } from '../../lib/serving';
 import { toolsetHasTools } from '../../lib/toolset';
+import { platformEgressRuntimeOf } from '../../lib/harnesses';
 import {
   agentDetailRouteRef,
   agentEditRouteRef,
@@ -1130,6 +1132,7 @@ function AgentDetailPageContent() {
           mode={changeHarnessMode}
           readOnly={readOnly}
           updating={updating}
+          precondition={agentPreconditionOf(managerAgent)}
           editHref={agentEditRoute?.({ installation, namespace, name })}
           onChanged={onHarnessChanged}
         />
@@ -1214,6 +1217,11 @@ function AgentDetailPageContent() {
                 onAddSkills={canEditAgent ? openEdit : undefined}
                 isGitOpsOwned={agentManagerGate.isGitOpsOwned}
                 isPlatformOwned={isPlatformOwned}
+                platformEgressRuntime={platformEgressRuntimeOf(
+                  agent,
+                  harness,
+                  Boolean(harnessName) && isReadingHarness,
+                )}
                 releaseDetailsUnavailable={
                   managerAgent?.managed === 'unknown' ||
                   Boolean(managerAgent?.releaseWithheld)

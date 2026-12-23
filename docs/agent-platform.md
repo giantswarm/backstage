@@ -63,10 +63,94 @@ The sessions list (`/sessions`) offers search once a list has
 more than eight entries, the rule every list in the shell follows. Sessions are
 always the person's own: kagent answers only for the caller.
 
+### The session panel
+
+Pages of other plugins ask an agent about what they show with
+`AgentPromptButton` (`agent-platform-react`): "Inspect with AI", or
+"Troubleshoot with AI" when something is wrong. In the shell (`useShellScope`)
+a click starts an ordinary session with the page's prompt (`useCreateSession`,
+entry point `sessionPanel`, titled by the page) and shows it in the session
+panel beside the page; a later click starts another session. On classic pages
+the button is the legacy AI chat button and opens the AI Assistant's drawer.
+
+Today the shell's cluster page has the button, in its header, with the prompt
+of the classic cluster page (`clusterAiPrompt` in the gs plugin). The other
+legacy buttons stay as they are until their pages get shell versions.
+
+The panel (`PortalSessionPanel`, behind `SessionPanelGate`) is mounted once by
+the app's layout (`AgentShellLayout`), beside the routes rather than in one, so
+it stays open, with its session, while the person moves around the portal; it
+hides on classic pages and comes back in the shell. It sits inside the shell's
+providers, so its times are local and shared components (`InfoHint`,
+`FactList`, a `TagsField`) behave as on the shell's pages. `SessionPanelGate`
+holds an error boundary: a panel that throws, or whose code fails to load (a
+chunk gone after a deploy), is reported as a notice and renders nothing,
+leaving the page and the rail as they are.
+Neither its code nor the agents load until a button is on screen. It reaches
+the buttons through `api:agent-platform/session-panel`: the buttons subscribe
+to its availability and render nothing until the panel has an agent.
+
+The agent is `agentPlatform.metaAgents.portalAssistant`, or, where that is
+unset or names no agent a session can start with, the installation's default
+agent (agent-manager's `defaultAgent`, the home installation's first): see
+"Meta-agents" in
+[`agent-platform-configuration.md`](agent-platform-configuration.md). Without
+either, the buttons hide in the shell.
+
+From 1280px the panel docks at the window's right edge, 420px wide, and the
+shell's content region keeps clear of it (`SHELL_SIDE_PANEL_INSET`); narrower,
+it covers the screen as a modal dialog, closed by Escape or Close. Closing only
+hides it; focus goes back to the button that opened it while that is still on
+the page. Only one side panel shows at a time (`useSidePanelSlot`): opening the
+create-agent assist hides the session panel, which keeps its session and
+comes back when the assist closes, and the other way round, so the page never
+loses more than one panel's width. A session that is running stays, with the
+agent it started with, while the agent is briefly unavailable; the panel never
+starts a session again on its own. The agent is offered only once nothing
+that could change the choice can still turn up, and no longer than that
+(`usePortalAssistant`, with `pendingInstallations` from `useAgents`): an
+`<installation>/<namespace>/<name>` waits for that installation alone; a
+`<namespace>/<name>` for every installation, since one answering later may
+run it too and make it ambiguous; a default for the installations listed
+ahead of it (the home installation's default for none) and for its
+agent-manager to name it. An installation whose read failed counts as
+answered, with no agent; one that has not answered 10 seconds after it
+started loading (timed again each time it does, after a new sign-in for
+one) is left out of the decision. Cancel on the public-agent notice closes the panel. The
+frame and the conversation are the create-agent assist's (`SessionSidePanel`,
+`SessionPanelConversation`).
+
+A click makes the session's first message once, with its own id
+(`lib/firstMessages.ts`), which is the A2A `messageId` it is sent with. The
+conversation sends it the first time it mounts and never again in that page,
+however often it mounts later (a remount above it, a refreshed module), and
+kagent takes a repeated `messageId` as the same turn. The create-agent assist
+does the same.
+
+Docked, a side panel's left edge resizes it (`PanelResizeHandle`, a focusable
+`separator`): drag it, or focus it and press Left or Right (16px, with Shift
+64px), Home or End; a double click returns 420px. It keeps between 320px and
+half the window, at most 960px; the page's inset follows the width live. The
+width is one for both panels and kept per browser (`useSidePanelWidth`,
+`localStorage` key `agentPlatform.sidePanelWidth`); a window too narrow for
+it shows the widest it allows, and the chosen width returns once the window
+is wide enough again. The width never decides whether a panel docks: the
+window does, and for the create-agent assist the wizard's frame (room for
+420px beside the step's 400px column); docked, the assist shows the width
+clamped to what the frame gives, never under 320px. A resize that ends at
+the width already shown (End, Left at the limit, a drag past it, where the
+window or the wizard's frame clamps the width) is not remembered, so the
+wider chosen width returns where there is room; only a width within the
+panel's range is a choice. The docked panel sits
+under bui's dialog overlay (z-index 990 against 1000), so a dialog opens over
+it; while a panel covers the screen as a modal, a bui dialog it opens (the
+public-agent notice) is raised above it (`data-session-side-panel-modal` on
+`<body>`).
+
 ## Customize
 
 `/customize` (`CustomizePage`) has the tabs Agents, Skills, Connectors, Models,
-Workflows, Workspaces, Toolchains and Network policies; Workspaces and Toolchains only where an
+Workflows, Workspaces, Toolchains, Network policies and Credentials. Workspaces and Toolchains appear only where an
 installation in scope runs their manager. An environment selector appears when there is more than one
 environment.
 
@@ -334,11 +418,32 @@ set on the MCPServer directly, for example in its GitOps source or with
 `kubectl annotate mcpserver <name> -n <namespace> ui.giantswarm.io/display-name="<Display name>"`;
 an edit that does not change the name keeps it.
 
-An edit of a connector (_Save changes_, the JSON edit) uses muster's split
-writes: the connection (type, URL, sign-in, client, headers, request metadata)
-through `core_mcpserver_connect` first, the rest (description, display name,
-tags, autoStart, timeout) through `core_mcpserver_update`, tool approval only
-through `core_mcpserver_set_approval`. The split is read from
+Where connector-manager runs (see _Who writes them_ below), every connector
+write goes through it as the person, at the connector's owner, never
+through muster: the wizard's create with `create_connector` (the spec and the
+governance mode's preset) at the _Owner_ the person picks, its edit and the
+JSON edit with `update_connector` (the spec fields only, with the `etag` the
+edit started from, so a change made since is refused, never overwritten);
+tool settings with `set_connector_approval`; _Turn off_ and _Turn on_ with
+`suspend_connector` (`suspended` false resumes), _Reconnect_ with
+`restart_connector`, _Remove_ with `delete_connector`. Each write is sent once
+and declares URL elicitation (MCP 2025-11-25): where muster asks the person to
+approve it, the approval opens in the consent dialog and the write is sent
+again with the answer. A connector whose `kustomization` (the Flux
+Kustomization that applies it from git) connector-manager reports is turned
+off, on or removed in mode `commit`: the dialog shows the pull request's link,
+the page stays until it merges, it has no _Reconnect_, and the write reports no
+analytics event. connector-manager takes no display name, tags or typed client
+secret, so the wizard does not offer them there. A Platform server is not
+written there: its Edit, tool settings and actions are off and say its settings
+come from the platform's configuration. A refusal shows connector-manager's
+own text.
+
+Elsewhere an edit of a connector (_Save changes_, the JSON edit) uses muster's
+split writes: the connection (type, URL, sign-in, client, headers, request
+metadata) through `core_mcpserver_connect` first, the rest (description,
+display name, tags, autoStart, timeout) through `core_mcpserver_update`, tool
+approval only through `core_mcpserver_set_approval`. The split is read from
 `core_mcpserver_connect`'s input schema; a muster without that tool gets one
 `core_mcpserver_update`. A failure after the connect names the fields not
 saved. Turning a connector off and on (`core_service_stop`, `_start`) is not a
@@ -441,13 +546,17 @@ reports (`approval {setting, source, new, unavailable}` per tool from
 `filter_tools`, `approval` on `core_mcpserver_list`) and writes explicit
 settings; it decides nothing.
 
-- **Who writes them** (`hooks/useConnectorWriter.ts`, `lib/connectorManager.ts`):
+- **Who writes them** (`hooks/useConnectorWriter.ts`, `lib/connectorManager.ts`,
+  `apis/ConnectorManagerClient.ts`, a method per connector-manager tool, as
+  the agent-platform plugin's manager clients):
   connector-manager, where muster lists `x_connector-manager_get_connector` and
   its input schema declares `organization` (0.3.0 and later); else muster
   (`core_mcpserver_set_approval`, in its own namespace). connector-manager 0.2.x
-  ignores `organization` and is not used. A Platform server (label
-  `agent-platform.giantswarm.io/tool-group`) is never sent to connector-manager.
-- **The connector's place**: one in muster's namespace or `public-agents` is
+  ignores `organization` and is not used. The writer is picked per
+  installation, never after a refusal. A Platform server (label
+  `agent-platform.giantswarm.io/tool-group`) is never sent to connector-manager;
+  where connector-manager runs, nothing writes it from the portal.
+- **The connector's owner**: one in muster's namespace or `public-agents` is
   asked about by its name alone; an organization's with `organization`, and
   `public: true` in its public namespace, found by its namespace in
   agent-manager's `list_organizations`, never from the namespace's name. When
@@ -459,10 +568,19 @@ settings; it decides nothing.
   namespace); absent, or without connector-manager, they stay enabled and a
   refused save says the same. The portal does not read muster's
   `connectorAdmin`. A refused write is never sent through the other writer.
-- **An organization's connector**: with connector-manager, _Change tool
-  settings_ opens the step at `…/-/<namespace>/<connector>/edit/test`, saved
-  with `set_connector_approval` at its place; its Edit stays off. Without
-  connector-manager its tool settings stay closed.
+- **An organization's connector**: with connector-manager, Edit opens the
+  wizard at `…/-/<namespace>/<connector>/edit[/sign-in|/test]` and saves at its
+  owner, the tool settings with `set_connector_approval`. Without
+  connector-manager its Edit and tool settings stay closed.
+- **Owner and Visibility** (wizard step 1, a new connector, where
+  connector-manager runs), as New agent and New model ask for them
+  (`OwnerChoice`, `VisibilityField` and `withDistinctLabels` in ui-react): one
+  **Owner** dropdown of the platform (**Platform**) and the organizations by
+  display name from `list_organizations`, then, for an organization,
+  **Visibility**: _Organization_ (its own connectors) or _Public_ (its public
+  namespace). An owner or a visibility where `list_connectors` answers
+  `permissions.createConnectors` false is not offered; one owner is always
+  picked. connector-manager takes the pick as `organization` and `public`.
 
 - **Wizard step 3, Test & Tools** (`…/new/test`, `…/<connector>/edit/test`):
   headed _Tool permissions_ while it shows the tool settings, on any installation,
@@ -477,7 +595,7 @@ settings; it decides nothing.
   later) where
   `core_mcpserver_set_approval`'s `approval.rule` enum does. _Done_ saves every
   tool explicitly (`{name, approval: {rule, tools}}`, with the connector's
-  place through connector-manager), nothing on an unchanged reviewed
+  owner through connector-manager), nothing on an unchanged reviewed
   connector.
 - **Reviewed or not**: only settings with tools' own entries are reviewed; they
   open as saved, tools without an entry marked _New_, blocked tools as rows of
@@ -546,14 +664,61 @@ through agent-manager.
 - **`get_agent`**: `tools` stays the kagent bindings; settings come from
   `TOOL_LIST_FIELD` (`toolSettings`) beside `defaultApproval`, `grants` (with
   the `tools` they cover, forwarded to muster), `approvalSettings`,
-  `approvalEnforced` and `generation`. `approvalEnforcement: not-enforced`
+  `approvalEnforced`, `generation` and `etag`. `approvalEnforcement: not-enforced`
   warns, `pending` says settings apply after rollout, `unsupported` (older chart
   in the namespace) refuses settings.
-- **Stale and partial saves**: every write carries `expectedGeneration`; the
-  review re-reads first and writes nothing when list, default, grants or
-  generation moved (agent-manager's `conflict` reads the same). Partial saves
-  say what landed; `sessionsUpdated: false` or `warnings` keeps the review open.
+- **Stale and partial saves**: every write carries the agent's `etag` as read
+  (`agentPreconditionOf`), or `expectedGeneration` from an agent-manager that
+  reports no `etag` (before giantswarm/agent-manager#705), never both; each
+  chained write (`update_agent_access`, `set_agent_approval`) carries the one
+  the write before returned, and is not sent when that answer names neither
+  (a read then could already be someone else's save); in mode `commit` every
+  proposal carries the read's, as a pull request leaves the release as it
+  was. _Change Harness_ carries the version the detail page read when it
+  opened, and _Update skills_ (one agent or many from a skill) the version
+  of each agent it read; a stale one says the agent changed since it was
+  opened, in the same words for a stale `etag` and a stale
+  `expectedGeneration` (`agentWriteRefusalMessage`). Previews carry the
+  read's version only where `validate_agent` declares it (agent-manager 4.x
+  takes it on writes, not on the preview); a preview answering it stale as a
+  violation (`valid: false`, no values) is the same conflict. The review
+  re-reads first and writes nothing when
+  list, default, grants, generation or etag moved (agent-manager's `conflict`
+  for a stale `etag` or `expectedGeneration` reads the same). Partial saves
+  say what landed; a proposal refused after earlier pull requests of the same
+  change opened (`PartialProposalError`; any other failure, a sign-in
+  included, carries them too: `openedBefore`) keeps those pull requests in
+  sight, held by the wizard across its steps (`proposal`),
+  locks the button against proposing them twice, says nothing changed live,
+  and still asks before Close or Cancel discards the unproposed rest, as it
+  does while a proposal is still on its way. Only answers naming a pull
+  request count: one with no commit, or a commit Git already held, leaves the
+  refusal as it is and the proposal to retry. `sessionsUpdated: false` or `warnings` keeps
+  the review open.
   With unknown schema support an agent with settings is not saved.
+
+### Credentials
+
+`/customize/credentials` shows one row per installation, namespace, Kubernetes
+Secret name and key name. It lists references from the platform and from the
+own and public namespaces of organizations where the signed-in person is a
+member. Models come from the existing Kubernetes ModelConfig reads. Network
+policies are kagent EgressPolicies read through agent-manager's
+`list_egress_policies` MCP tool. Connectors has a separate view for sign-in.
+Connector key inventory and replacement are tracked in issue #39284.
+
+The list reads resource references without fetching Secret values. Reference
+status comes from current ModelConfig `ResolvedRefs` conditions. Egress-only
+references are unconfirmed. **Model references found** means the model
+controller found the referenced resources. The provider checks the key when
+the model is used. Replace credential uses agent-manager's
+`replace_organization_credential` tool where the person can update Secrets,
+and opens credential-api using MCP URL-mode elicitation. The credential page
+shows the consumers and keys involved in the Secret replacement.
+
+When adding an organization model, the **API key** picker offers a new key
+or a key used by a model with resolved references for the same provider in
+the selected namespace. A new key uses the credential page.
 
 ### Network policies
 
@@ -569,14 +734,12 @@ in scope whose agent-manager serves organizations and announces the
 the person in, its namespace and its public namespace. The reads share their
 cache with the New agent form's EgressPolicy picker.
 
-Each row has the policy's **Name**, its **Owner** (Platform, or the
-organization's display name; a public namespace always adds its namespace,
-whether its organization's own holds a policy, and two other owners that
-read alike add theirs, as the options of the Owner filter do), its
+Each row has the policy's **Name**, its **Owner** (Platform or the
+organization's display name, with **Public** for the public namespace), its
 **Origins**, each with "adds <header>" where the gateway adds a credential,
 the **Environment** when more than one installation answered, and **Replace
 credential**, one per credential Secret and key, on a policy of an
-organization's own namespace, to a person who may update its Secrets (the
+organization's own or public namespace, to a person who may update its Secrets (the
 SelfSubjectAccessReview `useModelKeyAccess` asks), except while the
 organization is Pending erase or Erasing. It asks for the new value as a
 model's Replace key does. The **Owner** filter works as the Connectors
@@ -586,6 +749,14 @@ Switching the Environment to All keeps the owners picked; switching to one
 installation keeps those that are there. The Environment control describes
 kagent's installations, as on Models. A Replace open when the organization
 turns Pending erase or Erasing closes.
+
+Organization admins can add and edit policies in private and public
+organization namespaces. The form sends the entire origin list and keeps
+each existing header, prefix, Secret name and key unless the admin changes
+them. Editing is available on installations where agent-manager checks the
+original list against the target and refuses stale edits. A new credential
+is entered on the credential-api page. Changes to a GitOps-managed
+organization open a pull request, and the form shows its link.
 
 A namespace whose read failed is named in a warning with Check again, and
 the rest is listed. An installation whose agent-manager lacks the
@@ -933,8 +1104,8 @@ only when the records reach back before it.
 `/platform` (`PlatformPage` in the app's `agentShell` module) lists what the
 portal reads of the platform, behind `gs.features.platformSection.enabled`
 (off by default; see [Agent Platform configuration](agent-platform-configuration.md#the-platform-section-gsfeaturesplatformsection)).
-Without it there is no route and no rail item. Its one tab so far, Clusters
-(`/platform/clusters`, the bare path redirects there), is
+Without it there is no route and no rail item. It has two tabs, Clusters
+and Environments. Clusters (`/platform/clusters`, the bare path redirects there), is
 `PlatformClustersPanel` from the gs plugin: every Cluster API cluster of every
 environment the person can read and has not switched off, read by the classic
 list's `ClustersDataProvider`. Search, then Environment, Organization, Status
@@ -956,8 +1127,49 @@ its cluster's page: its name is the link (one tab stop per row), and a click
 anywhere else on the row opens it too. Back from a cluster's page, by the
 browser or a link, the list is as it was left (search, filters, sort, and
 paged to the row opened) without reading the clusters again. At phone width the list stacks: name and state, then
-environment, organization and release. The classic `/clusters` and
+environment, organization and release. An address with
+`?environment=<installation>` (an environment's page links there) opens the
+list with that environment picked in the Environment dropdown, and the
+parameter is taken off the address. The classic `/clusters` and
 `/installations` pages are unchanged.
+
+Environments (`/platform/environments`, `PlatformEnvironmentsPanel` from the
+gs plugin) lists every installation of `gs.installations`, in its order, as
+one `EntryCard` each (the shared entry row of ui-react): its name, then a line
+with its provider in customer words (`capa` is AWS, `capz` Azure, `capv`
+vSphere, `cloud-director` Cloud Director), its region, the management cluster's
+Kubernetes version and whether the Agent Platform is available there. It
+never reads the catalog: the catalog's installations list every customer.
+An installation the person cannot reach is listed too, its failed reads
+named in the Installations page's short words ("Timed out", "Access
+forbidden", "Not signed in", …), the error's text on hover. The row opens the
+environment's page, `/platform/environments/<installation>`
+(`PlatformEnvironmentPage`, at the app's `platformEnvironmentRouteRef`): one
+`FactList` of Provider, Region, Base domain, Kubernetes version, Agent
+Platform, Grafana (`https://grafana.<installation>.<baseDomain>`, where a base
+domain is configured) and Clusters (the Clusters tab narrowed to the
+environment). A value the configuration does not give is a dash saying "Not
+configured in this portal"; an installation the portal does not know says
+"Environment not found", with a way back.
+
+- The Kubernetes version is the Installations page's read
+  (`useManagementClusterVersions`, `GET /api/gs/installations/versions` with
+  the browser as fallback), as the person, without the release: customers
+  cannot read the management cluster's `Cluster` in `org-giantswarm`, so the
+  browser does not list it (`withRelease: false`).
+- The Agent Platform's status is agent-manager's presence in the
+  installation's muster, as the person (`useMusterServerAvailability`, the
+  read the agent pages decide by): Available where muster lists it, Not
+  available where it answered without it or where the installation inventory
+  says the installation runs no muster, Not available from this portal where
+  the portal reaches muster only under a shared identity or has no muster
+  plugin, and Couldn't check with the reason where the read failed. It does
+  not read giantswarm-platform-manager, which needs the person's GitHub access
+  to Giant Swarm's repositories.
+- Left out on purpose: the pipeline (Giant Swarm's rollout order, which means
+  nothing a customer can act on), the release, the customer, the contact
+  team, the custom CA, the escalation matrix, the staff-only links and every
+  capability action of the classic installation page.
 
 **Create cluster** sits in the list's header, by the classic Clusters page's
 rule: where an environment's muster registers a cluster-manager that offers
@@ -1125,6 +1337,78 @@ status, as the classic page does: being created, failed to install, or being
 deleted with the installer still finalizing. Only a failed install offers
 Try again; the other two follow by themselves.
 
+## Software
+
+`/software` (`SoftwarePage` in the app's `agentShell` module) lists the apps the portal reads, behind `gs.features.softwareSection.enabled` (off by default; see [Agent Platform configuration](agent-platform-configuration.md#the-software-section-gsfeaturessoftwaresection)). Without it there is no route and no rail item; the item sits right below Platform (in the Profile menu on a phone). It has two tabs, Apps (`/software/apps`, the bare path redirects there) and Catalog (`/software/catalog`).
+
+Apps is `SoftwareAppsPanel` from the gs plugin: the workloads the classic Deployments list (`/deployments`) shows, from the same sources, read by its `DeploymentsDataProvider` over every environment the person can read and has not switched off: Apps (`application.giantswarm.io`), Flux HelmReleases with the OCIRepositories their charts come from, the Deployments, StatefulSets and DaemonSets Mimir reports (merged into their App or HelmRelease where one installs them), and the catalog's components for the Component column. Search, then the classic list's filters as dropdowns: Environment (the classic installation picker), Cluster, Cluster type, Namespace, Kind, Status, Version, Component and Label. A column picker at the end of the filter bar (Name always; Status, Environment, Cluster, Namespace, Kind, Version and Updated by default, the classic list's but Component, so they fit a laptop's width; Component, Cluster type, Chart, Source and Replicas on request, kept per browser), and headers that sort. Status is the classic list's: Successful, Pending, Failed, and Suspended for a workload scaled to zero. Sorted by Status, what needs a look comes first: Failed, Pending, Suspended, then Successful (descending reverses it), ties by name, a row without a state last. Where an upgrade did not go through, Version adds the version tried under the current one ("Attempted 3.10.0"). The page is full width (`ShellPage`'s `width="full"`): no maximum, the gutters kept, so on a wide screen the filter bar and the table use the room (the dropdowns share the row, the search grows to 480px). Past 50 apps the list has pages, under it: the range and total ("51–100 of 412"), the page of how many, and first, previous, next and last page buttons (ui-react's `Pager`). The page is kept in the address as `?page=<n>`, so a reload or a shared link opens it, and a new search, filter or sort goes back to the first page. Each row opens its app's page (the name is a link; clicking elsewhere in the row opens it too).
+
+Catalog is `SoftwareCatalogPanel` from the gs plugin: the software catalog the classic `/catalog` shows, read through the catalog API as the signed-in person. The catalog backend filters, searches, sorts and pages it (`queryEntities` with an offset, 50 entities a page), so a catalog of thousands of entities never comes to the browser whole. It opens on Components, as the classic page does. Search matches the name, the title and a user's display name, as the classic search does. The classic page's filters are dropdowns: Kind, Type, Owner, Lifecycle, Tags and Namespace. Each dropdown's values and counts come from `getEntityFacets`, counted under the other dropdowns' picks. The counts are left out while a search is typed, because the catalog cannot count under a search. Columns: Name (the entity's name, its title under it) always; Kind (left out while one kind is picked), Type, Owner, Lifecycle and Description by default; Tags and Namespace on request, kept per browser. Owner names the owner whole (`group:default/team-a`), the reference the catalog resolved, which is what it sorts by. Tags are badges on one line, as many as fit and then "+N", whose tooltip names the rest. Every column but Description and Tags sorts, on the server, by that one field. The catalog keeps its own order among equal values, and leaves an entity without a value for that field out of the sorted list (Users and Groups have no owner). The whole view is kept in the address, so a reload or a shared link opens it: `?q=` the search, a parameter per dropdown (`?tags=go&tags=helm`; `?kind=all` for every kind, no `kind` for Components), `?sort=<column>` with `&order=desc`, and `?page=`. A new search, filter or sort goes back to the first page. A failed read is an error in the list's place with Try again and, while a search or filter is in force, Clear search and filters: the search, the dropdowns and the column picker stay, so a view the catalog failed on can be changed in the page. Dropdowns keep their last values while a pick's counts are read, so the filter bar does not change shape. Dropdown values that could not be read are a warning above the list, which is still shown; an empty catalog says so. The starred and "owned by me" filters of the classic page are not there yet. Each row opens its entity's page (the name is a link; clicking elsewhere in the row opens it too), and an owner opens the owner's.
+
+Environments whose Apps or HelmReleases could not be read are named in the shared `UnreachableInstallationsAlert` once every environment has answered, with Try again, and Sign in again where a sign-in expired. Environments whose OCIRepositories could not be read are named in a warning of their own: their apps are listed, but those installed from an OCI chart without their chart, replicas and component. With no app to show, a failure is the list's answer, as are a failed read of the environments themselves and an ended session: the page says "No apps yet" only once every environment answered without a failure. At phone width the list stacks: name and state, then environment, cluster and version. The classic `/deployments` page is unchanged.
+
+### An app's page
+
+`/software/apps/<inst>/<kind>/<ns>/<name>` is an App's or a HelmRelease's page, `/software/apps/<inst>/<kind>/<cluster>/<ns>/<name>` a workload's that only Mimir reports (a Deployment, StatefulSet or DaemonSet no App or HelmRelease installs: its name is only unique on its cluster). The page is gs's `SoftwareAppRoute`, which the app's `SoftwarePage` mounts under the list; an unknown kind opens the list. It reads its one app by itself, the App or HelmRelease from its environment or the workload from Mimir, and reads it again every 30 seconds while the tab is visible, metrics and diagnostics included. It does not wait for the list. An App's or a HelmRelease's workloads are the ones gs's `attributeWorkloads` gives it, the rule the Apps list uses too, so a workload is in one row only and its app's page counts it: among the Apps and HelmReleases of the workload's environment that install into its cluster and namespace, the HelmRelease helm-controller's labels name (`helm.toolkit.fluxcd.io/name` and `/namespace`), else the release of its `app.kubernetes.io/instance` label, else (without either label, as kube-state-metrics reports none by default, or with an instance label naming none of them) the longest release name it is named after (`<release>` or `<release>-…`) or the chart it is named after exactly; so release `checkout` does not take the Deployment of a release `checkout-worker`, and a Deployment named after its chart goes to the release of another name that installs it (Technical details then says the workloads were told by name). Where the page cannot list the environment's Apps or HelmReleases (a 403 for a person who may read one release but not list them), it counts only the workloads named exactly after the release or chart, not `<release>-…`, and Status says the workloads may be incomplete, with the error. The classic Deployments list keeps its own matching. An App's release is its name, less the workload cluster's ID before or after it, as app-operator names it (not `spec.name`, its chart); a HelmRelease's release is `spec.releaseName`, else `<targetNamespace>-<name>`, shortened as Flux shortens it, or the name Flux recorded. The pods counted are those workloads' own: the ones `kube_pod_owner` names as owned by them (by a Deployment's ReplicaSets, `<deployment>-<hash>`), joined in the query so it does not grow with the pods, else, where that series is missing, the names their controllers give them, with Kubernetes' cut of a generated name to 58 characters (a Deployment's template hash is cut short from a name of about 47); so `checkout` does not count the pods of `checkout-worker`. Flux's conditions read by their polarity: `Stalled` and `Remediated` (any status) are failures, with their message in a red alert, `Reconciling` is progress, `Drifted` a warning; a HelmRelease with a `Remediated` condition is Failed, as helm-controller counts it. These rules, the workload matching and the pod selection are the Software section's only: the classic Deployments list, the cluster page's apps and the catalog tab read statuses, match workloads and query pods as they always have (`getStatus` without `SOFTWARE_STATUS_OPTIONS`, `mergeWorkloads`, `resourceUsageQueries` and `workloadDiagnosticsQueries`). Where the environment serves the App or HelmRelease API only in versions the portal does not read, the page says so instead of saying the app is not there.
+
+The header names the app, with its status (the list's), a line saying what it is and where it runs ("App from giantswarm-catalog, on the management cluster of meadow."), **Inspect with AI** (or **Troubleshoot with AI** where it failed or replicas are missing), which opens the agent side panel with a first message naming the app, its kind, environment, cluster, namespace and source, and, for an App or a HelmRelease, ⋮ › **View manifest**. Its tabs are Overview and, where the environment has Mimir, Routes (below):
+
+- Status: the state; an App's release status and reason, or each condition of a HelmRelease; the ready replicas, from Mimir; the containers waiting or terminated with a reason, and restarts.
+- Version and source: the version and the one last attempted, the chart, its source, and an OCIRepository's auto-upgrade.
+- Resources, where the environment has Mimir: the CPU and memory its pods used over the last five minutes, each a meter (ui-react's `UsageMeter`) to the scale of the limit, with a tick at the request: "120m of 500m requested (24%) · limit 1". Past the request the bar turns to the warning colour, at the limit to the danger colour; without a request or a limit only the numbers show ("…, no request set").
+- Labels and annotations: the friendly labels as chips.
+- GitOps delivery, for an App or a HelmRelease that Flux applies: the Kustomization, when it last applied, and its repository (the Platform cluster page's panel).
+- Technical details, folded: the resource's names, labels and annotations, or the workload's.
+
+The side column has the tool links of `gs.deploymentDetails.resources`, then the environment (its management cluster's page), the cluster (its page in Platform, where that section is on; a management cluster has the cluster list's management icon after its name, labelled "Management cluster"), the namespace, the kind, the component (its title, else its name, a link to its page in the Catalog tab, below), and the creation and update dates. A workload alone has the panels its metrics fill; what is not known of it (chart, source, delivery) is left out. A part that could not be read says so where it is, in a warning with what could not be read and where, the reason, and **Copy error** (ui-react's `CopyableErrorAlert`): the chart's OCIRepository in Version and source, the metrics in Status and Resources, the software catalog in the side column, the GitOps source in GitOps delivery (on the Platform cluster page too). Its values show a dash, without a tooltip. A failure the app itself reports shows the same way, as a danger alert with **Copy error** where the Status panel shows it: a HelmRelease condition that is `False` (its message), a failed App release (its reason), and the containers its pods' metrics report waiting or terminated for a severe reason (one line each, with the pod). An address that names nothing says so ("No App gone in meadow"), with **Back to apps**; when the read fails, the page says which environment did not answer, with **Try again**. A workload later installed by an App or a HelmRelease has a new address, and the old one shows the same not-found state: the page checks the environment's Apps and HelmReleases with the list's rule.
+
+### An app's routes
+
+`…/<name>/routes` is the app's Routes tab (gs's `SoftwareAppRoutes`), the classic deployment page's "Hostnames and certificates" in the shell's look, from the same Mimir reads (`useMimirHttpRouteHostnames`): the hostnames of the Gateway API HTTPRoutes in the namespace the app runs in on its cluster, a row each, read again every 30 seconds. Every kind of app has it, App, HelmRelease and a workload alone; an environment without Mimir has no Routes tab, and the address opens Overview (while that is read, the address stays, without the tab), as the Platform cluster page's Gateways tab. A route is the app's when one of its rules sends traffic to a Service of the app (`useSoftwareAppRoutes`): the routes' backends come from `gatewayapi_httproute_rule_backend_info` (the Gateways tab's series), and the Services in the namespace are told apart by the Software section's name rule (`servicesOfApp`, which calls `attributeWorkloads`): among the Apps and HelmReleases that install into the namespace (each also under the names of the workloads it installs, as Overview counts them, for a chart that names them otherwise) and the workloads there none of them installs, the longest release, workload or chart name a Service is named after (`<name>` or `<name>-…`) claims it; so `checkout` gets its Service `checkout` and `checkout-worker` its own, though both run in `shop`. A route in another namespace, or one whose Service is in another namespace, is not listed. Where the cluster exports no route backends (older bundles), or the backends, the cluster's workloads or the environment's Apps and HelmReleases could not be read (a 403 on the list, say: then the Overview's "Could not read the other apps" warning), the tab lists every route of the namespace as the classic card does, and the line above the table says why (with the read error, where there is one). While the backends are read, the line claims neither. A Certificate cert-manager has not issued yet (an expiry of 0) reads "Being issued", not expired. Each hostname is a link to `https://<hostname>/` that opens in a new tab (a wildcard is not linked); its certificate is the one cert-manager issues for the Gateway listener its route attaches to (`gateway-<gateway>-<listener>`, found as the classic card finds it), with its state and expiry in words ("Ready · expires in 62 days", "Expires in 5 days", "Expired 2 days ago"), a status dot, and the Certificate and its issuer under it; the route, with its resource group and version where the metrics name them. A certificate that expired or expires within 14 days is also a warning above the table (danger when expired), naming the hostnames it serves. Narrower, the route goes under the hostname, and on a phone the rows stack. States: a pending table while the hostnames are read, a skeleton in a certificate's cell while the certificates are; "No routes in namespace … on …"; the hostnames read failing, a warning with the error and **Copy error** (ui-react's `CopyableErrorAlert`) in the table's place; the certificates' reads failing, the same warning above the table and a dash for each certificate. A failed re-read keeps what the last read found, with "Could not re-read …" above the table (for the hostnames, the certificates, the workloads and the other apps): the routes stay matched as last read, and only a read that never answered falls back to the namespace. A hostname's certificate is resolved from the app's own routes alone (`useMimirHttpRouteHostnames`' `routes`), so another route with the same hostname lends it none. The cluster not known (an App without a cluster label) says the routes cannot be read.
+
+Where the tab is, the Overview's Status panel has a Routes line once the routes are read: "4 hostnames" (a link to the tab), and the certificates that expired or expire within 14 days ("1 certificate expires in 5 days"). Where the routes are every route of the namespace, it reads "In namespace shop: 4 hostnames". It is left out while the routes are read and where the app has none; where they could not be read, it says so, muted, with a link to the tab, which has the error. Its reads run beside the Overview's and hold none of them up. The classic card is unchanged: the hook only adds `certificatesLoading` and `certificatesError` for this tab, and its queries are pinned by a test.
+
+### An entity's page
+
+`/software/catalog/<kind>/<ns>/<name>` is a catalog entity's page, for every kind, the namespace always in the path and the kind lowercase. The page is gs's `SoftwareCatalogEntityRoute`, which the app's `SoftwarePage` mounts under the list: an uppercase kind is written in lowercase, an address without a namespace or a name opens the list of its kind. It reads its entity with `getEntityByRef`, and the entities it relates to with one `getEntitiesByRefs`, as the signed-in person. The classic `/catalog` pages are unchanged.
+
+The header names the entity (its title, or a user's display name), its kind as a badge, its lifecycle where it is not production (deprecated as a warning), and its description. Its actions: **Deploy** on an entity whose chart can be deployed (see "Deploying an app" below), **Use template** on a template, which opens the classic scaffolder's form; **Inspect with AI**, or **Troubleshoot with AI** where the catalog reports errors for it, which opens the agent side panel with a first message naming the entity, its kind, type, owner, lifecycle, system and source, and the errors. The ⋮ menu: **View entity YAML**, **Copy entity reference**, **View source** and **Edit** where the entity has a source location and an edit URL, and **Open in classic catalog**. The catalog's errors for the entity are a danger alert above the tabs, with **Copy error**.
+
+Overview, the bare path, has a panel per relation of the kind, each a table of the related entities that links to their pages:
+
+- Component: Provided APIs, Consumed APIs, and Subcomponents where it has any.
+- API: Providers and Consumers.
+- System: Components, APIs and Resources.
+- Domain: Systems and Subdomains.
+- Resource: Depended on by, and Depends on where it depends on anything.
+- Group: Members, Subgroups, and Ownership. User: Groups and Ownership. Ownership counts what the group or user owns directly, per kind, each count a link to the Catalog list filtered by kind and owner.
+- Template: its steps.
+
+Then Technical details, folded: the reference, the API version, the UID, labels and annotations. The side column has the entity's links as tool tiles, then its facts: name (where it has a title), kind, type, owner, lifecycle, system, the component or domain it is part of, a group's parent, a user's groups, an email, the namespace, the tags (each a link to the list filtered by it) and the repository. Deployments (an entity tagged `helmchart`, as on the classic page) lists where the entity's charts run: the rows of the Apps list (the same provider, read once above the Software routes, the same columns, filters, sorting, pages and status dots, each row a link to its app's page) whose chart is one the `giantswarm.io/helmcharts` annotation names, matched by the chart's name as the classic tab matches it. A workload only Mimir reports has no chart; it is matched by its name or its `app.kubernetes.io/name` label, the rule that gives it its Component, and the tab names that chart in its Chart column and filter. An App or a HelmRelease whose chart could not be read (an OCIRepository that could not be) matches no chart, and the warning that names those environments says so. Component is not offered, as it would name the entity on every row; an entity of several charts gets a Chart column and a Chart filter. The tab counts its rows as the Apps tab does, and leaves the count out where the apps could not be read, or where none was found while an environment did not answer or its OCIRepositories could not be read. A chart nothing runs says Not deployed; where an environment did not answer or its OCI charts could not be read, the warning naming it comes first and the card says "Not found in what could be read"; where no environment answered, Could not read your apps. An entity tagged `helmchart` that names no chart says so. Its columns are kept apart from the Apps list's, per browser. Dependencies (a component's, but a customer's or a template's) lists the components and resources it depends on and what depends on it, with a link to the GitHub dependency graph where the entity names its repository. Definition (an API's) draws the definition as api-docs does (OpenAPI, AsyncAPI, GraphQL, gRPC), with the text as written beside it. Graph (a system's) is the catalog-graph plugin's relations graph, one level deep, whose entities open their pages. As on the classic tab, the wheel zooms it and a drag moves it once it was pressed (a line above it says so), so until then the wheel scrolls the page. The app supplies those two tabs, so the gs plugin imports neither plugin.
+
+A reference to an entity the catalog does not hold is named, with "(not in the catalog)", without a link. Where the related entities cannot be read, each panel says so with the reason and names them without links. An address that names nothing says so ("No component gone in namespace default"), with **Back to catalog**; a failed read says which entity could not be read, with **Try again**. Not there yet: the other Helm chart tabs (Versions, Readme), the CI tabs, and the favourites star.
+
+### Deploying an app
+
+An entity tagged `helmchart-deployable` whose `giantswarm.io/helmcharts` annotation names a chart has **Deploy** in its page's header, before its other actions: the app's `catalogEntityContent` draws it through the gs page's `renderActions`, cluster-manager's `DeployAppButton`. It shows while the environments are asked, where any of the entity's charts is deployed, where the person is not signed in to an environment's cluster-manager yet, and where an environment could not be read (its muster, `get_info` or the chart, for any reason but the allow list); it goes only once every environment answered that it deploys none of them. An installation whose muster the portal can never reach counts as unread, so in a portal with one Deploy always shows. An environment deploys a chart where its muster registers a cluster-manager that lists `deploy_app` and `list_chart_versions` (0.41+) in `get_info`, and `list_chart_versions` reads the chart. cluster-manager does not publish its registry allow list, so the read is the test: a refusal that names the allow list leaves the environment out. Both reads need the person's sign-in to cluster-manager, so an environment that asks for it may deploy the chart: the flow's Version step offers the sign-in at its top (the connector's sign-in alert, one per environment), and once signed in the environment is asked again. The classic catalog's Deploy card and the scaffolder templates are unchanged.
+
+Deploy opens `/software/apps/deploy?entity=<ref>` (`DeployAppPage` from the cluster-manager plugin, at the app's `softwareDeployAppRouteRef`; the static segment outranks an environment named `deploy` on the app pages), a wizard built like New cluster with four steps, the entity in the query string:
+
+- **Version** (the bare path): the chart, a picker only where the entity names several, the first one found to be deployed somewhere preselected, once, so an environment that answers later changes nothing the person sees, and one no environment deploys off, with the reason; another chart starts afresh, with the version, the name, the namespace and the registry credentials of the one before cleared, so credentials never go to another registry; the version, the stable ones newest first with the newest stable one preselected, and the release candidates with **Include pre-releases**; **Automatic upgrades**, none (the version pinned), patch, minor or major, sent as `deploy_app`'s `upgradePolicy` from the version; and under Advanced a version range of the person's own (`upgradePolicy: custom`, which replaces the version and the policy) and a tag filter (`semverFilter`), which goes only with upgrades, as cluster-manager refuses it with a pinned version. The portal does not check the filter as an expression: Flux reads it as Go's RE2, and the dry run says so where it is none.
+- **Cluster** (`/cluster`): the environments that could not be read, in a warning with their reasons and **Try again** (on Version instead while no environment deploys the chart); the environment, preselected and without a picker where all have answered and only one deploys the chart; the workload cluster, from `list_clusters` less the environment's own, cleared with every change of environment; the name, `<cluster>-<chart>` preselected as cluster-manager names it, a DNS label of at most 53 characters; the namespace in the cluster, the chart's name preselected; and, collapsed, **Registry credentials** for a chart from a private registry, which go to `deploy_app` as `registryUsername` and `registryPassword` and into a Secret, never shown again. The portal cannot tell a private chart, so the section is always there.
+- **Configuration** (`/configuration`): the values as YAML in a code editor, on top of the chart's defaults, checked as YAML 1.1 here (a mapping, or empty or comments only for none; text that is no YAML and YAML that is no mapping are told apart) and sent as the text the person wrote: cluster-manager parses it as Helm does, so `0644`, `no` and a `<<` merge keep their meaning. The parts of the step:
+  - **Tabs over the editor.** **Values** is the person's YAML, whose undo history and cursor stay while another tab shows; **Defaults** (`get_chart_default_values`) and **Schema** (`get_chart_values_schema`, with the chart files it references below it) are read-only, for the chart and version chosen, read from the chosen environment. The reads are keyed by environment, chart and version, so a late answer for another one is never shown. A chart without the file says so, and a failed read offers **Try again**. With a range and no version listed, nothing is read, and the step says that no version is known. With a range, the files are those of the version the Version step shows, and the step says the review checks the version installed first.
+  - **The check as the person types.** After a short pause, the values and the secret values are merged over the chart's defaults as Helm merges them, and checked against the schema (`lib/valuesSchema.ts`, Ajv): "Valid against the schema of 2.4.0.", or each value that does not match, by its path. It informs and never blocks Review: the dry run checks the same and decides. The values are read as Helm reads YAML (`lib/helmYaml.ts`), so a date stays text and `0644` is a number. Relative `$ref`s are resolved inside the schema and the `refs` cluster-manager sent, never from a URL or a file. Where nothing can be checked (no schema, a schema that does not compile such as one with a `$ref` out of the chart, a failed read, an error while checking, aliases or `$ref`s that would write out to more than 100,000 values or 1,000,000 parts of the schema and so freeze the page: `lib/expandedSize.ts`), the step says why and the person goes on. A reported mismatch is always one of cluster-manager's too. Each file of the schema is read by its own draft, as cluster-manager's validator (`jsonschema` v6) reads it, and written as 2020-12 before Ajv sees it (`lib/chartSchema.ts`): a keyword that came with a later draft is ignored (`const` in draft-04, `if` in draft-06), as is all but `const` beside a `$ref` up to draft-07, a format from 2019-09 on or one the validator does not know (`url`), and what only Ajv knows (`nullable`, `$async`). Patterns are matched by `re2js`, a port of Go's engine, in linear time, so that a chart's pattern cannot freeze the page, and the rules Ajv does not check the same way (formats such as `email` and `uri`, `unevaluatedItems`, `$dynamicRef` and `$recursiveRef`) are left out (`lib/checkableSchema.ts`). The validator loads with this step, not with the Software section. The step then says "No mismatch with the schema of 2.4.0 found. Some of its rules are only checked by the review." An anchor that refers to itself counts as invalid YAML: the text stays, and the field says why. The schema also completes keys in the editor, without its patterns, which the editor would match with JavaScript's own engine.
+  - **Secret values (optional)**, folded: YAML sent as written as `secretValues`, which cluster-manager keeps in a Secret next to the deployment, encrypted in a pull request; a value set under Values as well is taken from there. Once a review's manifests were built with them, the page does not show them any more: the section says they are set, with **Clear secret values**. A problem names a secret value's path or its line, never the value. A value both parts set counts as the one under Values, which wins; a mapping both set counts as secret, since either may be wrong; a missing key is named in either. An unknown key that only the secret values set is not named, and a path ends before such a key (`/tokens/…`) unless the schema names it: a chart may take tokens as keys. Where no alternative of an `anyOf` or `oneOf` matches, one line says so. cluster-manager's review names only the path for all that the secret values reach into, so it can say less than the step. They are kept in memory only, out of the URL, telemetry and the browser's storage.
+  - **What a change on Version or Cluster does.** Another version, environment or cluster keeps the values and the secret values; another version checks them against its own schema. Another chart starts without values (the first chart's come back with it) and clears the secret values, as it clears the registry credentials.
+- **Review** (`/review`): Review runs both modes' dry runs through `check_app_deployment`, which muster runs without asking (a read-only tool, Allow in cluster-manager's chart); where cluster-manager lists no check tool, through `deploy_app` with `dryRun`, which muster then asks for as for the write: those run one after the other, Commit's first, and the person decides each request in turn on the Configuration step, or on Review where a sign-in there asks the checks again. A declined check stops there: no other mode is asked, the step it was asked on says nothing was checked or written, with **Check again**. A change to the form, or leaving the step, while they run drops their answers and cancels the approvals they wait for, so the review and the write are always of the form as it stands. It shows a sentence on the deployment, its cluster and environment, and the version Flux installs, the objects it writes one per row, a note where the chart ships no values schema and on where the secret values and the registry credentials go (Deploy writes a Secret, Commit's pull request carries it encrypted), of the mode chosen as the manifests are, both modes with their notes, the pull request's files, and the manifests folded under Technical details, Secrets without values. Commit is preselected where its dry run passed.
+
+`deploy_app` is Ask in cluster-manager's chart, and muster applies that to a person's own calls too: Deploy and Commit send it with `urlElicitation` and the page's `approvalPage` (muster-react's `useToolCallApproval`), so muster's approval request shows on the review as **Approve this action** (`ToolCallApproval`), with what muster shows for approval folded, instead of in a new tab. Where the portal cannot read the request (`getApproval` failed or was refused), the consent dialog opens muster's own approval page in a window instead and waits there, as for every page a call asks for: muster answers with the same link until the request is decided. While a write waits for its approval or runs, the flow is locked on Review: no step links, Close and Cancel off (`WizardFrame`'s `isLocked`), and the browser's Back leads back to Review, so the outcome always shows there. The one way out is before the approval: **Back** withdraws the request, and nothing is written. The shell's own navigation is not held: it withdraws a request that waits, an approved write goes on, and its end pulls nobody back. An answer is tied to its request's link, so a late one never settles the next request. Every card is worded from the request's own arguments: one with `dryRun` is a check that writes nothing, any other the write in the mode it names. Approve decides it through `decideApproval` and the call goes on; Decline, Cancel or Back leaves it unwritten, and the review says nothing was written, or nothing more on a Continue: the client ends such a call in `MusterInputNotAcceptedError`, whatever muster answers the retry with (its declined result, or the request's link again), and the page reads that error, not muster's words. A Deploy applied whole lands on the release's page, `/software/apps/<inst>/helmrelease/<org-namespace>/<name>`, which shows it reconciling; a Commit stays on the review with the pull request and **Back to the app**; a Deploy that stopped partway offers Continue, with the mode fixed until it is finished. A write reports `Software.appDeployed` with its mode (`docs/telemetry.md`).
+
+An address without an entity, or one the catalog does not hold, says there is no app to deploy; an entity with no chart to deploy, or none of whose charts any environment deploys (every one answered, and none asks for a sign-in), says so with the reason. A step whose earlier steps are incomplete sends the person to the first of them, and Review without its dry runs goes back to Configuration.
+
+Differences from cluster-manager's design document for app deployments: the read and delete tools take the cluster and the name, not a deployment ID; the schema comes unbundled and the portal resolves its `$ref`s, and one with a `$ref` out of the chart is answered with `compiles: false` and the reason, not refused; the upgrade policies include `custom` for a range of the person's own, and a filter or pre-releases with a pinned version are refused; a deployment made the legacy way is adopted on edit (from slice 4).
+
 ## Profile and settings
 
 `/profile` shows who is signed in and the environments the portal
@@ -1252,10 +1536,13 @@ information remains in the model details even when the model ID is already
 the label. Picker choices with duplicate labels also show their
 configuration names.
 
-`ModelConfigPicker` lists the selected installation's kagent `ModelConfig`s.
-The preselection is the only model, else the installation's default, else the
-first. `useEnvironmentField` offers only installations known to have at least
-one `ModelConfig`, resolved incrementally.
+`ModelConfigPicker` reads the selected owner's models using model-manager's
+`list_models` where it supports models for agents. The picker preselects the
+namespace's default when one is set. Older installations and namespaces managed
+outside an organization still use the Kubernetes inventory for choices and
+agent-manager's `list_model_configs` for the default and credential status.
+`useEnvironmentField` offers installations known to have at least one
+`ModelConfig`, resolved incrementally.
 
 `ModelConfigsProvider` keeps the fleet-wide query cheap:
 
@@ -1340,13 +1627,20 @@ SelfSubjectAccessReviews in that namespace allow creating ModelConfigs and
 updating Secrets (`useModelKeyAccess`): the organization's admins. On
 Pending erase and while Erasing it stays in the menu, disabled, with the
 reason. Its
-dialog (`ReplaceCredentialDialog`) asks agent-manager for a new key with
-`replace_organization_credential` (with `public: true` for the public
-namespace), which writes the model's key Secret only; the person enters the
+dialog (`ReplaceCredentialDialog`) asks for a new key with model-manager's
+`replace_model_key` where the installation has it (model-manager 2.2.0 and
+later), which gives the model a Secret of its own and leaves other models on
+the former one. Elsewhere it uses agent-manager's
+`replace_organization_credential`, which writes the model's key Secret only.
+Both take `public: true` for the public namespace. The person enters the
 key on credential-api's page, in a new window, and the dialog closes once it
 is saved. In mode commit the dialog shows the pull request instead. Edit
-model's "Enter a new key after saving" switch asks for the same key, after
-saving the model's changes. The
+model's "Enter a new key" switch asks for a new key: after
+the model's changes are saved, or, for a changed endpoint, before them: the
+endpoint is saved together with the key. In mode commit, a model model-manager wrote
+takes its new key only once the pull request of its other changes is merged and
+applied: both change the same file. A changed endpoint of
+a model with a key needs model-manager 2.2.0-rc.34 or later. The
 organization page has no Models tab: an organization's models are on
 Customize › Models, filtered by Owner, and its former address
 (`/organizations/<installation>/<name>/models`) lands on Members. Above its
@@ -1373,11 +1667,13 @@ move between owners or namespaces; a new one is added there instead.
 
 The model form (`NewModelPage`, `ModelConfigFormFields`, `EditModelPage`) collects only model metadata. OpenAI, Anthropic, Gemini, Ollama and the native AnthropicVertexAI and GeminiVertexAI providers are editable. Vertex models take a Google project and location; LLM gateway metering, rate limits and spend reporting are unavailable for their direct Google calls. Other unsupported providers remain read-only.
 
-**An organization's model has its settings.** New model and Edit model show a Settings section for an organization's model: the token limit of an answer (providers whose ModelConfig block has `maxTokens`: Anthropic, AnthropicVertexAI, AzureOpenAI, Mistral, OpenAI) and prompt caching with its cache time, 5 minutes or 1 hour (Anthropic, Bedrock), as agent-manager's `internal/agents/model_settings.go` lists them. A new Anthropic model starts with caching on for 5 minutes, agent-manager's default. A create sends the settings of its provider; an edit sends only the settings and the display name that changed, so an omitted one keeps its stored value, and a cleared token limit or display name is sent as `0` or `""`, which removes it. The portal shows and sends them only where the `set_organization_model` schema lists `maxTokens`, `promptCaching` and `cacheTTL` (agent-manager 3.1.0 and later); elsewhere the fields stay hidden and no argument is added. A refusal that names a setting (`invalid_request`, from the API server's strict dry run) shows under that setting, or, for a setting the provider lacks, in the page's alert.
+**An organization's model has its settings.** New model and Edit model show a Settings section for an organization's model: the token limit of an answer (providers whose ModelConfig block has `maxTokens`: Anthropic, AnthropicVertexAI, AzureOpenAI, Mistral, OpenAI) and prompt caching with its cache time, 5 minutes or 1 hour (Anthropic, Bedrock), as agent-manager's `internal/agents/model_settings.go` lists them. A new Anthropic model starts with caching on for 5 minutes, agent-manager's default. A create sends the settings of its provider; an edit sends only the settings and the display name that changed, so an omitted one keeps its stored value, and a cleared token limit or display name is sent as `0` or `""`, which removes it. The portal shows and sends them only where the `set_organization_model` schema lists `maxTokens`, `promptCaching` and `cacheTTL` (agent-manager 3.1.0 and later); elsewhere the fields stay hidden and no argument is added, except that model-manager is sent the caching defaults of a new Anthropic model, which agent-manager applies itself. A refusal that names a setting (`invalid_request`, from the API server's strict dry run) shows under that setting, or, for a setting the provider lacks, in the page's alert.
 
-**Every model write goes through agent-manager.** Installation and organization models use `set_organization_model`, `replace_organization_credential` and `delete_organization_object` as the person. The portal checks the manager tool schema and refuses an incompatible version. It never creates, patches or deletes model credential Secrets through its Kubernetes client. A new model's write (New model) sends `create: true`, so a model of that name made since the form's list read is refused with `already_exists` instead of changed; the page then says the name is taken. Every agent-manager release with the model fields the schema check requires (3.1.0 and later) takes `create`; the portal still sends it only where the tool schema lists it, so a release without it is never sent an argument it would refuse. Installation writes require cluster-admin authorization; organization writes require the organization admin role. Helm and Flux ownership guards still apply. Deleting a model retains its credential Secret.
+**Every model write goes through a manager.** New model and Edit model use model-manager's `create_model` and `update_model` where the tool's schema lists every argument the save sends, and agent-manager's `set_organization_model` elsewhere. Agent-manager also saves a changed TLS verification, which model-manager has no input for, and every pull request of these two forms except the edit of a model model-manager wrote: each manager edits only the files in its own directory of the repository. An edit that model-manager cannot make to a model it wrote is refused, since agent-manager refuses such a model. Where no model carries the default mark, the new one becomes the default, by a second call to `set_default_model`, unless someone chose a default while the key was entered; when that call fails, the page says that the model was added and how to make it the default. For an edit by pull request model-manager may first ask the person to connect GitHub, on its own page. A stored key is never sent to a new address: a changed endpoint of a model with a key goes with its new key in `replace_model_key` (`baseUrl`), in one write once the key is entered, and the save is refused before any write where model-manager cannot do that or the TLS verification changes too. Set as default, Delete and Replace key on a model's page do not follow this routing. The first two use model-manager's `set_default_model` and `delete_model`, by pull request too, where the tool's schema takes `name` and `organization` (model-manager 2.2.0 and later); up to 2.1, `delete_model` deletes downloaded weights, so the name alone never decides. The portal first checks that model-manager resolves the model's own namespace. Replace key uses `replace_model_key` under the same check. Older installations use agent-manager's `set_organization_model`, `replace_organization_credential` and `delete_organization_object`. All run as the person. The portal checks the manager tool schema and refuses an incompatible version. It never creates, patches or deletes model credential Secrets through its Kubernetes client. A new model's write through agent-manager sends `create: true`, so a model of that name made since the form's list read is refused with `already_exists` instead of changed; the page then says the name is taken. Every agent-manager release with the model fields the schema check requires (3.1.0 and later) takes `create`; the portal still sends it only where the tool schema lists it, so a release without it is never sent an argument it would refuse. Installation writes require cluster-admin authorization; organization writes require the organization admin role. Helm and Flux ownership guards still apply. Deleting a model retains its credential Secret. `useSaveModel` holds the rules of a save; each manager is a `ModelWriter` (`apis/modelWriters`) that says which writes it takes, and the first that takes one makes it. Whether a name is taken, and whether a key can be used again, is read from the ModelConfigs in the cluster.
 
-**Keys are entered on credential-api's page.** A new model, Replace key on a model's page, Edit model's new key, Set as default on a model without its key, and Replace credential on Customize › Network policies call `set_organization_model` or `replace_organization_credential` with MCP URL elicitation declared and `waitForPage` (`MusterCallOptions`). agent-manager answers a write that needs a key with a URL elicitation for credential-api's page (through muster); after the person consents, the portal opens the page in a new window and waits. When agent-manager asks for the same page again because the key is not saved yet, the portal offers to continue, open the page again, or cancel. The call answers once the key is saved, with the finished write (`ResourceResult`): the portal never sees a value, and keys never enter the model form, MCP arguments, browser storage or analytics. When the person cancels or declines the page, the portal still sends that answer (agent-manager then writes nothing) and ends the write with `MusterInputNotAcceptedError`, which the page shows as "The key was not saved, so nothing was written." (`KeyNotSavedError`), never agent-manager's text for a model. So does a write that still answers `pending`, or one still waiting after 20 Continues. A replacement writes only the referenced Secret.
+**Keys are entered on credential-api's page.** A new model, Replace key on a model's page, Edit model's new key, Set as default through agent-manager on a model without its key, and Replace credential on Customize › Network policies call `create_model` or `replace_model_key` (model-manager), or `set_organization_model` or `replace_organization_credential` (agent-manager), with MCP URL elicitation declared (`urlElicitation` of `MusterCallOptions`). The manager answers a write that needs a key with a URL elicitation for credential-api's page (through muster); after the person consents, the portal opens the page in a new window and waits. The credential service may ask the person to sign in. When agent-manager asks for the same page again because the key is not saved yet, the portal offers to continue, open the page again, or cancel. The call answers once the key is saved: agent-manager with the finished write (`ResourceResult`), model-manager with the model or, in GitOps mode, the pull request. The portal never sees a value, and keys never enter the model form, MCP arguments, browser storage or analytics. When the person cancels or declines the page, the portal still sends that answer (agent-manager then writes nothing) and ends the write, which it shows as an informational cancellation. An agent-manager write that still answers `pending` also gets an informational notice. In GitOps mode the portal shows the pull request once it opens, and the change takes effect after merge and Flux reconciliation. A replacement through agent-manager writes only the referenced Secret; one through model-manager writes a new Secret and points the model at it.
+
+When a new GitOps model needs a key, Backstage asks agent-manager to check the proposed write before opening the credential window. If the repository treats the model filename as a Secret, the error appears under the technical name.
 
 The provider is fixed during editing. Changing the model ID preserves its credential. Keyless OpenAI-compatible endpoints and Ollama do not receive placeholder Secrets. Set as default uses the same manager tool in either scope and preserves keyless models. The Models routes read the organization directory to resolve ownership and target the correct scope.
 
@@ -1622,7 +1918,8 @@ acts on the organization namespace.
   create public agents for <organization>."; for the platform the field is
   disabled with "Only an organization’s agent can be public.". Public is
   picked only where the public namespace is known to hold a model
-  (`list_model_configs`): with none yet it is disabled with that reason and
+  (`list_models`, or `list_model_configs` on older installations): with none
+  yet it is disabled with that reason and
   a link to New model to add a public model first; while the models are
   read, or where the read failed, it is disabled with that reason. A
   visibility chosen stays over a change of owner where the new owner offers
@@ -2438,9 +2735,24 @@ Session rows, the identity probe's subject (an email) and a session's tasks
 on a shared workstation and rehydrate for the next user (with
 `staleTime: 60_000`, without even a refetch). `session-tasks` is also too big:
 a 4-turn session was about 500 KB against the 2 MB persisted budget. The
-exclusions also cover `session-states`, `session-usage` and every `muster` key.
-The filter composes with `kubernetes-react`'s `shouldPersistQuery`, so only
-successful queries persist.
+exclusions also cover `session-states`, `session-usage` and the other keys of
+`USER_SCOPED_RESOURCES`. The filter composes with `kubernetes-react`'s
+`shouldPersistQuery`, so only successful queries persist.
+
+**No client persists a read through muster.** muster answers as the person, so
+`shouldPersistQuery`, which the gs, flux and agent-platform clients all apply,
+drops every query whose key starts with `muster` (`['muster', …]`, or a root
+such as `muster-connector-names`: `isMusterQueryKey`). The rule goes by the
+key, not by a `meta` flag: every query has a key, a flag can be forgotten, and
+an entry seeded with `setQueryData` has no `meta`. A new read through muster
+keys itself `['muster', …]` like every other one; a test in muster-react and
+one in agent-platform check that every `muster*QueryKey` helper does. On
+restore, the persister drops stored entries no client writes any more (muster
+reads, `persist: false` entries, and what the plugin's own rule rejects:
+`shouldRestoreQueryKey`), so the next write removes them from a browser that
+an earlier release wrote them to. The model-manager reads
+(`['agent-platform', 'model-manager', …]`) go through muster too but describe
+the installation, the same for everyone, and stay persisted.
 
 **The blob belongs to one person.** The gs, flux and agent-platform providers
 persist through `usePluginQueryPersister`, which stores each user's cache
@@ -2868,7 +3180,7 @@ A file part renders beside its message and never folds into a work summary.
 
 **The bytes are untrusted and rendered in our origin**, so the declared
 `mimeType` is ignored. `readAttachmentPreview` rejects, in order: no payload, a
-location instead of bytes, over 8 MB by length, invalid base64. Only then does
+owner instead of bytes, over 8 MB by length, invalid base64. Only then does
 it decode the first 30 bytes to sniff the type and dimensions. Images over 50
 megapixels are not previewed. Unpadded, URL-safe and line-wrapped base64 are
 normalised. The allowlist is PNG, JPEG, GIF and WebP, and the `data:` URL uses
@@ -4307,7 +4619,7 @@ never leaves the page: it opens the provider in a new tab
 (`useServerSignIn`).
 
 A start that muster refuses for want of the person's sign-in to agent-manager
-shows `ConnectAgentManagerAlert` above the box. The refusal is the error of
+shows `ConnectManagerAlert` above the box. The refusal is the error of
 `useCreateSession`'s mutation, which the caller keeps until the next start, so
 the composer clears it itself once the sign-in lands (`ServerSignIn`'s
 `onSignedIn`, once per landing: muster's status moves to connected, or a click
@@ -4318,7 +4630,7 @@ the agent and the prompt are the ones refused. A sign-in made in another tab,
 read when this one is focused again, only clears the alert: two tabs with the
 same refused prompt never start two sessions.
 
-Every other page and dialog that shows `ConnectAgentManagerAlert` (for
+Every other page and dialog that shows `ConnectManagerAlert` (for
 agent-manager, cluster-manager or model-manager) follows one rule once the
 sign-in lands:
 
@@ -4743,7 +5055,7 @@ the answer, for the page, the review and the Delete dialog alike:
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Passes                                                                                                                                                                                      | The wizard                                                                                                                                                                                                                                                                                                                                                                               |
 | `conflict` naming a release outside agent-manager's directory (`missingReleaseFile`)                                                                                                        | `MissingReleaseFileAlert` as an info empty state, "This agent cannot be edited here", that says why in plain words and to change it in the file that defines it in the repository, linked. The release, the file agent-manager looked for and its refusal are under Technical details. Where the release is defined instead is not something agent-manager reports, so it is not claimed |
-| muster not connected, or `auth_required` for a call that carried no GitHub authorization (`missingGitHubAuthorization`) while muster reports agent-manager waiting for the person's sign-in | `ConnectAgentManagerAlert`; the sign-in re-reads every muster query, and the wizard opens once the check passes                                                                                                                                                                                                                                                                          |
+| muster not connected, or `auth_required` for a call that carried no GitHub authorization (`missingGitHubAuthorization`) while muster reports agent-manager waiting for the person's sign-in | `ConnectManagerAlert`; the sign-in re-reads every muster query, and the wizard opens once the check passes                                                                                                                                                                                                                                                                               |
 | Anything else, including `auth_required` where agent-manager is already connected or GitHub refused the token (an App not installed, no push access)                                        | The wizard; the save reports its own answer                                                                                                                                                                                                                                                                                                                                              |
 
 Once the wizard is on screen the check no longer gates it, so a later re-read

@@ -164,6 +164,8 @@ finding is right as it is.
   or without a unit, a version, or a combination of them joined by `·`,
   `,` or `/` (`144 vCPUs · 1152 GiB`, `Nov 12, 2026, 14:03`, `about 2
   months ago`, `v1.29.4`, `0.4.1, 0.3.0`), in a link or a row header too.
+  Text under `data-free-text` is free text even in a badge: a tag of
+  ui-react's `TagList`, which a long tag may outgrow, whole in its tooltip.
   Everything else is free text (names, descriptions, IDs, URLs, paths),
   held to what `truncation` holds text to: cut off without an ellipsis or
   squeezed fails, an ellipsis with nothing on hover is a warning. A value
@@ -215,8 +217,10 @@ finding is right as it is.
   styled as a card counts), boxes in a group of controls meant to join (a
   `role=group` whose children are controls or control-sized boxes holding
   one; `role` radiogroup, toolbar, tablist or menubar; a button group,
-  input group or segmented control by its class), and a field's own box
-  (an input with its attached button), which its form spaces. Any other
+  input group or segmented control by its class), and two fields' own
+  boxes (an input with its attached button), which their form spaces. A
+  field's box against any other box (an alert above a search field) is
+  checked. Any other
   `role=group`, such as an accordion's open panel, is checked. Boxes that
   overlap on purpose (a negative margin, an avatar stack: see `overlap`)
   are no finding either. Where boxes

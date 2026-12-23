@@ -9,9 +9,9 @@ import {
   type Visibility,
   visibilitiesOf,
   visibilityOf,
-} from '../../lib/owners';
+} from '@giantswarm/backstage-plugin-ui-react';
 import { OWNER_LABEL } from '../../lib/tenants';
-import { VisibilityField } from '../VisibilityField';
+import { VisibilityField } from '@giantswarm/backstage-plugin-ui-react';
 
 export type ModelOwnerFieldProps = {
   installation: string;

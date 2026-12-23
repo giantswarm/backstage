@@ -425,7 +425,8 @@ export function modelConfigFieldErrors(
     errors.displayName = 'Enter a name for the model.';
   }
 
-  const nameError = modelNameError(values.name);
+  // An existing model keeps its name, which may have dots.
+  const nameError = options.isEdit ? undefined : modelNameError(values.name);
   if (nameError) errors.name = nameError;
 
   if (!values.model.trim()) {
@@ -438,7 +439,27 @@ export function modelConfigFieldErrors(
         'Enter the Ollama host, e.g. http://ollama.ollama:11434.';
     } else {
       const endpointProblem = modelEndpointProblem(values.endpoint);
-      if (endpointProblem) errors.endpoint = endpointProblem;
+      const { original } = options;
+      if (endpointProblem) {
+        errors.endpoint = endpointProblem;
+      } else if (
+        !values.noCredential &&
+        values.provider !== 'Ollama' &&
+        /^http:/i.test(values.endpoint.trim()) &&
+        values.endpoint.trim() !== original?.endpoint.trim()
+      ) {
+        errors.endpoint =
+          'Enter an https:// URL: over http:// the key is sent unencrypted.';
+      } else if (
+        values.noCredential &&
+        values.provider === 'OpenAI' &&
+        !values.endpoint.trim() &&
+        // A ChatGPT subscription model has neither a key nor an endpoint.
+        !(original?.noCredential && !original.endpoint.trim())
+      ) {
+        errors.endpoint =
+          'Enter the endpoint: without a key, the model needs one of its own.';
+      }
     }
   }
 
@@ -454,7 +475,10 @@ export function modelConfigFieldErrors(
     const projectID = values.projectID.trim();
     if (!projectID) {
       errors.projectID = 'Enter the Google Cloud project.';
-    } else if (!GOOGLE_PROJECT_ID_PATTERN.test(projectID)) {
+    } else if (
+      projectID !== options.original?.projectID.trim() &&
+      !GOOGLE_PROJECT_ID_PATTERN.test(projectID)
+    ) {
       errors.projectID =
         'Enter the project ID, not its name: 6 to 30 lowercase letters, digits or hyphens, starting with a letter, e.g. my-project-123456.';
     }
@@ -495,6 +519,35 @@ export function modelConfigFormChanged(
     values.noCredential !== initial.noCredential ||
     values.insecureSkipTlsVerify !== initial.insecureSkipTlsVerify ||
     modelSettingsChanged(values.provider, values, initial)
+  );
+}
+
+/** The Google project and location of a Vertex AI model. */
+export function vertexFields(values: ModelConfigFormValues): {
+  projectID?: string;
+  location?: string;
+} {
+  return isVertexAIProvider(values.provider)
+    ? {
+        projectID: values.projectID.trim(),
+        location: values.location.trim(),
+      }
+    : {};
+}
+
+/**
+ * Whether the form changes the TLS verification of the model's own endpoint;
+ * a new model verifies it unless told otherwise.
+ */
+export function changesTlsVerification(
+  values: ModelConfigFormValues,
+  initial: ModelConfigFormValues | undefined,
+  isOrganizationModel: boolean,
+): boolean {
+  return (
+    !isOrganizationModel &&
+    providerHasEndpoint(values.provider) &&
+    values.insecureSkipTlsVerify !== (initial?.insecureSkipTlsVerify ?? false)
   );
 }
 
@@ -574,13 +627,41 @@ export function modelConfigOwner(modelConfig: ModelConfig): string | undefined {
 /** The `app.kubernetes.io/managed-by` value of what agent-manager writes. */
 export const AGENT_MANAGER_MANAGED_BY = 'agent-manager';
 
+/** The `app.kubernetes.io/managed-by` value of what model-manager writes. */
+export const MODEL_MANAGER_MANAGED_BY = 'model-manager';
+
+/** Whether model-manager wrote this model, also where Flux applies it. */
+export function isManagedByModelManager(modelConfig: ModelConfig): boolean {
+  return readProvenance(modelConfig).managedBy === MODEL_MANAGER_MANAGED_BY;
+}
+
+/** The label model-manager puts on the ModelConfig of a model it serves. */
+const SERVING_BACKEND_LABEL = 'model-manager.giantswarm.io/backend';
+
 /**
- * Whether a model's edit owner is not known yet: agent-manager wrote it, in
- * a namespace no organization is known for ({@link modelOrganizationOf}),
- * while the platform's namespace on its installation is not known
- * (`platform`). It may be the installation's own model, which the portal
- * saves through agent-manager, so it is neither withheld as agent-manager's
- * nor offered.
+ * Whether one of the managers the portal saves models through wrote this one:
+ * agent-manager, or model-manager unless the ModelConfig belongs to a serving
+ * backend, which model-manager changes with the served model only.
+ */
+function isEditableManagerModel(modelConfig: ModelConfig): boolean {
+  const owner = modelConfigOwner(modelConfig);
+  return (
+    owner === AGENT_MANAGER_MANAGED_BY ||
+    (owner === MODEL_MANAGER_MANAGED_BY && !isServingBackendModel(modelConfig))
+  );
+}
+
+function isServingBackendModel(modelConfig: ModelConfig): boolean {
+  return Boolean(modelConfig.getLabels()?.[SERVING_BACKEND_LABEL]);
+}
+
+/**
+ * Whether a model's edit owner is not known yet: agent-manager or
+ * model-manager wrote it, in a namespace no organization is known for
+ * ({@link modelOrganizationOf}), while the platform's namespace on its
+ * installation is not known (`platform`). It may be the installation's own
+ * model, which the portal saves through them, so it is neither withheld as
+ * theirs nor offered.
  */
 export function isEditOwnerUndecided(
   modelConfig: ModelConfig,
@@ -591,17 +672,17 @@ export function isEditOwnerUndecided(
 ): boolean {
   return (
     !platform &&
-    modelConfigOwner(modelConfig) === AGENT_MANAGER_MANAGED_BY &&
+    isEditableManagerModel(modelConfig) &&
     !modelOrganizationOf(modelConfig.getNamespace() ?? '', directory, listing)
   );
 }
 
 /**
  * Who would revert an edit made with the portal's form ({@link
- * modelConfigOwner}), except that an organization's model agent-manager
- * wrote is no owner to step back for: the form saves an organization's model,
- * in its organization namespace or its public namespace
- * ({@link modelOrganizationOf}), through agent-manager itself.
+ * modelConfigOwner}), except that agent-manager and model-manager are no
+ * owners to step back for: the form saves an installation's or an
+ * organization's model ({@link modelOrganizationOf}) through them. A model of
+ * a serving backend stays model-manager's: it changes with the served model.
  */
 export function modelConfigEditOwner(
   modelConfig: ModelConfig,
@@ -628,7 +709,7 @@ export function modelConfigEditOwner(
      * How the organization's content is written
      * (`useOrganizationContentModeOf`): in mode commit a model Flux applies
      * from the organization's git path is no owner to step back for either,
-     * since agent-manager changes it by pull request.
+     * since the form changes it by pull request.
      */
     contentMode?: OrganizationWriteMode;
   },
@@ -638,7 +719,7 @@ export function modelConfigEditOwner(
   const isOrganizations =
     modelOrganizationOf(namespace, directory, listing) !== undefined;
   if (
-    owner === AGENT_MANAGER_MANAGED_BY &&
+    isEditableManagerModel(modelConfig) &&
     (isPlatformNamespace(namespace, platform) || isOrganizations)
   ) {
     return undefined;
@@ -647,7 +728,7 @@ export function modelConfigEditOwner(
     owner === 'Flux' &&
     contentMode === 'commit' &&
     isOrganizations &&
-    isWrittenInGitByAgentManager(modelConfig)
+    isEditableInGit(modelConfig)
   ) {
     return undefined;
   }
@@ -657,9 +738,10 @@ export function modelConfigEditOwner(
 /**
  * A ModelConfig a Flux Kustomization applies that no other tool claims: no
  * Helm release, and `app.kubernetes.io/managed-by` absent or agent-manager's
- * or the portal's, the owners agent-manager's mode commit writes for.
+ * or model-manager's or the portal's, the owners mode commit writes for. A
+ * model of a serving backend is none.
  */
-function isWrittenInGitByAgentManager(modelConfig: ModelConfig): boolean {
+function isEditableInGit(modelConfig: ModelConfig): boolean {
   const provenance = readProvenance(modelConfig);
   return (
     Boolean(provenance.fluxKustomization) &&
@@ -667,6 +749,8 @@ function isWrittenInGitByAgentManager(modelConfig: ModelConfig): boolean {
     !provenance.fluxHelmRelease &&
     (!provenance.managedBy ||
       provenance.managedBy === AGENT_MANAGER_MANAGED_BY ||
+      (provenance.managedBy === MODEL_MANAGER_MANAGED_BY &&
+        !isServingBackendModel(modelConfig)) ||
       provenance.managedBy === BACKSTAGE_FIELD_MANAGER)
   );
 }

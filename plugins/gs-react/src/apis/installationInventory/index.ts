@@ -38,3 +38,4 @@ export {
   type UseHomeInstallationResult,
 } from './useHomeInstallation';
 export { useInstallationInventory } from './useInstallationInventory';
+export { HomeInventoryRouting, useHomeRouting } from './HomeInventoryRouting';

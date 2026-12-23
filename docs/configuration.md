@@ -550,11 +550,16 @@ gs:
   features:
     platformSection:
       enabled: true
+    softwareSection:
+      enabled: true
 ```
 
 - `platformSection`: the Platform section of the Agent Platform shell
   (`/platform`, the clusters list) with its rail item. See
   [Agent Platform configuration](agent-platform-configuration.md#the-platform-section-gsfeaturesplatformsection).
+- `softwareSection`: the Software section of the Agent Platform shell
+  (`/software`, the apps list) with its rail item. See
+  [Agent Platform configuration](agent-platform-configuration.md#the-software-section-gsfeaturessoftwaresection).
 
 ## Egress through an HTTP proxy
 
@@ -632,7 +637,9 @@ The GitHub Actions and Pull Requests tabs of a Component, and the GitHub
 Actions recent-runs card, read GitHub as the signed-in person. A portal offers
 them only where it has a GitHub login:
 
-- `gs.github`: the person's GitHub grant in muster, or
+- `gs.github`: the person's GitHub grant in muster. Set `gs.github.muster.installation`
+  and exactly one of `gs.github.muster.server` (an MCPServer) or
+  `gs.github.muster.app` (a provider App, e.g. `github`) for sign-in and sign-out, or
 - `auth.providers.github`: Backstage's own GitHub provider.
 
 A portal with neither shows none of them, without any `app.extensions` entry:

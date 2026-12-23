@@ -15,7 +15,7 @@ import type {
   OrganizationDeleteMode,
   OrganizationErasure,
 } from '../../lib/organizations';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import { PullRequestOutcome } from '../PullRequestOutcome';
 import { GitOpsUnconfirmedNote } from './GitOpsUnconfirmedNote';
 
@@ -279,7 +279,7 @@ export function OrganizationDeleteDialog({
           />
         )}
         {connect && (
-          <ConnectAgentManagerAlert
+          <ConnectManagerAlert
             installation={installation}
             message={connect.message}
             signInRequired={connect.signInRequired}

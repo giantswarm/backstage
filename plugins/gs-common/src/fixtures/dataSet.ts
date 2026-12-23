@@ -1,6 +1,7 @@
 import {
   buildAgents,
   buildConnectors,
+  buildConnectorFamilies,
   buildOrganizationConnectors,
   buildPublicConnectors,
   buildExecutions,
@@ -33,6 +34,7 @@ import {
   type SessionState,
   type SessionTurn,
   type WorkflowState,
+  seedCodingHarness,
 } from './builders';
 import {
   buildRepositories,
@@ -78,6 +80,16 @@ import {
   type FixtureRbacBinding,
   type FixtureRbacSettings,
 } from './rbacBuilders';
+import {
+  buildApps,
+  type FixtureApp,
+  type FixtureAppSettings,
+} from './appBuilders';
+import {
+  buildCatalogEntities,
+  type FixtureCatalogEntity,
+  type FixtureCatalogSettings,
+} from './catalogBuilders';
 import { createRandom } from './random';
 
 /**
@@ -99,6 +111,11 @@ export type FixtureDataSet = {
    * public namespaces.
    */
   organizationConnectors: FixtureConnector[];
+  /**
+   * The instances of the connector families, in muster's namespace: listed
+   * apart from `connectors`, as the portal lists each family as one.
+   */
+  connectorFamilies: FixtureConnector[];
   sessions: FixtureSession[];
   workflows: FixtureWorkflow[];
   executions: FixtureExecution[];
@@ -118,6 +135,18 @@ export type FixtureDataSet = {
   clusters: FixtureCluster[];
   /** The RBAC bindings of each installation's management cluster. */
   rbacBindings: FixtureRbacBinding[];
+  /**
+   * The apps of each installation: Apps, HelmReleases and workloads only
+   * Mimir reports, on its management cluster and a workload cluster. Made
+   * from the clusters alone (`buildApps`).
+   */
+  apps: FixtureApp[];
+  /**
+   * The software catalog's entities, the same for every installation: the
+   * catalog is the portal's own. Made from fixed templates
+   * (`buildCatalogEntities`).
+   */
+  catalogEntities: FixtureCatalogEntity[];
   /**
    * The models (ModelConfigs) of each installation's namespaces. Made from
    * the organizations alone (`buildModels`), as agent-manager's fixture
@@ -195,7 +224,9 @@ export type FixtureDataSetSettings = {
   skills?: { count?: number; nameLength?: number };
 } & FixtureHostingSettings &
   FixtureClusterSettings &
-  FixtureRbacSettings;
+  FixtureRbacSettings &
+  FixtureAppSettings &
+  FixtureCatalogSettings;
 
 /** The seed of the base data set. */
 export const BASE_SEED = 20261114;
@@ -309,6 +340,31 @@ export function createFixtureDataSet(
     settings.laterTurnSessions,
     SESSION_LATER_TURNS,
   );
+  const allSessions = numberRepeatedTitles([
+    ...sessions,
+    ...turnSessions,
+    ...messageSessions,
+    ...usageSessions,
+    ...laterTurnSessions,
+  ]);
+  seedCodingHarness(agents, allSessions);
+  for (const installation of installations) {
+    const first = toolchains.find(
+      toolchain => toolchain.installation === installation.name,
+    );
+    const session = allSessions.find(
+      candidate => candidate.installation === installation.name,
+    );
+    if (first && session) {
+      session.toolchains = [
+        {
+          name: first.name,
+          version: first.versions[0],
+          image: `registry.example.com/fixture-toolchains/${first.name}@sha256:${'a'.repeat(64)}`,
+        },
+      ];
+    }
+  }
   return {
     now: context.now,
     installations,
@@ -323,13 +379,11 @@ export function createFixtureDataSet(
       ),
       ...buildPublicConnectors(installations, settings.connectors),
     ],
-    sessions: numberRepeatedTitles([
-      ...sessions,
-      ...turnSessions,
-      ...messageSessions,
-      ...usageSessions,
-      ...laterTurnSessions,
-    ]),
+    connectorFamilies: buildConnectorFamilies(
+      installations,
+      settings.connectors,
+    ),
+    sessions: allSessions,
     workflows,
     executions,
     toolsetPresets: buildToolsetPresets(installations, connectors, workflows),
@@ -342,6 +396,10 @@ export function createFixtureDataSet(
     clusters,
     // Each installation's from a seed of its own: they draw nothing here.
     rbacBindings: buildRbacBindings(context, installations, clusters, settings),
+    // Made from the clusters alone: they draw nothing here.
+    apps: buildApps(context, clusters, settings),
+    // Fixed templates: they draw nothing here.
+    catalogEntities: buildCatalogEntities(settings),
     models: buildModels(installations, organizations, agents),
     removedNamespaces: buildRemovedNamespaces(installations, organizations),
     egressPolicies: buildEgressPolicies(installations, organizations),

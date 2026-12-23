@@ -259,7 +259,7 @@ export function organizationModeUnknown(namespace: string): string {
 
 /** What a content write's pull request does once merged. */
 export const CONTENT_PULL_REQUEST_NEXT =
-  'The change applies once the pull request is merged.';
+  'The change takes effect after the pull request merges and Flux applies it.';
 
 /** Why a content write in mode commit opened no pull request. */
 export const CONTENT_PULL_REQUEST_UNCHANGED = 'git already holds this change.';
@@ -866,7 +866,10 @@ export type OrganizationModelRequest = {
   displayName?: string;
   insecureSkipTLSVerify?: boolean;
   noCredential?: boolean;
+  credentialSecret?: string;
+  credentialKey?: string;
   create?: boolean;
+  dryRun?: boolean;
   /**
    * The model's namespace: the installation's models' or an organization's.
    * The client sends the organization by its name, or none for the
@@ -935,6 +938,21 @@ export const MODEL_OPERATION_FIELDS = [
   'displayName',
   'noCredential',
 ] as const;
+
+/** What the installation's `set_organization_model` takes beyond the fields. */
+export type ModelOperations = {
+  /**
+   * It takes `create`: a new model's write refuses a name that exists by
+   * then (`already_exists`) instead of changing that model.
+   */
+  createOnly: boolean;
+  /**
+   * It takes the model settings (`maxTokens`, `promptCaching`, `cacheTTL`):
+   * the forms send them only then.
+   */
+  settings: boolean;
+  dryRun: boolean;
+};
 
 /** Whether a `set_organization_model` input schema takes every model field. */
 export function hasModelOperations(

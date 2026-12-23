@@ -38,10 +38,30 @@ export {
   PlatformClusterRoute,
   PlatformClustersPanel,
   PlatformClustersProvider,
+  PlatformEnvironmentRoute,
+  PlatformEnvironmentsPanel,
   PlatformLinksProvider,
   usePlatformClustersCount,
 } from './components/platform';
 export type { PlatformLinks } from './components/platform';
+export {
+  SOFTWARE_APP_PAGE_TABS,
+  SOFTWARE_CATALOG_ENTITY_PAGE_TABS,
+  SoftwareAppRoute,
+  SoftwareCatalogEntityRoute,
+  SoftwareAppsPanel,
+  SoftwareAppsProvider,
+  SoftwareLinksProvider,
+  SoftwareCatalogPanel,
+  useSoftwareAppsCount,
+} from './components/software';
+export type {
+  ResourceAppAddress,
+  SoftwareAppAddress,
+  SoftwareCatalogEntityContent,
+  SoftwareLinks,
+  WorkloadAppAddress,
+} from './components/software';
 // Helm chart OCI resolution (tags + default values from the values-schema
 // annotation), reused by the agent-platform create flow.
 export { useHelmChartTags } from './components/hooks/useHelmChartTags';

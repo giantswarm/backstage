@@ -169,7 +169,7 @@ function releaseOf(version: string): (typeof RELEASES)[number] {
 }
 
 /** The description of model hosting's GPU clusters. */
-const GPU_CLUSTER_DESCRIPTION = 'GPU nodes for model hosting';
+export const GPU_CLUSTER_DESCRIPTION = 'GPU nodes for model hosting';
 
 const REGIONS = ['eu-central-1', 'eu-west-1', 'us-east-1'];
 

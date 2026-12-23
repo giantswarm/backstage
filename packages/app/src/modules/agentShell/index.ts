@@ -3,6 +3,7 @@ import { agentShellLayout } from './layoutExtension';
 import { agentShellThemeRoot } from './themeRootExtension';
 import { agentShellCustomizePage } from './customizePageExtension';
 import { agentShellPlatformPage } from './platformPageExtension';
+import { agentShellSoftwarePage } from './softwarePageExtension';
 import { agentShellFeatureFlagsApi } from './featureFlagsApiExtension';
 import { agentShellNotificationsApi } from './notificationsApiExtension';
 import { AGENT_SHELL_FLAG } from './predicates';
@@ -32,5 +33,6 @@ export const agentShellModule = createFrontendModule({
     agentShellThemeRoot,
     agentShellCustomizePage,
     agentShellPlatformPage,
+    agentShellSoftwarePage,
   ],
 });

@@ -403,7 +403,6 @@ describe('UrlElicitationPanel', () => {
       expect(consentOpen).toHaveBeenCalledWith({
         url: expect.any(String),
         requester: 'muster',
-        requireNewConsent: true,
         message: 'Sign in to github to continue.',
       }),
     );

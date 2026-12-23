@@ -180,16 +180,10 @@ function sameHolder(a: string, b: string): boolean {
 
 /**
  * How many times a call is sent again with the person's answers to muster's
- * URL elicitations before the last one is the caller's error: a sign-in the
- * person accepted but did not finish is asked about again.
+ * URL elicitations before the last one is the caller's error: each round
+ * after the first is the person's own Continue.
  */
-const MAX_ELICITATION_ROUNDS = 3;
-
-/**
- * The rounds of a call that waits for its page (`waitForPage`): each after
- * the first is the person's own Continue.
- */
-const MAX_WAITING_ROUNDS = 20;
+const MAX_ELICITATION_ROUNDS = 20;
 
 /**
  * muster's answer to a call whose sign-in the person declined, dismissed or
@@ -485,8 +479,8 @@ export class MusterApiClient implements MusterApi {
    * click, never a read the page makes on its own -- the call declares URL
    * mode elicitation (MCP 2026-07-28): when muster answers that the person
    * must open a page first (a sign-in to the tool's server, a server's own
-   * page) the page is put to them in the consent dialog, once per action,
-   * and the call is sent again with their answer. A declined or dismissed
+   * page) the page is put to them in the consent dialog, and the call is
+   * sent again with their answer until they are done there or cancel. A declined or dismissed
    * sign-in fails the call like a sign-in it needs. `signal` cancels the
    * call, the retry muster holds until a sign-in completes included.
    */
@@ -545,31 +539,36 @@ export class MusterApiClient implements MusterApi {
   /**
    * Runs `call` for one action of the person, and while muster answers it
    * with URL elicitations they can be asked about, asks and runs it again
-   * with the answers. A sign-in they declined, dismissed or did not finish
-   * on a connector's tool ends in {@link MusterUnauthorizedError}
+   * with the answers. A sign-in they declined or cancelled on a
+   * connector's tool ends in {@link MusterUnauthorizedError}
    * `server_sign_in_required` for that connector, the error of a sign-in the
    * call needs: the page offers its sign-in. On a tool no connector owns (a
    * workflow, a core tool) it ends in muster's own answer, which names no
-   * server the page could offer. With `waitForPage` a page asked for again
-   * is put to the person as not done yet ({@link UrlElicitationAnswers}).
+   * server the page could offer. Any other page they declined or cancelled
+   * ends in {@link MusterInputNotAcceptedError}.
    */
   private async withElicitations<T>(
     name: string,
     installation: string | undefined,
     call: (input: MusterInputAnswer | undefined) => Promise<T>,
-    { signal, waitForPage }: MusterCallOptions,
+    { signal, pagePurpose, approvalPage }: MusterCallOptions,
   ): Promise<T> {
     const answers = this.consentApi
-      ? new UrlElicitationAnswers(this.consentApi, { waitForPage })
+      ? new UrlElicitationAnswers(this.consentApi, {
+          pagePurpose,
+          approvalPage,
+        })
       : undefined;
-    const maxRounds = waitForPage ? MAX_WAITING_ROUNDS : MAX_ELICITATION_ROUNDS;
     let input: MusterInputAnswer | undefined;
     for (let round = 0; ; round++) {
       try {
         return await call(input);
       } catch (error) {
         const server = musterServerOfTool(name);
-        if (input && server && isSignInDeclined(error)) {
+        if (input && isSignInDeclined(error)) {
+          if (!server) {
+            throw error;
+          }
           throw new MusterUnauthorizedError(
             error.message,
             'server_sign_in_required',
@@ -577,16 +576,22 @@ export class MusterApiClient implements MusterApi {
             installation,
           );
         }
-        // With waitForPage every answer is the person's own: a decline or
-        // cancel ends the call, whatever the server words it as.
-        const notAccepted = waitForPage ? notAcceptedAction(input) : undefined;
+        // An approval the person declined or left undecided inline ends the
+        // call, also where muster asks again for a request still pending.
+        const withheld = input ? answers?.approvalNotAccepted : undefined;
+        if (withheld) {
+          throw new MusterInputNotAcceptedError(withheld, { cause: error });
+        }
+        // Every answer is the person's own: a decline or cancel ends the
+        // call, whatever the server words it as.
+        const notAccepted = notAcceptedAction(input);
         if (notAccepted && !(error instanceof MusterInputRequiredError)) {
           throw new MusterInputNotAcceptedError(notAccepted, { cause: error });
         }
         if (
           !(error instanceof MusterInputRequiredError) ||
           !answers ||
-          round >= maxRounds
+          round >= MAX_ELICITATION_ROUNDS
         ) {
           throw error;
         }

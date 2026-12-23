@@ -7,7 +7,7 @@ import {
   asConnected,
   MusterMcpClient,
   MusterServerClient,
-  readMusterInstallationsFromConfig,
+  resolveMusterInstallation,
 } from '@giantswarm/backstage-plugin-gs-node';
 import { parseRepoUrl } from './discoverAgentSkills';
 
@@ -49,16 +49,18 @@ export function skillSourcesReader(
   ): Promise<SkillSource[]> => {
     let gateway = gateways.get(installation);
     if (!gateway) {
-      const muster = readMusterInstallationsFromConfig(config, logger).get(
+      const musterInstallation = resolveMusterInstallation(
+        config,
+        logger,
         installation,
       );
-      if (!muster) {
+      if (!musterInstallation) {
         throw new InputError(
           `${installation} is not one of the portal's muster installations`,
         );
       }
       gateway = new MusterServerClient(
-        new MusterMcpClient(muster, logger),
+        new MusterMcpClient(musterInstallation, logger),
         SKILL_MANAGER_SERVER,
         SKILL_MANAGER_SERVER,
       );

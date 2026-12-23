@@ -1,6 +1,7 @@
 export {
   fixtureMcpServersDataRef,
   fixtureMcpServersInput,
+  isMusterApprovalPage,
   isMusterAuthFailure,
   isMusterTokenMintError,
   MusterAnswerCutError,
@@ -41,7 +42,9 @@ export type {
   McpUsage,
   McpUsageBucket,
   MusterApi,
+  MusterApprovalPage,
   MusterAuthProvidersApi,
+  MusterCallOptions,
   MusterInstallationInfo,
   MusterInstallationsResponse,
   MusterServerInfoResponse,
@@ -173,6 +176,13 @@ export {
   useMcpUsagePrefetch,
 } from './hooks/useMcpUsagePrefetch';
 export { useMusterPluginApi } from './hooks/useMusterPluginApi';
+export { useToolCallApproval } from './hooks/useToolCallApproval';
+export type {
+  PendingToolCallApproval,
+  ToolCallApprovalState,
+} from './hooks/useToolCallApproval';
+export { ToolCallApproval } from './components/ToolCallApproval';
+export type { ToolCallApprovalProps } from './components/ToolCallApproval';
 export {
   musterServerListQueryKey,
   useMusterServerAvailability,
@@ -244,6 +254,7 @@ export {
   isOrganizationServerKey,
 } from './lib/connectorKey';
 export { connectorNames } from './lib/connectorName';
+export { OwnerCell } from './components/OwnerCell';
 export {
   CONNECTOR_OWNER_PARAM,
   connectorOwnerKey,
@@ -251,6 +262,7 @@ export {
   connectorOwnerName,
   OWNER_FACET_ID,
   OWNER_LABEL,
+  organizationOwnerLabel,
   PLATFORM_OWNER_LABEL,
   withConnectorOwnersSearch,
 } from './lib/connectorOwner';
@@ -412,3 +424,9 @@ export {
 } from './lib/toolGrouping';
 export type { ServerPrefixInfo } from './lib/toolGrouping';
 export { toolMatchesQuery } from './lib/toolSearch';
+export {
+  callManagerTool,
+  providerAppGrantsOf,
+  providerAppSignIn,
+  type ManagerErrors,
+} from './lib/managerToolCall';

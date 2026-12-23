@@ -1,6 +1,7 @@
 import { useEffect, useId } from 'react';
 import { Alert, FieldLabel, Flex, Text } from '@backstage/ui';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
+import { PERSONAL_CHATGPT_MODEL_LABEL } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
   FieldErrorText,
   ExternalLink,
@@ -9,15 +10,18 @@ import {
 import { newModelRouteRef } from '../../routes';
 import { useAgentManagerModelConfigs } from '../../hooks/useAgentManagerModelConfigs';
 import { modelLabel } from '../../lib/modelLabel';
+import { MODEL_MANAGER_SERVER } from '../../lib/modelManagerBackends';
 import { underlyingModelLine } from '../../hooks/useUnderlyingModel';
 import { tenantInSentence } from '../../lib/tenants';
 import { useNewAgentForm } from '../NewAgentFormProvider';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import {
   isReportedDefault,
   preselectedModelConfig,
   tenantModelConfigs,
   unresolvedReason,
+  type ModelChoice,
 } from './helpers';
 import { useModelConfigs } from '../ModelConfigsProvider';
 import { ModelReadinessLabel } from '../ModelsTable';
@@ -48,8 +52,11 @@ export function ModelConfigPicker({ error }: ModelConfigPickerProps = {}) {
   const errorId = `${useId()}-error`;
   const { state, edit, selectModelConfig } = useNewAgentForm();
   const { directory, platformNamespaceOf } = useOrganizationDirectory();
-  const { isLoading, modelConfigsFor, unreachableInstallations } =
-    useModelConfigs();
+  const {
+    isLoading: isLoadingInventory,
+    modelConfigsFor,
+    unreachableInstallations,
+  } = useModelConfigs();
   const newModelLink = useRouteRef(newModelRouteRef);
   const installation = state.installation;
 
@@ -69,18 +76,44 @@ export function ModelConfigPicker({ error }: ModelConfigPickerProps = {}) {
   // A new agent's are those of the tenant it is created in.
   const listed = installation ? modelConfigsFor(installation) : [];
   const namespace = edit ? edit.agent.namespace : state.tenant;
-  const modelConfigs = edit
+  const inventory = edit
     ? listed.filter(mc => (mc.getNamespace() ?? '') === edit.agent.namespace)
     : tenantModelConfigs(listed, state.tenant);
+  const {
+    modelConfigs: reported,
+    isLoading: isReadingDefault,
+    fromModelManager,
+    failure,
+    modelManagerSignInRequired,
+    refetch,
+  } = useAgentManagerModelConfigs(installation, namespace ?? '', true);
+  const modelConfigs: ModelChoice[] = fromModelManager
+    ? reported.map(model => ({
+        getName: () => model.name,
+        getNamespace: () => model.namespace,
+        getDisplayName: () =>
+          model.subscription
+            ? PERSONAL_CHATGPT_MODEL_LABEL
+            : model.displayName?.trim() || model.model || model.name,
+        getModel: () => model.model,
+        getProvider: () => model.provider,
+      }))
+    : inventory.map(model => ({
+        getName: () => model.getName(),
+        getNamespace: () => model.getNamespace(),
+        getDisplayName: () => modelLabel(model) ?? model.getName(),
+        getModel: () => model.getModel(),
+        getProvider: () => model.getProvider(),
+        getReadiness: () => model.getReadiness?.(),
+        getReadinessMessage: () => model.getReadinessMessage?.(),
+      }));
+  const isLoading =
+    isReadingDefault || (!fromModelManager && isLoadingInventory);
   const labelCounts = new Map<string, number>();
   for (const modelConfig of modelConfigs) {
-    const choiceLabel = modelLabel(modelConfig) ?? modelConfig.getName();
+    const choiceLabel = modelConfig.getDisplayName();
     labelCounts.set(choiceLabel, (labelCounts.get(choiceLabel) ?? 0) + 1);
   }
-  // Which model is the namespace default, and whether each resolves, as
-  // agent-manager answers it: the portal does not resolve the default itself.
-  const { modelConfigs: reported, isLoading: isReadingDefault } =
-    useAgentManagerModelConfigs(installation, namespace ?? '');
   // The tenants are known and several, none picked yet: a model is the
   // tenant's, so none is offered (or preselected) before the tenant.
   const awaitsTenant =
@@ -108,7 +141,7 @@ export function ModelConfigPicker({ error }: ModelConfigPickerProps = {}) {
       selectModelConfig(
         preselected.getName(),
         preselected.getNamespace() ?? '',
-        modelLabel(preselected),
+        preselected.getDisplayName(),
       );
     }
   }, [preselected, state.modelConfigName, selectModelConfig]);
@@ -150,7 +183,9 @@ export function ModelConfigPicker({ error }: ModelConfigPickerProps = {}) {
     );
   }
 
-  const hasError = unreachableInstallations.includes(installation);
+  const hasError =
+    Boolean(failure) ||
+    (!fromModelManager && unreachableInstallations.includes(installation));
   const isPicked = (mc: (typeof modelConfigs)[number]) =>
     state.modelConfigName === mc.getName() &&
     state.modelConfigNamespace === (mc.getNamespace() ?? '');
@@ -175,13 +210,30 @@ export function ModelConfigPicker({ error }: ModelConfigPickerProps = {}) {
         <Text color="secondary">Loading models…</Text>
       )}
 
-      {!isLoading && modelConfigs.length === 0 && hasError && (
-        <Alert
-          status="warning"
-          title="Could not read models"
-          description={`The kagent resources on ${installation} could not be read — unreachable, or you may not list ModelConfigs there.`}
+      {modelManagerSignInRequired && (
+        <ConnectManagerAlert
+          installation={installation}
+          server={MODEL_MANAGER_SERVER}
+          action="Models are read"
+          message=""
+          signInRequired
+          onSignedIn={() => void refetch()}
         />
       )}
+
+      {!isLoading &&
+        modelConfigs.length === 0 &&
+        hasError &&
+        !modelManagerSignInRequired && (
+          <Alert
+            status="warning"
+            title="Could not read models"
+            description={
+              failure?.message ??
+              `Could not read the models on ${installation}.`
+            }
+          />
+        )}
 
       {!isLoading && modelConfigs.length === 0 && !hasError && (
         <>
@@ -212,7 +264,8 @@ export function ModelConfigPicker({ error }: ModelConfigPickerProps = {}) {
 
       {!edit && showsPreselection && preselected && (
         <Text variant="body-small" color="secondary">
-          Preselected: {modelLabel(preselected)}, the default model for {where}.
+          Preselected: {preselected.getDisplayName()}, the default model for{' '}
+          {where}.
         </Text>
       )}
 
@@ -226,7 +279,7 @@ export function ModelConfigPicker({ error }: ModelConfigPickerProps = {}) {
       {picked && pickedProblem && (
         <Alert
           status="warning"
-          title={`${modelLabel(picked)} is not ready`}
+          title={`${picked.getDisplayName()} is not ready`}
           description={`Agents on this model fail until an admin fixes it${
             pickedProblem.message ? `: ${pickedProblem.message}` : '.'
           } You can still create the agent, or choose another model.`}
@@ -252,7 +305,7 @@ export function ModelConfigPicker({ error }: ModelConfigPickerProps = {}) {
                 {(pinned ? [...page, pinned] : page).map(mc => {
                   const name = mc.getName();
                   const modelNamespace = mc.getNamespace() ?? '';
-                  const choiceLabel = modelLabel(mc) ?? name;
+                  const choiceLabel = mc.getDisplayName();
                   const details = underlyingModelLine(mc, choiceLabel);
                   const ambiguous = (labelCounts.get(choiceLabel) ?? 0) > 1;
                   const isDefault = isReportedDefault(mc, reported);

@@ -9,8 +9,10 @@ import {
   AgentManagerError,
   agentManagerToolName,
   classifyAgentManagerError,
+  isStaleWriteConflict,
   type AgentManagerAgent,
   type AgentManagerEgressPolicy,
+  type OrganizationEgressPolicyRequest,
   type AgentManagerInfo,
   type AgentManagerModelConfig,
   type AgentManagerTool,
@@ -21,7 +23,12 @@ import {
   type AgentApprovalGrant,
   type SetAgentApprovalResult,
   splitAgentUpdate,
-  agentGenerationOf,
+  agentPreconditionOf,
+  proposalFailure,
+  refusalReason,
+  preconditionOf,
+  UNVERSIONED_WRITE,
+  withoutPrecondition,
   type WriteMode,
   type CommitAgentResult,
   type CreateAgentResult,
@@ -29,12 +36,21 @@ import {
   type UpdateAgentCommitDryRun,
   type StartSessionRequest,
   type StartSessionResult,
+  type ToolchainUsage,
   type UpdateAgentResult,
   type ValidateAgentResult,
 } from '../lib/agentManager';
 import { KeyNotSavedError, type ResourceResult } from '../lib/resourceResults';
+import { credentialPagePurpose, isToolNotFound } from '../lib/musterTools';
 import { modelEndpointProblem } from '../lib/modelEndpoint';
 import { isPlatformNamespace } from '../lib/tenants';
+import {
+  MODEL_MANAGER_TOOLS,
+  ModelManagerToolError,
+  classifyModelManagerToolError,
+  modelManagerToolName,
+} from '../lib/modelManagerBackends';
+import { callModelManagerTool } from './ModelManagerToolsClient';
 import {
   agentPlaceOf,
   modeArgument,
@@ -84,16 +100,6 @@ function toolchainArgs(toolchains: StartSessionRequest['toolchains']) {
   return toolchains.length > 0 ? { toolchains } : { noToolchains: true };
 }
 
-/** muster's answer for a tool it does not serve. */
-function isToolNotFound(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return (
-    /tool not found|unknown tool|no tool/i.test(message) ||
-    (error instanceof Error && error.name === 'NotFoundError') ||
-    (error as { status?: number })?.status === 404
-  );
-}
-
 /**
  * A refusal of the second write of an update, after the first landed: said
  * so, keeping agent-manager's code and words.
@@ -114,7 +120,7 @@ function partialWriteError(error: unknown, tool: AgentManagerTool): Error {
   if (error instanceof AgentManagerError) {
     return new PartialAgentWriteError(
       error.code,
-      `Saved: the agent's name, description, instructions and model. Not saved (${tool} refused it): what it can reach and its approval settings. ${error.message}`,
+      `Saved: the agent's name, description, instructions and model. Not saved (${tool} refused it): what it can reach and its approval settings. ${refusalReason(error)}`,
       tool,
       { cause: error },
     );
@@ -123,23 +129,26 @@ function partialWriteError(error: unknown, tool: AgentManagerTool): Error {
 }
 
 /**
- * A write after another of the same update: its precondition is the
- * generation the one before wrote, when agent-manager reported it; without
- * one, none (the first write already checked the read).
+ * A write after another of the same update: its precondition is the etag (or,
+ * from an older agent-manager, the generation) the one before wrote, whether
+ * or not the first write carried one. When that answer names neither but the
+ * save was conditioned, the write is refused rather than sent unconditioned:
+ * someone else may have saved in between. An agent-manager that names a
+ * version nowhere (neither the read nor the write) is written as before.
  */
-function chainGeneration(
+function chainPrecondition(
   args: AgentUpdate,
   previous: UpdateAgentResult,
   update: AgentUpdate,
 ): AgentUpdate {
-  if (update.expectedGeneration === undefined) {
-    return args;
+  const written = agentPreconditionOf(previous.agent);
+  if (written) {
+    return { ...withoutPrecondition(args), ...written };
   }
-  const { expectedGeneration: _, ...rest } = args;
-  const written = agentGenerationOf(previous.agent);
-  return written === undefined
-    ? rest
-    : { ...rest, expectedGeneration: written };
+  if (preconditionOf(update) || previous.conditioned) {
+    throw new AgentManagerError('conflict', UNVERSIONED_WRITE);
+  }
+  return args;
 }
 
 /**
@@ -151,6 +160,7 @@ function chainGeneration(
  */
 const URL_ELICITATION_TOOLS: ReadonlySet<AgentManagerTool> = new Set([
   AGENT_MANAGER_TOOLS.setOrganizationModel,
+  AGENT_MANAGER_TOOLS.setOrganizationEgressPolicy,
   AGENT_MANAGER_TOOLS.replaceOrganizationCredential,
 ]);
 
@@ -346,21 +356,33 @@ export class AgentManagerClient {
         agentManagerToolName(tool),
         args,
         this.installation,
-        ...(URL_ELICITATION_TOOLS.has(tool)
-          ? [{ urlElicitation: true, waitForPage: true }]
+        ...(URL_ELICITATION_TOOLS.has(tool) && args.dryRun !== true
+          ? [
+              {
+                urlElicitation: true,
+                pagePurpose: credentialPagePurpose,
+              },
+            ]
           : []),
       );
     } catch (error) {
-      // The person left the key's page (Cancel, decline, or more Continues
-      // than muster-react waits for): nothing was written.
-      if (
-        URL_ELICITATION_TOOLS.has(tool) &&
-        (error instanceof MusterInputNotAcceptedError ||
-          error instanceof MusterInputRequiredError)
-      ) {
-        throw new KeyNotSavedError({ cause: error });
+      const failure = classifyAgentManagerError(error);
+      if (URL_ELICITATION_TOOLS.has(tool)) {
+        if (
+          error instanceof MusterInputNotAcceptedError ||
+          (failure instanceof AgentManagerError &&
+            failure.code === 'conflict' &&
+            /^entering credential \S+ was cancelled; nothing was written\./.test(
+              failure.message,
+            ))
+        ) {
+          throw new KeyNotSavedError({ cause: error, cancelled: true });
+        }
+        if (error instanceof MusterInputRequiredError) {
+          throw new KeyNotSavedError({ cause: error });
+        }
       }
-      throw classifyAgentManagerError(error);
+      throw failure;
     }
     // The proxy parses a JSON text payload for us; a tool that answered a
     // bare string (an older aggregator, a plain-text answer) is parsed here.
@@ -379,6 +401,13 @@ export class AgentManagerClient {
   /** What this installation's agent-manager composes and can do. */
   getInfo(): Promise<AgentManagerInfo> {
     return this.call<AgentManagerInfo>(AGENT_MANAGER_TOOLS.getInfo, {});
+  }
+
+  getToolchainUsage(name: string, version?: string): Promise<ToolchainUsage> {
+    return this.call<ToolchainUsage>(AGENT_MANAGER_TOOLS.getToolchainUsage, {
+      name,
+      version,
+    });
   }
 
   /** The dry run: the manifests a create would apply, and every violation. */
@@ -446,6 +475,67 @@ export class AgentManagerClient {
     return result.modelConfigs ?? [];
   }
 
+  async listModelsForAgents(namespace: string): Promise<{
+    modelConfigs: AgentManagerModelConfig[];
+    fromModelManager: boolean;
+  }> {
+    const readLegacyModels = async () => ({
+      modelConfigs: await this.listModelConfigs(namespace),
+      fromModelManager: false,
+    });
+    const tool = MODEL_MANAGER_TOOLS.listAgentModels;
+    const detail = await this.musterApi
+      .describeTool?.(modelManagerToolName(tool), this.installation)
+      .catch(error => {
+        if (!isToolNotFound(error)) throw classifyModelManagerToolError(error);
+        return undefined;
+      });
+    const fields = detail?.inputSchema?.properties;
+    // Older model-manager releases expose the same tool name for downloads.
+    if (!fields?.organization || !fields.public || fields.backend) {
+      return readLegacyModels();
+    }
+
+    const { place } = await this.findPlace(namespace);
+    if (
+      'namespace' in place &&
+      !isPlatformNamespace(
+        namespace,
+        (await this.reads.info()).namespaces?.default,
+      )
+    ) {
+      return readLegacyModels();
+    }
+    const result = await callModelManagerTool<{
+      namespace: string;
+      models: (AgentManagerModelConfig & { keyState: string })[];
+    }>(
+      this.musterApi,
+      this.installation,
+      tool,
+      'organization' in place ? place : {},
+    );
+    if (
+      result?.namespace !== namespace ||
+      !Array.isArray(result.models) ||
+      result.models.some(model => model.namespace !== namespace)
+    ) {
+      throw new ModelManagerToolError(
+        `Model Manager returned an invalid model list for ${namespace}.`,
+      );
+    }
+    return {
+      fromModelManager: true,
+      modelConfigs: result.models.map(model => ({
+        ...model,
+        resolvedRefs:
+          model.keyState === 'resolved' || model.keyState === 'unresolved'
+            ? model.keyState === 'resolved'
+            : null,
+      })),
+    };
+  }
+
   /**
    * The EgressPolicies of a namespace, as the caller reads them — the names
    * `egressPolicyRefs` may take — each origin with its credential header's
@@ -463,6 +553,15 @@ export class AgentManagerClient {
     return result.egressPolicies ?? [];
   }
 
+  setOrganizationEgressPolicy(
+    request: OrganizationEgressPolicyRequest,
+  ): Promise<ResourceResult> {
+    return this.call<ResourceResult>(
+      AGENT_MANAGER_TOOLS.setOrganizationEgressPolicy,
+      request,
+    );
+  }
+
   /**
    * The dry run of an update: the values and manifests agent-manager would
    * write for `update` — with `refreshSkills`, every git skill re-pinned to its
@@ -474,11 +573,66 @@ export class AgentManagerClient {
     update: AgentUpdate,
     mode: WriteMode = 'apply',
   ): Promise<ValidateAgentResult> {
-    return this.call<ValidateAgentResult>(AGENT_MANAGER_TOOLS.validateAgent, {
-      ...(await this.placed(update)),
-      update: true,
-      ...(mode === 'commit' ? { mode } : {}),
-    });
+    // The read's version goes along only where validate_agent takes it: before
+    // etag, agent-manager's strict preview schema refuses expectedGeneration,
+    // which its writes take. The write itself always carries it.
+    const precondition = preconditionOf(update);
+    const takes = precondition ? await this.previewTakes() : new Set<string>();
+    const args =
+      precondition && !Object.keys(precondition).every(key => takes.has(key))
+        ? withoutPrecondition(update)
+        : update;
+    const result = await this.call<ValidateAgentResult>(
+      AGENT_MANAGER_TOOLS.validateAgent,
+      {
+        ...(await this.placed(args)),
+        update: true,
+        ...(mode === 'commit' ? { mode } : {}),
+      },
+    );
+    // agent-manager answers a stale version in the preview as a violation;
+    // the pages handle it as the conflict a write meets.
+    const stale = result.errors?.find(error =>
+      isStaleWriteConflict({ code: 'conflict', message: error }),
+    );
+    if (result.valid === false && stale) {
+      throw new AgentManagerError('conflict', stale);
+    }
+    return result;
+  }
+
+  private previewPreconditions?: Promise<ReadonlySet<string>>;
+
+  /**
+   * The preconditions validate_agent declares (`etag`, `expectedGeneration`).
+   * Read once per client; a failed read declares none and is asked again.
+   */
+  private previewTakes(): Promise<ReadonlySet<string>> {
+    if (typeof this.musterApi.describeTool !== 'function') {
+      return Promise.resolve(new Set());
+    }
+    this.previewPreconditions ??= Promise.resolve()
+      .then(() =>
+        this.musterApi.describeTool(
+          agentManagerToolName(AGENT_MANAGER_TOOLS.validateAgent),
+          this.installation,
+        ),
+      )
+      .then(
+        detail => {
+          const properties = detail?.inputSchema?.properties ?? {};
+          return new Set(
+            ['etag', 'expectedGeneration'].filter(key =>
+              Object.hasOwn(properties, key),
+            ),
+          );
+        },
+        () => {
+          this.previewPreconditions = undefined;
+          return new Set<string>();
+        },
+      );
+    return this.previewPreconditions;
   }
 
   /**
@@ -495,12 +649,11 @@ export class AgentManagerClient {
     }
     const { describe, access } = splitAgentUpdate(update);
     // The precondition goes with the first write; each next one carries the
-    // generation the one before it wrote (`chainGeneration`).
-    if (update.expectedGeneration !== undefined) {
-      const first = describe ?? access;
-      if (first) {
-        first.expectedGeneration = update.expectedGeneration;
-      }
+    // one the write before it left (`chainPrecondition`).
+    const precondition = preconditionOf(update);
+    const first = describe ?? access;
+    if (precondition && first) {
+      Object.assign(first, precondition);
     }
     const writes: { tool: AgentManagerTool; args: AgentUpdate }[] = [];
     if (describe) {
@@ -528,14 +681,17 @@ export class AgentManagerClient {
     let merged: UpdateAgentResult | undefined;
     for (const write of writes) {
       let result: UpdateAgentResult;
-      const args = merged
-        ? chainGeneration(write.args, merged, update)
-        : write.args;
       try {
-        result = await this.call<UpdateAgentResult>(
-          write.tool,
-          await this.placed(args),
-        );
+        const args = merged
+          ? chainPrecondition(write.args, merged, update)
+          : write.args;
+        result = {
+          ...(await this.call<UpdateAgentResult>(
+            write.tool,
+            await this.placed(args),
+          )),
+          conditioned: preconditionOf(args) !== undefined,
+        };
       } catch (error) {
         throw merged ? partialWriteError(error, write.tool) : error;
       }
@@ -563,17 +719,22 @@ export class AgentManagerClient {
    */
   async commitUpdateAgent(update: AgentUpdate): Promise<CommitAgentResult> {
     const writes = await this.updateWrites(update);
+    // A pull request leaves the release as it was, so every proposal is
+    // composed from the same read and carries its precondition.
+    const precondition = preconditionOf(update);
     const results: CommitAgentResult[] = [];
     for (const write of writes) {
       try {
         results.push(
           await this.call<CommitAgentResult>(write.tool, {
-            ...(await this.placed(write.args)),
+            ...(await this.placed({ ...write.args, ...precondition })),
             mode: 'commit',
           }),
         );
       } catch (error) {
-        throw results.length > 0 ? partialWriteError(error, write.tool) : error;
+        // The pull requests opened before stay open: handed back with any
+        // failure, never said to be saved.
+        throw proposalFailure(error, write.tool, results);
       }
     }
     const last = results[results.length - 1];

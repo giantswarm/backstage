@@ -16,7 +16,8 @@
     "pluginPackages": [
       "@giantswarm/backstage-plugin-agent-platform",
       "@giantswarm/backstage-plugin-agent-platform-backend",
-      "@giantswarm/backstage-plugin-agent-platform-common"
+      "@giantswarm/backstage-plugin-agent-platform-common",
+      "@giantswarm/backstage-plugin-agent-platform-react"
     ]
   },
   "scripts": {
@@ -32,9 +33,9 @@
     "@backstage/backend-plugin-api": "backstage:^",
     "@backstage/config": "backstage:^",
     "@backstage/errors": "backstage:^",
-    "@bufbuild/protobuf": "2.16.0",
-    "@connectrpc/connect": "2.3.0",
-    "@connectrpc/connect-node": "2.3.0",
+    "@bufbuild/protobuf": "2.17.0",
+    "@connectrpc/connect": "2.3.2",
+    "@connectrpc/connect-node": "2.3.2",
     "@giantswarm/backstage-plugin-agent-platform-common": "workspace:^",
     "@giantswarm/backstage-plugin-gs-common": "workspace:^",
     "@giantswarm/backstage-plugin-gs-node": "workspace:^",

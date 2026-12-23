@@ -1,0 +1,1 @@
+export { ManagerAccessAlert } from './ManagerAccessAlert';

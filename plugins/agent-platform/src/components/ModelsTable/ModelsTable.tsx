@@ -11,6 +11,7 @@ import { Link } from '@backstage/core-components';
 import { useNavigate } from 'react-router-dom';
 import type {
   ModelConfig,
+  ModelConfigCondition,
   ModelConfigReadiness,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 
@@ -87,6 +88,9 @@ export type ModelRow = {
   /** The configured base URL/host; empty = the provider's default endpoint. */
   endpoint: string;
   apiKeySecret?: string;
+  /** The key of `apiKeySecret` the model reads. */
+  apiKeySecretKey?: string;
+  resolvedRefs?: Pick<ModelConfigCondition, 'status' | 'reason'>;
   readiness: ModelConfigReadiness;
   /** The controller's own explanation, for the status tooltip. */
   readinessMessage?: string;
@@ -111,6 +115,13 @@ export function toModelRow(
   servedBy?: ModelServedBy,
 ): ModelRow {
   const isStale = modelConfig.isStale();
+  const condition = modelConfig.getCondition('ResolvedRefs');
+  const generation = modelConfig.jsonData.metadata?.generation;
+  const observedGeneration =
+    condition?.observedGeneration ??
+    modelConfig.jsonData.status?.observedGeneration;
+  const resolvedRefs =
+    !isStale && generation === observedGeneration ? condition : undefined;
   const failedCondition = modelConfig.getFailedCondition()?.type;
   return {
     id: `${modelConfig.cluster}/${modelConfig.getNamespace() ?? ''}/${modelConfig.getName()}`,
@@ -122,6 +133,8 @@ export function toModelRow(
     model: modelConfig.getModel() ?? '',
     endpoint: modelConfig.getEndpoint() ?? '',
     apiKeySecret: modelConfig.getApiKeySecret(),
+    apiKeySecretKey: modelConfig.getApiKeySecretKey(),
+    ...(resolvedRefs && { resolvedRefs }),
     readiness: modelConfig.getReadiness(),
     readinessMessage: modelConfig.getReadinessMessage(),
     ...(failedCondition ? { failedCondition } : {}),

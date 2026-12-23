@@ -79,15 +79,27 @@ export function httpRouteHostnameQueries(
  * via `cluster_id` + `namespace`. Certificates are resolved by walking
  * HTTPRoute → Gateway listener → cert-manager Certificate (see
  * `resolveHostnameCert`). The full label set is surfaced per series so the
- * filtering can be verified.
+ * filtering can be verified. The certificate reads only enrich the
+ * hostnames: `isLoading` and `error` are the hostnames' read alone;
+ * `certificatesLoading` and `certificatesError` (the first of them that
+ * failed) say how the certificate reads went, for a page that shows it;
+ * `hasRead` and `certificatesRead` whether they answered once, so a failed
+ * re-read can keep the last answer on screen.
  */
 export function useMimirHttpRouteHostnames(options: {
   installationName: string;
   clusterName: string | undefined;
   namespace: string | undefined;
   refetchInterval?: number | false;
+  /**
+   * Only these routes (`<namespace>/<name>`), their hostnames and their
+   * certificates, so that another route with the same hostname lends it no
+   * certificate. All of the namespace's when left out (the classic card).
+   */
+  routes?: ReadonlySet<string>;
 }) {
-  const { installationName, clusterName, namespace, refetchInterval } = options;
+  const { installationName, clusterName, namespace, refetchInterval, routes } =
+    options;
 
   const isEnabled = Boolean(clusterName && namespace);
   const {
@@ -111,25 +123,41 @@ export function useMimirHttpRouteHostnames(options: {
 
   // Certificate-resolution queries. These only enrich the result — failures or
   // slowness here must not block rendering the hostnames themselves.
-  const { data: parentsData } = useMimirQuery({
+  const {
+    data: parentsData,
+    isLoading: parentsLoading,
+    error: parentsError,
+  } = useMimirQuery({
     installationName,
     query: parentsQuery,
     enabled: isEnabled,
     refetchInterval,
   });
-  const { data: listenersData } = useMimirQuery({
+  const {
+    data: listenersData,
+    isLoading: listenersLoading,
+    error: listenersError,
+  } = useMimirQuery({
     installationName,
     query: listenersQuery,
     enabled: isEnabled,
     refetchInterval,
   });
-  const { data: expirationData } = useMimirQuery({
+  const {
+    data: expirationData,
+    isLoading: expirationLoading,
+    error: expirationError,
+  } = useMimirQuery({
     installationName,
     query: expirationQuery,
     enabled: isEnabled,
     refetchInterval,
   });
-  const { data: readyData } = useMimirQuery({
+  const {
+    data: readyData,
+    isLoading: readyLoading,
+    error: readyError,
+  } = useMimirQuery({
     installationName,
     query: readyQuery,
     enabled: isEnabled,
@@ -137,7 +165,11 @@ export function useMimirHttpRouteHostnames(options: {
   });
 
   return useMemo(() => {
-    const hostnameSamples = samplesOf(hostnamesData);
+    const hostnameSamples = routes
+      ? samplesOf(hostnamesData).filter(sample =>
+          routes.has(`${sample.metric.namespace}/${sample.metric.name}`),
+        )
+      : samplesOf(hostnamesData);
     const inputs = {
       hostnameSamples,
       parentSamples: samplesOf(parentsData),
@@ -151,14 +183,47 @@ export function useMimirHttpRouteHostnames(options: {
       cert: resolveHostnameCert(entry.hostname, inputs),
     }));
 
-    return { hostnames, isLoading, error };
+    // For pages that say so (the Software app's Routes tab): the classic
+    // card reads only `hostnames`, `isLoading` and `error`.
+    const certificatesError =
+      parentsError ?? listenersError ?? expirationError ?? readyError ?? null;
+    const certificatesLoading =
+      parentsLoading || listenersLoading || expirationLoading || readyLoading;
+
+    // Whether a read answered once: react-query keeps the last answer when
+    // a re-read fails, so a failure with an answer is a re-read's.
+    const hasRead = hostnamesData !== undefined;
+    const certificatesRead =
+      parentsData !== undefined &&
+      listenersData !== undefined &&
+      expirationData !== undefined &&
+      readyData !== undefined;
+
+    return {
+      hostnames,
+      isLoading,
+      error,
+      hasRead,
+      certificatesLoading,
+      certificatesError,
+      certificatesRead,
+    };
   }, [
     hostnamesData,
+    routes,
     parentsData,
     listenersData,
     expirationData,
     readyData,
     isLoading,
     error,
+    parentsLoading,
+    listenersLoading,
+    expirationLoading,
+    readyLoading,
+    parentsError,
+    listenersError,
+    expirationError,
+    readyError,
   ]);
 }

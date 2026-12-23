@@ -19,6 +19,7 @@ import { musterKubernetesObjectsOf } from '@giantswarm/backstage-plugin-muster/f
 import {
   agentPlatformAccessReviewOf,
   agentPlatformKubernetesObjectsOf,
+  appDeploymentKubernetesObjectsOf,
   clusterCreationKubernetesObjectsOf,
 } from '@giantswarm/backstage-plugin-agent-platform/fixtures';
 import { gsKubernetesObjectsOf } from '@giantswarm/backstage-plugin-gs/fixtures';
@@ -36,13 +37,14 @@ export type FixtureObjectsSource = (
  * The plugins' objects fixture mode serves: muster's MCP servers and
  * workflows, agent-platform's Agents, their carriers, models and Harnesses,
  * gs's Cluster API clusters with their node pools, and the clusters created
- * with cluster-manager since the page loaded.
+ * and the apps deployed with cluster-manager since the page loaded.
  */
 const FIXTURE_OBJECTS: readonly FixtureObjectsSource[] = [
   musterKubernetesObjectsOf,
   agentPlatformKubernetesObjectsOf,
   gsKubernetesObjectsOf,
   clusterCreationKubernetesObjectsOf,
+  appDeploymentKubernetesObjectsOf,
 ];
 
 /**
@@ -85,6 +87,13 @@ const LEFT_OUT_GROUPS = new Set(['serving.kserve.io']);
 export type FixtureInstallationApis = {
   groupsLeftOut?: readonly string[];
   apiGroupListFails?: boolean;
+  /** Every read of its objects fails with a 500, discovery answering. */
+  readsFail?: boolean;
+};
+
+/** `kubernetes-partial`: `tarragon`'s objects cannot be read. */
+const KUBERNETES_PARTIAL: Readonly<Record<string, FixtureInstallationApis>> = {
+  tarragon: { readsFail: true },
 };
 
 /**
@@ -200,7 +209,8 @@ export class KubernetesFixtureApi implements KubernetesApi {
   constructor(
     private readonly sources: readonly FixtureObjectsSource[] = FIXTURE_OBJECTS,
     /**
-     * Whether every read of objects fails, as in the `error` scenario.
+     * Whether every read of objects fails, as in the `error` and
+     * `kubernetes-error` scenarios.
      * Discovery and access reviews still answer, so the pages go on to their
      * own calls and show how those fail.
      */
@@ -462,11 +472,11 @@ export class KubernetesFixtureApi implements KubernetesApi {
     if (!resource.versions.includes(version)) {
       return statusResponse(404, 'NotFound', `No API ${group}/${version}.`);
     }
-    if (this.failReads) {
+    if (this.failReads || this.installationApis[installation]?.readsFail) {
       return statusResponse(
         500,
         'InternalError',
-        `Reading ${plural} failed: the error fixture scenario fails every read.`,
+        `Reading ${plural} failed: the fixture scenario fails this read.`,
       );
     }
     const objects = this.objects(
@@ -550,11 +560,29 @@ function matchesLabels(
   });
 }
 
+/** How the installations' APIs differ in a scenario. */
+function installationApisOf(
+  scenario: string,
+): Readonly<Record<string, FixtureInstallationApis>> {
+  switch (scenario) {
+    case 'mixed-fleet':
+      return MIXED_FLEET;
+    case 'kubernetes-partial':
+      return KUBERNETES_PARTIAL;
+    default:
+      return {};
+  }
+}
+
 /**
  * The fixture `KubernetesApi`, as the page's fixture scenario serves it. In
  * `error`, every read of objects fails with a 500 while the installations,
  * discovery and access reviews answer, so the pages reach their muster and
- * kagent calls; the reads by entity fail. In `mixed-fleet`, `fennel` serves
+ * kagent calls; the reads by entity fail. In `kubernetes-error` the reads
+ * of objects fail the same way, and every other fixture API answers, so a
+ * page shows how its Kubernetes reads fail beside the rest; in
+ * `kubernetes-partial` only `tarragon`'s do. In
+ * `mixed-fleet`, `fennel` serves
  * no muster API group and `tarragon`'s `GET /apis` fails with a 503.
  */
 export function kubernetesFixtureApi(): KubernetesApi {
@@ -563,8 +591,8 @@ export function kubernetesFixtureApi(): KubernetesApi {
     'KubernetesApi',
     new KubernetesFixtureApi(
       FIXTURE_OBJECTS,
-      scenario === 'error',
-      scenario === 'mixed-fleet' ? MIXED_FLEET : {},
+      scenario === 'error' || scenario === 'kubernetes-error',
+      installationApisOf(scenario),
     ),
     method =>
       ['getClusters', 'getCluster', 'proxy'].includes(method)

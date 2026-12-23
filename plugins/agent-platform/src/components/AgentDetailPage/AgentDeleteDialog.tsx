@@ -15,7 +15,7 @@ import type {
   MissingReleaseFile,
 } from '../../lib/agentManager';
 import { CommitOutcome } from '../CommitOutcome';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import { MissingReleaseFileAlert } from '../MissingReleaseFileAlert';
 import { AgentWritesWithdrawnAlert } from './AgentWritesWithdrawnAlert';
 
@@ -191,7 +191,7 @@ export function AgentDeleteDialog({
       <Flex direction="column" gap="3">
         {lead}
         {connect && !withdrawn?.reason && (
-          <ConnectAgentManagerAlert
+          <ConnectManagerAlert
             installation={installation}
             message={connect.message}
             signInRequired={connect.signInRequired}

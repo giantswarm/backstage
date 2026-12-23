@@ -9,3 +9,5 @@ export {
 } from './PlatformClusterPage';
 export { PlatformLinksProvider } from './PlatformLinks';
 export type { PlatformLinks } from './PlatformLinks';
+export { PlatformEnvironmentsPanel } from './PlatformEnvironmentsPanel';
+export { PlatformEnvironmentRoute } from './PlatformEnvironmentPage';

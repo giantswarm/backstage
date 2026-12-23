@@ -3,7 +3,10 @@ import { Skeleton } from '@backstage/ui';
 
 import { useModelHosting } from '../../hooks/useModelHosting';
 import { servingRouteRef } from '../../routes';
-import { ENTRY_CARD_HEIGHT, EntryCard } from '../EntryCard';
+import {
+  ENTRY_CARD_HEIGHT,
+  EntryCard,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { ModelHostingHintText } from '../ModelHostingHint';
 import { useServing } from '../ServingProvider';
 

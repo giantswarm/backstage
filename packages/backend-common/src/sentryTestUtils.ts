@@ -1,9 +1,13 @@
 import { ConfigReader } from '@backstage/config';
 import type { SentryEvent } from './normalizeSentryEvent';
 import { getSentryTransportConfig } from './rootLogger';
+import { createSecretRedacter } from './secretRedacter';
 
 // For tests: the options the Sentry transport gets, and what Sentry does with
 // an event under them.
+
+/** The config secrets `beforeSend` redacts; tests add their own. */
+export const sentryRedacter = createSecretRedacter();
 
 export const sentryOptions = getSentryTransportConfig(
   new ConfigReader({
@@ -17,6 +21,7 @@ export const sentryOptions = getSentryTransportConfig(
       },
     },
   }),
+  sentryRedacter,
 )!;
 
 /** Whether `ignoreErrors` drops a message. */

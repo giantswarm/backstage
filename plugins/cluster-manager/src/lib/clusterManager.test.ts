@@ -1,3 +1,4 @@
+import { MusterUnauthorizedError } from '@giantswarm/backstage-plugin-muster-react';
 import {
   ClusterManagerError,
   ClusterManagerNotConnectedError,
@@ -210,6 +211,20 @@ describe('parseRefusal', () => {
 });
 
 describe('classifyClusterManagerError', () => {
+  it("takes muster's 401 asking for the sign-in to the server as not connected, whatever its words", () => {
+    const error = classifyClusterManagerError(
+      new MusterUnauthorizedError(
+        'Sign in to cluster-manager to use its tools.',
+        'server_sign_in_required',
+        'cluster-manager',
+        'meadow',
+      ),
+    );
+    expect(error).toBeInstanceOf(ClusterManagerNotConnectedError);
+    expect((error as ClusterManagerNotConnectedError).signInRequired).toBe(
+      true,
+    );
+  });
   it('keeps the structured refusal a tool error carries as details', () => {
     const error = classifyClusterManagerError(
       Object.assign(new Error('node pool gpu-l4 still runs 1 node(s)'), {

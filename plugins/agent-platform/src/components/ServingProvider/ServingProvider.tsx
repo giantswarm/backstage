@@ -116,7 +116,7 @@ export function ServingProvider({ children }: { children: ReactNode }) {
   // inventory is one `GET /apis` per installation, shared with the Agents,
   // Sessions and Models providers, so KServe costs no discovery request of its
   // own any more.
-  const inventory = useInstallationInventory();
+  const inventory = useInstallationInventory('kserve');
   const { scope } = useInstallationScope();
   const kserveInstallations = applyInstallationScope(
     inventory.installationsWith('kserve'),

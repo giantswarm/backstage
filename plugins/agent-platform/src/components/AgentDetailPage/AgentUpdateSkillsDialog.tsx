@@ -15,6 +15,9 @@ import { useCommitAgentUpdateDryRun } from '../../hooks/useCommitAgentUpdateDryR
 import { useValidateAgentUpdate } from '../../hooks/useValidateAgentUpdate';
 import type { UpdateAgentState } from '../../hooks/useUpdateAgent';
 import {
+  agentPreconditionOf,
+  agentWriteRefusalMessage,
+  isStaleWriteConflict,
   missingReleaseFile,
   type AgentSkillEntry,
   type AgentUpdate,
@@ -30,7 +33,7 @@ import {
 import { SkillRefreshSkeletonRow } from './SkillRefreshSkeletonRow';
 import { AgentWritesWithdrawnAlert } from './AgentWritesWithdrawnAlert';
 import { CommitOutcome } from '../CommitOutcome';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import { MissingReleaseFileAlert } from '../MissingReleaseFileAlert';
 
 /**
@@ -301,9 +304,20 @@ export function AgentUpdateSkillsDialog({
     failure: readFailure,
   } = useAgentManagerAgent(installation, namespace, name, { enabled: isOpen });
 
+  // One request for the previews and the write, of the version read: a newer
+  // read asks the previews again, and Confirm waits for them, so the write
+  // never re-pins a skill the plan shown did not mark.
   const refresh = useMemo<AgentUpdate | undefined>(
-    () => (isOpen ? { namespace, name, refreshSkills: true } : undefined),
-    [isOpen, namespace, name],
+    () =>
+      isOpen && agent
+        ? {
+            namespace,
+            name,
+            refreshSkills: true,
+            ...agentPreconditionOf(agent),
+          }
+        : undefined,
+    [isOpen, namespace, name, agent],
   );
   const validated = useValidateAgentUpdate(installation, refresh, mode);
   const viaPullRequest = mode === 'commit';
@@ -316,7 +330,8 @@ export function AgentUpdateSkillsDialog({
   const withdrawn = isCommitted ? undefined : readOnly;
 
   const current = useMemo(() => agent?.skills ?? [], [agent]);
-  const validatedSkills = validated.result?.manifests.values.skills as
+  // A preview that finds violations answers no values.
+  const validatedSkills = validated.result?.manifests?.values?.skills as
     AgentSkillEntry[] | undefined;
   const validatedPlan = useMemo(
     () => skillRefreshPlan(current, validatedSkills),
@@ -352,6 +367,11 @@ export function AgentUpdateSkillsDialog({
     candidate => missingReleaseFile(candidate) !== undefined,
   );
   const missing = missingReleaseFile(missingFailure);
+  // The pull request's dry run found the agent changed since it was read: a
+  // pull request now would be refused too, so nothing is offered.
+  const staleDryRun = isStaleWriteConflict(commitDryRun.failure)
+    ? commitDryRun.failure
+    : undefined;
 
   const gitSkills = plan.filter(entry => entry.kind === 'git');
   // The dry run's, else the write's.
@@ -377,21 +397,23 @@ export function AgentUpdateSkillsDialog({
     !isLoading &&
     !failure &&
     !missing &&
+    !staleDryRun &&
     violations.length === 0 &&
     !isCommitted &&
     !withdrawn?.reason;
   const canConfirm = showsNote && changesAnything && !withdrawn;
 
   const onConfirm = async () => {
-    if (!canConfirm) {
+    if (!canConfirm || !refresh) {
       return;
     }
+    // The request the plan shown was previewed with, so conditioned on the
+    // read the listed skills come from.
+    const write = refresh;
     if (viaPullRequest) {
       updating.reset();
       try {
-        setCommitResult(
-          await updating.commit({ namespace, name, refreshSkills: true }),
-        );
+        setCommitResult(await updating.commit(write));
       } catch {
         // Left to the dialog, which stays open and shows agent-manager's message.
       }
@@ -399,7 +421,7 @@ export function AgentUpdateSkillsDialog({
     }
     let result;
     try {
-      result = await updating.update({ namespace, name, refreshSkills: true });
+      result = await updating.update(write);
     } catch {
       // Left to the dialog, which stays open and shows agent-manager's message.
       return;
@@ -434,7 +456,7 @@ export function AgentUpdateSkillsDialog({
       isConfirmDisabled={!canConfirm}
       error={
         updating.failure && !notConnected && !missing
-          ? updating.failure.message
+          ? agentWriteRefusalMessage(updating.failure, 'update its skills')
           : undefined
       }
       onConfirm={onConfirm}
@@ -460,7 +482,7 @@ export function AgentUpdateSkillsDialog({
             the write's refusal is cleared and the dry run re-reads by
             itself, with every muster query; the person confirms again. */}
         {notConnected && (
-          <ConnectAgentManagerAlert
+          <ConnectManagerAlert
             installation={installation}
             message={notConnectedFailure!.message}
             signInRequired={notConnectedFailure!.signInRequired}
@@ -476,7 +498,17 @@ export function AgentUpdateSkillsDialog({
                 ? 'agent-manager refuses to update the skills'
                 : 'Could not reach agent-manager'
             }
-            description={failure.message}
+            description={agentWriteRefusalMessage(failure, 'update its skills')}
+          />
+        )}
+        {!failure && staleDryRun && (
+          <Alert
+            status="danger"
+            title="agent-manager refuses to update the skills"
+            description={agentWriteRefusalMessage(
+              staleDryRun,
+              'update its skills',
+            )}
           />
         )}
         {violations.length > 0 && (

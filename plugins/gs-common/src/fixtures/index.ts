@@ -9,6 +9,7 @@ export {
   AGENT_STATES,
   CONNECTOR_STATES,
   DAY,
+  FIXTURE_CONNECTOR_FAMILY,
   FOREIGN_ORGANIZATION,
   FOREIGN_PUBLIC_AGENT,
   FIXTURE_UPDATE_CONNECTOR,
@@ -103,6 +104,7 @@ export {
   INCOMPLETE_ORGANIZATION_MODEL,
   MODEL_STATES,
   UNUSED_VERTEX_MODEL,
+  SHARED_KEY_MODEL,
   type FixtureModelConfig,
   type ModelState,
 } from './modelBuilders';
@@ -154,7 +156,28 @@ export {
   type FixtureRbacSubject,
 } from './rbacBuilders';
 export { clusterNodeSeries, clusterNodeSeriesOf } from './clusterNodeSeries';
-export { gatewayApiSeries, gatewayApiSeriesOf } from './gatewayApiSeries';
+export {
+  fixtureMimirQueryFailure,
+  gatewayApiSeries,
+  gatewayApiSeriesOf,
+} from './gatewayApiSeries';
+export { workloadSeries, workloadSeriesOf } from './workloadSeries';
+export {
+  buildApps,
+  FIXTURE_APPS_PER_INSTALLATION,
+  fixtureAppPath,
+  type FixtureApp,
+  type FixtureAppSource,
+  type FixtureAppState,
+  type FixtureAppUsage,
+  type FixtureWorkloadKind,
+} from './appBuilders';
+export {
+  buildCatalogEntities,
+  type FixtureCatalogEntity,
+  type FixtureCatalogSettings,
+  UNREADABLE_CATALOG_ENTITY,
+} from './catalogBuilders';
 export {
   FIXTURE_INDEX_PAGES,
   type FixtureIndexPage,

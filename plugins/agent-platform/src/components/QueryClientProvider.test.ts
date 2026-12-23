@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query';
+import { dehydrate, QueryClient } from '@tanstack/react-query';
 import { persistQueryClientRestore } from '@tanstack/react-query-persist-client';
 import {
   createPluginQueryPersister,
@@ -10,10 +10,14 @@ import {
   AGENT_PLATFORM_PERSISTER_KEY,
   markRestoredListsStale,
   shouldDehydrateAgentPlatformQuery,
+  shouldPersistAgentPlatformQuery,
   shouldRetryQuery,
 } from './QueryClientProvider';
+import * as queryKeys from '../lib/queryKeys';
 import { modelCostQueryKey } from '../lib/queryKeys';
+import { CONNECTOR_CREDENTIALS_QUERY_KEY } from '../hooks/useConnectorCredentials';
 import {
+  connectorNamesQueryKey,
   MusterTokenMintError,
   MusterUnauthorizedError,
 } from '@giantswarm/backstage-plugin-muster-react';
@@ -70,6 +74,29 @@ describe('shouldDehydrateAgentPlatformQuery', () => {
       // inline under this client.
       "the muster plugin's per-session auth status",
       ['muster', 'auth-status', 'gazelle'],
+    ],
+    [
+      // `useConnectorLabels`: the connector names muster lists for the person.
+      'the connector names',
+      ['muster-connector-names', 'gazelle'],
+    ],
+    [
+      // `useConnectorCredentials`: the connectors of the person's
+      // organizations and the secret each one reads.
+      'the connector credentials',
+      [
+        ...CONNECTOR_CREDENTIALS_QUERY_KEY,
+        'gazelle',
+        'org-acme',
+        'acme',
+        false,
+      ],
+    ],
+    [
+      // The connector credentials' key before they moved under `muster`: the
+      // restore filter drops what a browser still holds under it.
+      'the connector credentials under their earlier key',
+      ['connector-credentials', 'gazelle', 'org-acme', 'acme', false],
     ],
   ])('never persists user-scoped %s data', (_label, queryKey) => {
     // These hold one user's chat titles and their email. Persisting them would
@@ -140,6 +167,55 @@ describe('shouldDehydrateAgentPlatformQuery', () => {
   it('tolerates short and empty keys', () => {
     expect(shouldDehydrateAgentPlatformQuery([])).toBe(true);
     expect(shouldDehydrateAgentPlatformQuery(['agent-platform'])).toBe(true);
+  });
+});
+
+describe("this plugin's muster query keys", () => {
+  type KeyHelper = (...args: unknown[]) => readonly unknown[];
+  const musterHelpers = Object.entries(queryKeys).flatMap(([name, value]) =>
+    /^muster\w*Key$/.test(name) && typeof value === 'function'
+      ? [[name, value as KeyHelper] as const]
+      : [],
+  );
+
+  it('finds the helpers', () => {
+    expect(musterHelpers.length).toBeGreaterThan(20);
+  });
+
+  // Named for a read through muster, so keyed as one: the key is what keeps
+  // it out of the browser's storage.
+  it.each(musterHelpers)('%s keys a read through muster', (_name, helper) => {
+    const queryKey = helper('gazelle', ['preset:read-only'], 'x', 'y', 'z');
+    expect(shouldDehydrateAgentPlatformQuery(queryKey)).toBe(false);
+  });
+});
+
+describe('shouldPersistAgentPlatformQuery', () => {
+  it("writes the fleet's lists and none of the person's muster reads", async () => {
+    const queryClient = new QueryClient();
+    const read = (queryKey: readonly unknown[]) =>
+      queryClient.prefetchQuery({ queryKey, queryFn: async () => [] });
+    // `useConnectorLabels`' query, by its key alone (its meta says it again).
+    await read(connectorNamesQueryKey('gazelle'));
+    await read([
+      ...CONNECTOR_CREDENTIALS_QUERY_KEY,
+      'gazelle',
+      'org-acme',
+      'acme',
+      false,
+    ]);
+    await read(['muster', 'installations']);
+    await read(['cluster', 'gazelle', 'list', 'api.kagent.dev', 'agents']);
+    await read(queryKeys.modelManagerModelsQueryKey('gazelle'));
+
+    const persisted = dehydrate(queryClient, {
+      shouldDehydrateQuery: shouldPersistAgentPlatformQuery,
+    }).queries.map(query => query.queryKey);
+
+    expect(persisted).toEqual([
+      ['cluster', 'gazelle', 'list', 'api.kagent.dev', 'agents'],
+      ['agent-platform', 'model-manager', 'models', 'gazelle'],
+    ]);
   });
 });
 
@@ -220,6 +296,43 @@ describe('AGENT_PLATFORM_CACHE_BUSTER', () => {
     });
     return { queryClient, storage };
   }
+
+  it('drops what an earlier release wrote and this one keeps off the disk', async () => {
+    const storage = new MemoryStorage();
+    const blob = previousReleaseBlob(AGENT_PLATFORM_CACHE_BUSTER);
+    const [list] = blob.clientState.queries;
+    const entry = (queryKey: unknown[]) => ({
+      ...list,
+      queryKey,
+      queryHash: JSON.stringify(queryKey),
+    });
+    blob.clientState.queries.push(
+      entry(['connector-credentials', 'gazelle', 'org-acme', 'acme', false]),
+      entry(['muster', 'servers', 'gazelle']),
+    );
+    storage.setItem(PERSON_KEY, JSON.stringify(blob));
+    const persister = createPluginQueryPersister({
+      key: AGENT_PLATFORM_PERSISTER_KEY,
+      getUserEntityRef: async () => 'user:default/alice',
+      storage,
+      shouldRestoreQueryKey: shouldDehydrateAgentPlatformQuery,
+    });
+    const queryClient = new QueryClient();
+
+    await persistQueryClientRestore({
+      queryClient,
+      persister,
+      buster: AGENT_PLATFORM_CACHE_BUSTER,
+      maxAge: 1000 * 60 * 60,
+    });
+
+    expect(
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .map(query => query.queryKey[0]),
+    ).toEqual(['cluster']);
+  });
 
   it('names the API version the readers expect', () => {
     expect(AGENT_PLATFORM_CACHE_BUSTER).toBe('api.kagent.dev/v1alpha3');

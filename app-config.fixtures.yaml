@@ -26,12 +26,15 @@ gs:
   # so the guest is Giant Swarm staff and the pages show what only staff see.
   adminGroups:
     - fixture-giantswarm-staff
-  # The shell's Platform section, so its clusters list can be checked.
+  # The shell's Platform and Software sections, so their lists can be
+  # checked.
   features:
     platformSection:
       enabled: true
-  # A cluster page's tool links, at made-up addresses: the installations have
-  # no base domain here, so the default dashboard link has nothing to go to.
+    softwareSection:
+      enabled: true
+  # A cluster page's tool links, at made-up addresses rather than the default
+  # dashboard link, which would point at the base domain's Grafana.
   clusterDetails:
     resources:
       - label: Dashboards
@@ -56,16 +59,29 @@ gs:
   # (FIXTURE_INSTALLATIONS in gs-common). Their Mimir is the fixture one,
   # which answers the agent gateway's metrics from the data set.
   installations:
+    # Provider, region and base domain show on the Platform section's
+    # Environments; tarragon names no region or base domain, as an
+    # installation configured with less.
     meadow:
       pipeline: testing
+      providers:
+        - capa
+      region: eu-central-1
+      baseDomain: example.com
       authProvider: serviceAccount
       mimirEnabled: true
     fennel:
       pipeline: testing
+      providers:
+        - capz
+      region: westeurope
+      baseDomain: example.com
       authProvider: serviceAccount
       mimirEnabled: true
     tarragon:
       pipeline: testing
+      providers:
+        - capv
       authProvider: serviceAccount
       mimirEnabled: true
 
@@ -88,6 +104,13 @@ roadmap:
 
 agentPlatform:
   fixtures: true
+  # Meta-agent roles on seeded agents (docs/agent-platform-configuration.md),
+  # so the features they light up show: the create flow's assist
+  # (agentManagement) and the session panel the shell's "Inspect with AI" and
+  # "Troubleshoot with AI" buttons open (portalAssistant).
+  metaAgents:
+    agentManagement: meadow/agents-bramble-heather-c333b/yarrow-chicory
+    portalAssistant: meadow/agents-juniper-sage-20107/laurel-foxglove
   # The context window of the model the seeded agents run on
   # (FIXTURE_AGENT_MODEL), so a session's context chip shows its ring and share.
   # Merged into app-config.yaml's table, which names only Claude models.

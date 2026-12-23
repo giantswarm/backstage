@@ -1,5 +1,9 @@
 import { ReactNode, useMemo } from 'react';
-import { QueryClient, QueryClientConfig } from '@tanstack/react-query';
+import {
+  type Query,
+  QueryClient,
+  QueryClientConfig,
+} from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { fixtureScenarioCacheBuster } from '@giantswarm/backstage-plugin-gs-common';
 import {
@@ -19,6 +23,17 @@ const maxAge = gcTime;
  * *query* key, not a new persister key: the blob under this one outlives releases.
  */
 export const GS_PERSISTER_KEY = 'gs-react-query-cache';
+
+/**
+ * What this client writes to the browser's storage: what `shouldPersistQuery`
+ * keeps. That leaves out every read through the muster gateway (keys starting
+ * `muster`), one person's view -- the servers their session lists, the
+ * installations muster-backend offers them -- which under this client the
+ * Platform section's clusters and environments read.
+ */
+export function shouldPersistGsQuery(query: Query): boolean {
+  return shouldPersistQuery(query);
+}
 
 export const QueryClientProvider = ({ children }: { children: ReactNode }) => {
   const queryOptions: QueryClientConfig = useMemo(
@@ -75,8 +90,9 @@ export const QueryClientProvider = ({ children }: { children: ReactNode }) => {
         buster: fixtureScenarioCacheBuster(),
         // Keeps the library default (successful queries only) and additionally
         // drops anything tagged NON_PERSISTED_QUERY_META, e.g. permission probes
-        // whose answer is tied to the signed-in identity.
-        dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
+        // whose answer is tied to the signed-in identity, and every read
+        // through muster.
+        dehydrateOptions: { shouldDehydrateQuery: shouldPersistGsQuery },
       }}
     >
       {children}

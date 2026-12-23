@@ -10,6 +10,7 @@ import {
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
 
 import { AgentManagerError } from '../../lib/agentManager';
+import { ModelGitOpsNameError } from '../../lib/credentialRequestErrors';
 import { modelsRouteRef, organizationsRouteRef } from '../../routes';
 import { NewModelPage, type ModelEdit } from './NewModelPage';
 
@@ -32,8 +33,8 @@ jest.mock('../OrganizationDirectoryProvider', () => ({
 
 // The alert's own sign-in is the muster plugin's: what it calls once the
 // sign-in lands is what matters here.
-jest.mock('../ConnectAgentManagerAlert', () => ({
-  ConnectAgentManagerAlert: ({
+jest.mock('../ConnectManagerAlert', () => ({
+  ConnectManagerAlert: ({
     installation,
     message,
     onSignedIn,
@@ -70,6 +71,23 @@ jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
 }));
 
 const mockSave = jest.fn();
+let mockKeyConsumers: Array<{
+  name: string;
+  namespace: string;
+  provider: string;
+  accepted: boolean;
+  resolvedRefs: boolean;
+  credentialSecret: string;
+  credentialKey: string;
+}>;
+jest.mock('../../hooks/useAgentManagerModelConfigs', () => ({
+  useAgentManagerModelConfigs: (
+    _installation: string | undefined,
+    namespace: string,
+  ) => ({
+    modelConfigs: namespace === 'org-acme' ? mockKeyConsumers : [],
+  }),
+}));
 
 type MockModel = {
   getName(): string;
@@ -81,8 +99,8 @@ type MockModel = {
 };
 const mockOrganizationSave = jest.fn();
 let mockOrganizationError: Error | null = null;
-jest.mock('../../hooks/useSaveOrganizationModel', () => ({
-  useSaveOrganizationModel: () => ({
+jest.mock('../../hooks/useSaveModel', () => ({
+  useSaveModel: () => ({
     save: (input: { organization?: unknown }) =>
       input.organization ? mockOrganizationSave(input) : mockSave(input),
     isSaving: false,
@@ -192,6 +210,7 @@ beforeEach(() => {
   mockServingInstallations = undefined;
   mockInstallationNames = ['golem'];
   mockModelConfigs = [];
+  mockKeyConsumers = [];
   mockNamespaces = ['kagent'];
   mockNamespacesLoading = false;
   mockDirectoryFailure = undefined;
@@ -448,6 +467,37 @@ describe('NewModelPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('reveals the refused technical name and clears its error when renamed', async () => {
+    mockNamespaces = ['kagent', 'org-acme'];
+    const error = new ModelGitOpsNameError(
+      'golem',
+      'org-acme',
+      'model-secret',
+      new AgentManagerError('invalid_request', 'reserved path'),
+    );
+    mockOrganizationSave.mockImplementation(async () => {
+      mockOrganizationError = error;
+      throw error;
+    });
+    await renderPage();
+    await userEvent.click(screen.getByRole('button', { name: /Owner/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'acme' }));
+    await userEvent.type(screen.getByLabelText(/^Name/), 'Model Secret');
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /^Model/ }),
+      'claude-sonnet-4-6',
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Save and enter key' }),
+    );
+    expect(await screen.findByText(error.message)).toBeInTheDocument();
+    const technicalName = screen.getByLabelText(/^Technical name/);
+    expect(technicalName).toHaveAttribute('aria-invalid', 'true');
+    await userEvent.clear(technicalName);
+    await userEvent.type(technicalName, 'model-key');
+    expect(screen.queryByText(error.message)).not.toBeInTheDocument();
+  });
+
   it('opens More options when the technical name blocks the submit', async () => {
     await renderPage();
 
@@ -539,6 +589,31 @@ describe('NewModelPage · editing a model', () => {
     });
     expect(await screen.findByText("The model's page")).toBeInTheDocument();
   });
+
+  it('asks for the key again when the endpoint of a model with a key changes', async () => {
+    mockSave.mockResolvedValue({
+      isDefault: false,
+      changed: true,
+      keyReplaced: true,
+    });
+    await renderPage(editOf());
+
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /^Base URL/ }),
+      'https://llm.example.com',
+    );
+    const newKey = screen.getByRole('switch', {
+      name: 'Enter a new key',
+    });
+    expect(newKey).toBeChecked();
+    expect(newKey).toBeDisabled();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Save and enter key' }),
+    );
+    expect(mockSave).toHaveBeenCalledWith(
+      expect.objectContaining({ replaceKey: true }),
+    );
+  });
 });
 
 describe("NewModelPage · editing an organization's model", () => {
@@ -579,7 +654,7 @@ describe("NewModelPage · editing an organization's model", () => {
     const save = screen.getByRole('button', { name: 'Save changes' });
     expect(save).toBeDisabled();
     await userEvent.click(
-      screen.getByRole('switch', { name: 'Enter a new key after saving' }),
+      screen.getByRole('switch', { name: 'Enter a new key' }),
     );
     await userEvent.click(
       screen.getByRole('button', { name: 'Save and enter key' }),
@@ -613,7 +688,7 @@ describe("NewModelPage · editing an organization's model", () => {
     const outcome = await screen.findByTestId('model-pull-request');
     expect(outcome).toHaveTextContent('Pull request #7 opened');
     expect(outcome).toHaveTextContent(
-      'The change applies once the pull request is merged.',
+      'The change takes effect after the pull request merges and Flux applies it.',
     );
     expect(
       within(outcome).getByRole('link', { name: /Review pull request/ }),
@@ -676,6 +751,69 @@ describe("NewModelPage · an organization's model settings", () => {
     mockNamespaces = ['kagent', 'org-acme'];
   });
 
+  it('offers resolved credentials from the selected organization and provider', async () => {
+    mockKeyConsumers = [
+      {
+        name: 'sonnet',
+        namespace: 'org-acme',
+        provider: 'Anthropic',
+        accepted: true,
+        resolvedRefs: true,
+        credentialSecret: 'tenant-credential-sonnet',
+        credentialKey: 'apiKey',
+      },
+      {
+        name: 'broken',
+        namespace: 'org-acme',
+        provider: 'Anthropic',
+        accepted: true,
+        resolvedRefs: false,
+        credentialSecret: 'tenant-credential-broken',
+        credentialKey: 'apiKey',
+      },
+      {
+        name: 'gpt',
+        namespace: 'org-acme',
+        provider: 'OpenAI',
+        accepted: true,
+        resolvedRefs: true,
+        credentialSecret: 'tenant-credential-gpt',
+        credentialKey: 'apiKey',
+      },
+      {
+        name: 'private-to-another-organization',
+        namespace: 'org-other',
+        provider: 'Anthropic',
+        accepted: true,
+        resolvedRefs: true,
+        credentialSecret: 'tenant-credential-other',
+        credentialKey: 'apiKey',
+      },
+    ];
+    await renderPage();
+    await chooseAcme();
+    await chooseProvider('Anthropic');
+    await userEvent.click(screen.getByRole('button', { name: /API key/ }));
+    expect(
+      screen.queryByRole('option', { name: /broken|gpt|another-organization/ }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('option', { name: /sonnet/ }));
+    await userEvent.type(screen.getByLabelText(/^Name/), 'Shared key');
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /^Model/ }),
+      'claude-sonnet-4-6',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Add model' }));
+    expect(mockOrganizationSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        existingCredential: {
+          secret: 'tenant-credential-sonnet',
+          key: 'apiKey',
+        },
+      }),
+    );
+  });
+
   it('shows a new Anthropic model with prompt caching on for 5 minutes, and saves that', async () => {
     await renderPage();
     await chooseAcme();
@@ -713,6 +851,36 @@ describe("NewModelPage · an organization's model settings", () => {
         cacheTTL: '5m',
       },
     });
+  });
+
+  it("drops an organization's settings when the installation becomes the Owner", async () => {
+    await renderPage();
+    await chooseAcme();
+    await chooseProvider('OpenAI (or compatible)');
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /Token limit/ }),
+      '4000',
+    );
+    await userEvent.click(screen.getByRole('button', { name: /Owner/ }));
+    await userEvent.click(
+      (await screen.findAllByRole('option')).find(
+        option => !option.textContent?.includes('acme'),
+      )!,
+    );
+    expect(screen.queryByRole('textbox', { name: /Token limit/ })).toBeNull();
+    await userEvent.type(screen.getByLabelText(/^Name/), 'GPT');
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /^Model/ }),
+      'gpt-5',
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Save and enter key' }),
+    );
+
+    await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
+    const [{ organization, values }] = mockSave.mock.calls[0];
+    expect(organization).toBeUndefined();
+    expect(values.maxTokens).toBeUndefined();
   });
 
   it('hides the cache time while prompt caching is off', async () => {

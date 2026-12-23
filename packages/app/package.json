@@ -17,6 +17,7 @@
     "@backstage-community/plugin-github-actions": "^1.0.0",
     "@backstage-community/plugin-grafana": "^1.0.0",
     "@backstage/app-defaults": "backstage:^",
+    "@backstage/catalog-client": "backstage:^",
     "@backstage/catalog-model": "backstage:^",
     "@backstage/cli": "backstage:^",
     "@backstage/core-app-api": "backstage:^",
@@ -86,7 +87,7 @@
     "@sentry/react": "^10.0.0",
     "@tanstack/react-query": "^5.82.0",
     "@telemetrydeck/sdk": "^2.0.4",
-    "@terasky/backstage-plugin-api-docs-module-crd": "^0.7.0",
+    "@terasky/backstage-plugin-api-docs-module-crd": "^0.10.0",
     "history": "^5.0.0",
     "react": "^18.0.2",
     "react-aria-components": "~1.22.0",
@@ -97,7 +98,6 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@backstage/catalog-client": "backstage:^",
     "@backstage/config": "backstage:^",
     "@backstage/config-loader": "backstage:^",
     "@backstage/frontend-test-utils": "backstage:^",

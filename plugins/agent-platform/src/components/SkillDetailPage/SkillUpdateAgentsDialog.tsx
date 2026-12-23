@@ -36,12 +36,15 @@ import {
 import type { MusterServerPresence } from '@giantswarm/backstage-plugin-muster-react';
 import {
   agentManagerBlocker,
+  agentPreconditionOf,
+  agentWriteRefusalMessage,
   isOwnershipUncertain,
   ownershipUncertainReason,
   type AgentUpdate,
+  type AgentWritePrecondition,
 } from '../../lib/agentManager';
 import type { AgentRow } from '../AgentsDataProvider';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import { ShowMore, USED_BY_ROWS } from '../ShowMore';
 
 /** An agent using the skill at a commit other than the catalog's head. */
@@ -55,14 +58,17 @@ export type BehindAgent = { row: AgentRow; pinned: string };
  */
 export type UpdateVerdict =
   | { kind: 'checking' }
-  | { kind: 'apply' }
-  | { kind: 'commit' }
+  | {
+      kind: 'apply' | 'commit';
+      /** The version of the agent read for the verdict, which the write is conditioned on. */
+      precondition?: AgentWritePrecondition;
+    }
   | {
       kind: 'blocked';
       reason: string;
       /** muster's words, when the person's session must connect first. */
       connect?: string;
-      /** That answer is muster asking for the sign-in (see `ConnectAgentManagerAlert`). */
+      /** That answer is muster asking for the sign-in (see `ConnectManagerAlert`). */
       signInRequired?: boolean;
     };
 
@@ -158,6 +164,8 @@ export function updateVerdictOf({
   if (read.isLoading) {
     return { kind: 'checking' };
   }
+  const precondition = agentPreconditionOf(read.agent);
+  const versioned = precondition ? { precondition } : {};
   if (read.failure?.kind === 'not-connected') {
     return {
       kind: 'blocked',
@@ -182,7 +190,7 @@ export function updateVerdictOf({
       return { kind: 'checking' };
     }
     return canCommit
-      ? { kind: 'commit' }
+      ? { kind: 'commit', ...versioned }
       : {
           kind: 'blocked',
           reason: `It is applied from git, and agent-manager on ${installation} cannot open pull requests, so update it in its GitOps repository.`,
@@ -199,7 +207,7 @@ export function updateVerdictOf({
       reason: `You may not update agents in ${namespace} on ${installation}.`,
     };
   }
-  return { kind: 'apply' };
+  return { kind: 'apply', ...versioned };
 }
 
 function sameVerdict(a: UpdateVerdict | undefined, b: UpdateVerdict) {
@@ -596,6 +604,8 @@ export function SkillUpdateAgentsDialog({
         namespace: row.namespace,
         name: row.technicalName,
         refreshSkills: true,
+        // Conditioned on the read its verdict came from.
+        ...('precondition' in verdict && verdict.precondition),
       };
       let outcome: UpdateOutcome;
       try {
@@ -615,7 +625,10 @@ export function SkillUpdateAgentsDialog({
       } catch (error) {
         outcome = {
           kind: 'failed',
-          message: classifyCreateFailure(error).message,
+          message: agentWriteRefusalMessage(
+            classifyCreateFailure(error),
+            'update its skills',
+          ),
         };
       }
       setOutcomes(previous => ({ ...previous, [row.id]: outcome }));
@@ -715,7 +728,7 @@ export function SkillUpdateAgentsDialog({
           </Text>
         )}
         {connectAlerts.map(({ installation, message, signInRequired }) => (
-          <ConnectAgentManagerAlert
+          <ConnectManagerAlert
             key={installation}
             installation={installation}
             message={message}

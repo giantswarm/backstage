@@ -10,7 +10,7 @@ import { oauth2Authenticator } from './oauth2/authenticator';
 import { createCimdRouter } from './oauth2/cimdRouter';
 import { createClusterTokenRouter } from './clusterToken/router';
 import { createGithubTokenRouter } from './githubToken/router';
-import { MusterServerClient } from '@giantswarm/backstage-plugin-gs-node';
+import { MusterAuthClient } from '@giantswarm/backstage-plugin-gs-node';
 import { gsOidcAuthenticator, logRefreshFailures } from './oidc/authenticator';
 import { reuseUnexpiredSession } from './oidc/sessionReuse';
 import { customSignInResolver } from './signInResolver';
@@ -138,7 +138,7 @@ export const authModuleGsProviders = createBackendModule({
 
         // GitHub as the person through muster (gs.github): the standard
         // githubAuthApiRef mints from this route; the grant lives in muster.
-        const github = MusterServerClient.fromConfig(
+        const github = MusterAuthClient.fromAuthConfig(
           config,
           logger,
           'gs.github',
@@ -152,7 +152,8 @@ export const authModuleGsProviders = createBackendModule({
           });
           if (githubTokenRouter) {
             logger.info(
-              `GitHub via muster is configured (server '${github.server}'), registering github-token routes`,
+              `GitHub via muster is configured, registering github-token routes`,
+              github.target,
             );
             httpRouter.use(githubTokenRouter);
           }

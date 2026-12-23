@@ -1,4 +1,5 @@
 import { mockServices } from '@backstage/backend-test-utils';
+import { MusterMcpClient } from '@giantswarm/backstage-plugin-gs-node';
 import {
   requireWritableSource,
   skillSourcesReader,
@@ -17,8 +18,19 @@ function reader() {
   return skillSourcesReader(
     mockServices.rootConfig({
       data: {
+        gs: {
+          installations: {
+            graveler: {
+              baseDomain: 'graveler.example.test',
+              agentPlatform: {
+                muster: { enabled: true },
+                agentgateway: { origin: 'https://tunnel.example.test' },
+              },
+            },
+          },
+        },
         muster: {
-          installations: [{ name: 'graveler', url: 'https://muster.example' }],
+          installations: [{ name: 'graveler', authProvider: 'oidc-graveler' }],
         },
       },
     }),
@@ -36,6 +48,13 @@ describe('skillSourcesReader', () => {
     await expect(reader()('graveler', 'muster-token')).resolves.toEqual([
       { url: 'https://github.com/acme/skills' },
     ]);
+    expect(MusterMcpClient).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://tunnel.example.test/mcp',
+        authProvider: 'oidc-graveler',
+      }),
+      expect.anything(),
+    );
     expect(mockCallTool).toHaveBeenCalledWith(
       'x_skill-manager_list_skill_sources',
       {},

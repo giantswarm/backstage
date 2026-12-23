@@ -187,6 +187,12 @@ type StoredConnector = {
   connectingUntil?: number;
 };
 
+/** The first tool of each name, in order. */
+function uniqueByName(tools: ToolSummary[]): ToolSummary[] {
+  const seen = new Set<string>();
+  return tools.filter(tool => !seen.has(tool.name) && seen.add(tool.name));
+}
+
 /** What muster serves in one installation now, worked out once per change. */
 export type MusterFixtureSnapshot = {
   /** The connectors in their states now. */
@@ -307,6 +313,8 @@ export class MusterFixtureState {
       const served = [
         ...connectors,
         ...inInstallation(this.data.organizationConnectors ?? [], installation),
+        // A family's instances, which the pages list as one connector.
+        ...inInstallation(this.data.connectorFamilies ?? [], installation),
       ];
       // One connector starts reviewed, so the Tools tab and the edit's Test &
       // Tools step show settings, a blocked tool and a New one.
@@ -487,7 +495,9 @@ export class MusterFixtureState {
     const value: MusterFixtureSnapshot = {
       connectors,
       served,
-      connectorTools: connectors.flatMap(connectorToolsOf),
+      // By name: a family's instances share their tools' names, which
+      // muster serves and counts once.
+      connectorTools: uniqueByName(connectors.flatMap(connectorToolsOf)),
       workflows: store.workflows,
       executions: store.executions,
       recorded: store.recorded,
@@ -763,13 +773,13 @@ export class MusterFixtureState {
   }
 
   /**
-   * The connector connector-manager finds at the place `args` names: by its
+   * The connector connector-manager finds for the connector `args` names: by its
    * name alone in muster's namespace (the platform's Public connectors), or
    * in an organization's namespace (`public`: its public namespace), the
    * organization one of the person's in the data set. Refused in
    * connector-manager's words otherwise.
    */
-  private placed(
+  private located(
     installation: string,
     args: Record<string, unknown>,
   ): {
@@ -854,8 +864,269 @@ export class MusterFixtureState {
 
   /** connector-manager's `get_connector`. */
   getConnector(installation: string, args: Record<string, unknown>) {
-    const { stored, namespace, organization } = this.placed(installation, args);
+    const { stored, namespace, organization } = this.located(
+      installation,
+      args,
+    );
     return this.managedConnectorOf(stored, namespace, organization);
+  }
+
+  listCredentialConnectors(
+    installation: string,
+    args: Record<string, unknown>,
+  ) {
+    if (args.organization === undefined) {
+      return { connectors: [], permissions: { createConnectors: true } };
+    }
+    const organization = this.data.organizations.find(
+      entry =>
+        entry.installation === installation && entry.name === args.organization,
+    );
+    if (!organization?.namespace || organization.role === 'none') {
+      return { connectors: [], permissions: { createConnectors: false } };
+    }
+    const namespace =
+      args.public === true
+        ? fixturePublicNamespaceOf(organization.name)
+        : organization.namespace;
+    return {
+      connectors: [...this.storeOf(installation).connectors.values()]
+        .filter(stored => stored.connector.namespace === namespace)
+        .map(stored => ({
+          ...this.managedConnectorOf(stored, namespace, organization),
+          ...(stored.connector.name === 'wiki' && {
+            credentialReferences: [
+              {
+                secret: 'tenant-credential-connector-wiki-example',
+                key: 'authorization',
+                status: 'connected',
+                rotatable: true,
+              },
+            ],
+          }),
+        })),
+      permissions: {
+        createConnectors: this.updateConnectorOf(organization),
+      },
+    };
+  }
+
+  replaceConnectorCredential(
+    installation: string,
+    args: Record<string, unknown>,
+  ) {
+    const { connectors } = this.listCredentialConnectors(installation, args);
+    const connector = connectors.find(item =>
+      item.credentialReferences?.some(ref => ref.secret === args.name),
+    );
+    if (connector?.permissions.updateConnector !== true) {
+      throw connectorManagerError(
+        'forbidden',
+        'Only an organization admin can replace this credential',
+        403,
+      );
+    }
+    return args.mode === 'commit'
+      ? {
+          commit: {
+            pullRequest:
+              'https://github.com/example/organization-config/pull/42',
+            number: 42,
+          },
+        }
+      : { mode: 'apply' };
+  }
+
+  /**
+   * The connector for the connector `args` names, for a connector-manager write:
+   * refused, in its words, where the person may not change it (an
+   * organization's, by their role; not known counts as no).
+   */
+  private managedTarget(
+    installation: string,
+    args: Record<string, unknown>,
+    verb: 'update' | 'delete',
+  ) {
+    const located = this.located(installation, args);
+    if (this.updateConnectorOf(located.organization) !== true) {
+      throw connectorManagerError(
+        'forbidden',
+        `you may not ${verb} connectors (mcpservers.muster.giantswarm.io) in namespace ${located.namespace}`,
+        403,
+      );
+    }
+    return { ...located, key: connectorKeyOf(located.stored.connector) };
+  }
+
+  /**
+   * A connector-manager write's answer: mode `commit` opens a pull request
+   * (none on a dry run) and writes nothing here, a dry run writes nothing,
+   * else `apply` writes.
+   */
+  private managedOutcome(
+    args: Record<string, unknown>,
+    apply: () => Record<string, unknown>,
+  ): Record<string, unknown> {
+    const dryRun = args.dryRun === true;
+    if (args.mode === 'commit') {
+      return {
+        mode: 'commit',
+        dryRun,
+        commit: {
+          repository: 'example/platform-config',
+          base: 'main',
+          directory: 'connectors',
+          branch: 'connector-manager/fixture',
+          files: [],
+          author: 'fixture-user',
+          ...(!dryRun && {
+            pullRequest: 'https://github.com/example/platform-config/pull/7',
+            number: 7,
+          }),
+        },
+        next: dryRun
+          ? 'Nothing was written: the pull request above is what a commit would open.'
+          : 'Flux applies the change once the pull request merges.',
+      };
+    }
+    if (dryRun) {
+      return {
+        mode: 'apply',
+        dryRun,
+        next: 'Nothing was written: the API server admitted the write.',
+      };
+    }
+    return { mode: 'apply', dryRun, ...apply(), next: 'Written.' };
+  }
+
+  /**
+   * connector-manager's `create_connector`, of the platform's Public
+   * connectors: `spec` and `preset` or `approval`, as muster's create.
+   */
+  createConnector(installation: string, args: Record<string, unknown>) {
+    if (args.organization !== undefined) {
+      throw connectorManagerError(
+        'invalid_request',
+        "the fixture creates the platform's Public connectors only",
+        400,
+      );
+    }
+    const spec = args.spec;
+    if (!spec || typeof spec !== 'object') {
+      throw connectorManagerError(
+        'invalid_request',
+        'spec is required, a JSON object (a muster MCPServer spec)',
+        400,
+      );
+    }
+    if (args.preset === undefined && args.approval === undefined) {
+      throw connectorManagerError(
+        'invalid_request',
+        'needs preset or approval',
+        400,
+      );
+    }
+    const name = stringOf(args.name);
+    return this.managedOutcome(args, () => {
+      this.create(installation, {
+        autoStart: true,
+        ...(spec as Record<string, unknown>),
+        name,
+        preset: args.preset,
+        approval: args.approval,
+      });
+      return { connector: this.getConnector(installation, { name }) };
+    });
+  }
+
+  /**
+   * The etag check of connector-manager's writes: refused when `etag` (or
+   * `ifMatch`, its older name) is not the connector's now.
+   */
+  private checkETag(
+    args: Record<string, unknown>,
+    current: { etag: string },
+    namespace: string,
+    name: string,
+  ) {
+    if (args.etag !== undefined && args.etag !== current.etag) {
+      throw connectorManagerError(
+        'conflict',
+        `connector ${namespace}/${name} has changed since you read it`,
+        409,
+      );
+    }
+    if (args.ifMatch !== undefined && args.ifMatch !== current.etag) {
+      throw connectorManagerError(
+        'precondition_failed',
+        `connector ${namespace}/${name} has changed since you read it (ifMatch is not its etag now): read it again with get_connector and make your change on what it holds now`,
+        412,
+      );
+    }
+  }
+
+  /** connector-manager's `update_connector`: the spec fields passed. */
+  updateConnector(installation: string, args: Record<string, unknown>) {
+    const { stored, namespace, organization, key } = this.managedTarget(
+      installation,
+      args,
+      'update',
+    );
+    this.checkETag(
+      args,
+      this.managedConnectorOf(stored, namespace, organization),
+      namespace,
+      stored.connector.name,
+    );
+    const spec = args.spec;
+    if (!spec || typeof spec !== 'object') {
+      throw connectorManagerError(
+        'invalid_request',
+        'spec is required, a JSON object (a muster MCPServer spec)',
+        400,
+      );
+    }
+    return this.managedOutcome(args, () => {
+      this.write(installation, { ...(spec as object), name: key });
+      return {
+        connector: this.managedConnectorOf(
+          this.storeOf(installation).connectors.get(key)!,
+          namespace,
+          organization,
+        ),
+      };
+    });
+  }
+
+  /** connector-manager's `delete_connector`. */
+  deleteConnector(installation: string, args: Record<string, unknown>) {
+    const { key } = this.managedTarget(installation, args, 'delete');
+    return this.managedOutcome(args, () => {
+      this.delete(installation, { name: key });
+      return { deleted: true };
+    });
+  }
+
+  /** connector-manager's `suspend_connector`: `suspended` false resumes. */
+  suspendConnector(installation: string, args: Record<string, unknown>) {
+    const { key } = this.managedTarget(installation, args, 'update');
+    return this.managedOutcome(args, () => {
+      if (args.suspended === false) {
+        this.start(installation, { name: key });
+      } else {
+        this.stop(installation, { name: key });
+      }
+      return {};
+    });
+  }
+
+  /** connector-manager's `restart_connector`. */
+  restartConnector(installation: string, args: Record<string, unknown>) {
+    const { key } = this.managedTarget(installation, args, 'update');
+    return this.managedOutcome(args, () => {
+      this.restart(installation, { name: key });
+      return {};
+    });
   }
 
   /**
@@ -864,7 +1135,10 @@ export class MusterFixtureState {
    * where their right is not known) and against `etag` or `ifMatch`.
    */
   setConnectorApproval(installation: string, args: Record<string, unknown>) {
-    const { stored, namespace, organization } = this.placed(installation, args);
+    const { stored, namespace, organization } = this.located(
+      installation,
+      args,
+    );
     if (this.updateConnectorOf(organization) !== true) {
       throw connectorManagerError(
         'forbidden',
@@ -872,21 +1146,12 @@ export class MusterFixtureState {
         403,
       );
     }
-    const current = this.managedConnectorOf(stored, namespace, organization);
-    if (args.etag !== undefined && args.etag !== current.etag) {
-      throw connectorManagerError(
-        'conflict',
-        `connector ${namespace}/${stored.connector.name} has changed since you read it`,
-        409,
-      );
-    }
-    if (args.ifMatch !== undefined && args.ifMatch !== current.etag) {
-      throw connectorManagerError(
-        'precondition_failed',
-        `connector ${namespace}/${stored.connector.name} has changed since you read it (ifMatch is not its etag now): read it again with get_connector and make your change on what it holds now`,
-        412,
-      );
-    }
+    this.checkETag(
+      args,
+      this.managedConnectorOf(stored, namespace, organization),
+      namespace,
+      stored.connector.name,
+    );
     const approval = approvalArgOf(
       { preset: args.preset, approval: args.approval },
       this.viewOf(stored, this.stateOf(stored, this.now())),

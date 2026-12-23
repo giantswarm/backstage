@@ -490,8 +490,7 @@ export function ServingPage() {
   useProvidePageHeaderActions(headerActions);
 
   // A backend registered with a model-manager but serving nothing yet has no
-  // rows; it gets a card of its own, in order among the others, so it can be
-  // removed.
+  // rows; it gets a card of its own, in order among the others.
   const { groupsWithoutModels } = backends;
   const emptyGroups = useMemo(
     () => groupsWithoutModels(rows),

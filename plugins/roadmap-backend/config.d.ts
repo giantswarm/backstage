@@ -21,7 +21,7 @@ export interface Config {
      */
     muster?: {
       /**
-       * Name of the muster installation in `muster.installations`.
+       * Name of a Muster installation resolved from portal configuration.
        */
       installation: string;
       /** Name of the pro MCPServer in that muster (the `core_auth_login` target). */

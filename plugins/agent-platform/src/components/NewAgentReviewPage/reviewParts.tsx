@@ -4,7 +4,7 @@ import { makeStyles } from '@material-ui/core';
 import { joinNames } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useUnderlyingModel } from '../../hooks/useUnderlyingModel';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import type { SignInToolState } from '../../hooks/useSignInTool';
 import { SIGN_IN_TOOL } from '../../lib/signInTool';
 import { countNoun, parseSelector } from '../../lib/toolset';
@@ -298,7 +298,7 @@ export function Notes({ notes }: { notes: string[] }) {
 
 /**
  * The person has not signed in to agent-manager yet: the create review's
- * {@link ConnectAgentManagerAlert}.
+ * {@link ConnectManagerAlert}.
  */
 export function ConnectAgentManager({
   installation,
@@ -308,13 +308,13 @@ export function ConnectAgentManager({
 }: {
   installation: string;
   message: string;
-  /** See {@link ConnectAgentManagerAlert}'s `signInRequired`. */
+  /** See {@link ConnectManagerAlert}'s `signInRequired`. */
   signInRequired?: boolean;
-  /** See {@link ConnectAgentManagerAlert}'s `onSignedIn`. */
+  /** See {@link ConnectManagerAlert}'s `onSignedIn`. */
   onSignedIn?: () => void;
 }) {
   return (
-    <ConnectAgentManagerAlert
+    <ConnectManagerAlert
       installation={installation}
       message={message}
       signInRequired={signInRequired}

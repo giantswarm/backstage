@@ -7,12 +7,16 @@ import {
 } from '../../apis/externalUrlConsent';
 import { ExternalUrlConsentDialogHost } from './ExternalUrlConsentDialog';
 
+const CREDENTIAL_PAGES = [
+  { installation: 'graveler', origin: 'https://credentials.example.com' },
+];
+
 async function renderHost() {
   const openUrl = jest.fn();
   const manager = new ExternalUrlConsentManager(openUrl);
   await renderInTestApp(
     <TestApiProvider apis={[[externalUrlConsentApiRef, manager]]}>
-      <ExternalUrlConsentDialogHost />
+      <ExternalUrlConsentDialogHost credentialPages={CREDENTIAL_PAGES} />
     </TestApiProvider>,
   );
   return { manager, openUrl };
@@ -124,11 +128,13 @@ describe('ExternalUrlConsentDialogHost', () => {
       target: 'popup',
     });
 
-    expect(await screen.findByRole('dialog')).toHaveTextContent(
-      'agent-manager asks you to open this page in a new window.',
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(
+      'This opens in a new window. You may be asked to sign in.',
     );
+    expect(dialog).toHaveTextContent('Credential page of graveler');
     await userEvent.click(
-      screen.getByRole('button', { name: 'Open page in new window' }),
+      screen.getByRole('button', { name: 'Open credential page' }),
     );
 
     await expect(answered).resolves.toBe('accept');
@@ -137,6 +143,27 @@ describe('ExternalUrlConsentDialogHost', () => {
       'popup',
     );
   });
+
+  it.each([
+    [
+      'another host',
+      'https://credentials.example.com.evil.example/credentials/op-1',
+    ],
+    ['another port', 'https://credentials.example.com:8443/credentials/op-1'],
+    ['plain http', 'http://credentials.example.com/credentials/op-1'],
+  ])(
+    'names no credential page outside the credential origins (%s)',
+    async (_case, url) => {
+      const { manager } = await renderHost();
+      manager.open({ url, requester: 'agent-manager', target: 'popup' });
+
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).not.toHaveTextContent('Credential page of');
+      expect(
+        screen.queryByRole('button', { name: 'Open credential page' }),
+      ).toBeNull();
+    },
+  );
 
   it.each([
     ['Continue', 'accept', false],

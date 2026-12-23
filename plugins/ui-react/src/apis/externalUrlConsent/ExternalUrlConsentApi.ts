@@ -10,8 +10,6 @@ export type ExternalUrlConsentRequest = {
   requester: string;
   /** The requester's own words on why, shown as plain text. */
   message?: string;
-  /** Each elicitation needs its own answer, even when it opens the same address. */
-  requireNewConsent?: boolean;
   /**
    * `tab` (the default) opens a new tab with no handle back to the portal;
    * `popup` a small window of its own, also without a handle, for a page the
@@ -50,8 +48,10 @@ export type PendingExternalUrlConsent = ExternalUrlConsentRequest & {
  */
 export interface ExternalUrlConsentApi {
   /**
-   * Asks the person to open `request.url`, and opens it if they agree. A
-   * repeated request with the same requester, address and purpose can share its answer.
+   * Asks the person to open `request.url`, and opens it if they agree. Every
+   * call is a request of its own: its answer is never another request's, even
+   * for the same address. A caller that wants one prompt for several of its
+   * own waits shares the promise it got.
    */
   open(request: ExternalUrlConsentRequest): Promise<ExternalUrlConsentAnswer>;
   /** The request the dialog shows, if any: the oldest waiting. */
