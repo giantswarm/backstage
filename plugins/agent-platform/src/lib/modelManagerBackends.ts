@@ -40,6 +40,8 @@ export const MODEL_MANAGER_TOOLS = {
   listBackends: 'list_serving_backends',
   listModels: 'list_downloaded_models',
   listAgentModels: 'list_models',
+  createModel: 'create_model',
+  updateModel: 'update_model',
   setDefaultModel: 'set_default_model',
   deleteAgentModel: 'delete_model',
   replaceModelKey: 'replace_model_key',

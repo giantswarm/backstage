@@ -589,6 +589,31 @@ describe('NewModelPage · editing a model', () => {
     });
     expect(await screen.findByText("The model's page")).toBeInTheDocument();
   });
+
+  it('asks for the key again when the endpoint of a model with a key changes', async () => {
+    mockSave.mockResolvedValue({
+      isDefault: false,
+      changed: true,
+      keyReplaced: true,
+    });
+    await renderPage(editOf());
+
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /^Base URL/ }),
+      'https://llm.example.com',
+    );
+    const newKey = screen.getByRole('switch', {
+      name: 'Enter a new key after saving',
+    });
+    expect(newKey).toBeChecked();
+    expect(newKey).toBeDisabled();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Save and enter key' }),
+    );
+    expect(mockSave).toHaveBeenCalledWith(
+      expect.objectContaining({ replaceKey: true }),
+    );
+  });
 });
 
 describe("NewModelPage · editing an organization's model", () => {

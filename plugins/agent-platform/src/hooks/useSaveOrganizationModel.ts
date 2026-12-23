@@ -34,7 +34,24 @@ import {
   credentialRequestErrorMessage,
   ModelGitOpsNameError,
 } from '../lib/credentialRequestErrors';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  PortalSessionEndedError,
+  useMusterPluginApi,
+} from '@giantswarm/backstage-plugin-muster-react';
+import {
+  type AgentModelWriteTool,
+  callModelManagerTool,
+  createModel,
+  type ModelFields,
+  modelManagerWritesModels,
+  replaceModelKey,
+  updateModel,
+} from '../apis/ModelManagerToolsClient';
+import {
+  MODEL_MANAGER_TOOLS,
+  ModelManagerNotConnectedError,
+  ModelManagerToolError,
+} from '../lib/modelManagerBackends';
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 import { invalidateModelReads } from './defaultModelWrites';
 import { modelScopeRefusal, platformModelsUnknown } from './modelScope';
@@ -82,10 +99,19 @@ export type SaveOrganizationModelResult = {
 };
 
 /**
- * Creates or changes a model of an organization, as the person. The portal
- * writes no Secret and sends no key: a write that needs one asks the person
- * for it on credential-api's page, in a new window, and answers once it is
- * saved there. Each write is finished when its call answers.
+ * Creates or changes a model of an organization or of the installation, as
+ * the person. The portal writes no Secret and sends no key: a write that needs
+ * one asks the person for it on credential-api's page, in a new window, and
+ * answers once it is saved there. Each write is finished when its call answers.
+ *
+ * model-manager writes the model where the installation's has the tools
+ * (`create_model`, `update_model`, `replace_model_key`). A changed endpoint of
+ * a model with a key goes with the new key: a stored key is never sent to
+ * another address. agent-manager writes it elsewhere, and in the two cases
+ * model-manager has no input for: TLS verification, and making a new model the
+ * default in the pull request that adds it.
+ *
+ * Through agent-manager:
  *
  * - A create is `set_organization_model`. A new key uses URL elicitation.
  *   Reuse sends the selected Secret and key reference. It first reads the namespace's
@@ -116,6 +142,7 @@ export type SaveOrganizationModelResult = {
  */
 export function useSaveOrganizationModel(installation: string | undefined) {
   const client = useAgentManagerClient(installation);
+  const musterApi = useMusterPluginApi();
   const ensureModelOperations = useEnsureModelOperations();
   const contentMode = useOrganizationContentMode();
   const organizations = useOrganizationDirectory();
@@ -236,13 +263,22 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           throw modelSettingRefusal(error, request.provider) ?? error;
         }
       };
+      const initial = original ? modelConfigFormValues(original) : undefined;
+      const changesTls =
+        !organization &&
+        providerHasEndpoint(values.provider) &&
+        values.insecureSkipTlsVerify !==
+          (initial?.insecureSkipTlsVerify ?? false);
+      const modelManagerWrites = async (tool: AgentModelWriteTool) =>
+        musterApi !== undefined &&
+        !changesTls &&
+        (await modelManagerWritesModels(musterApi, installation, {
+          tool,
+          namespace,
+          place,
+        }));
       const configuration = {
-        ...(isVertexAIProvider(values.provider)
-          ? {
-              projectID: values.projectID.trim(),
-              location: values.location.trim(),
-            }
-          : {}),
+        ...vertexFields(values),
         ...(!organization && providerHasEndpoint(values.provider)
           ? {
               endpoint: values.endpoint.trim(),
@@ -274,6 +310,62 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           throw new Error(
             'The selected key is no longer available for this provider in the organization namespace. Choose a key again.',
           );
+        }
+        const { mode: createMode } = await modeOf();
+        if (
+          musterApi &&
+          !(makeDefault && createMode === 'commit') &&
+          (await modelManagerWrites(MODEL_MANAGER_TOOLS.createModel))
+        ) {
+          const target = {
+            name,
+            ...place,
+            ...(createMode ? { mode: createMode } : {}),
+          };
+          const answer = await createModel(musterApi, installation, {
+            ...target,
+            provider: values.provider,
+            model: values.model.trim(),
+            displayName: values.displayName.trim(),
+            ...vertexFields(values),
+            ...(!organization && values.endpoint.trim()
+              ? { baseUrl: values.endpoint.trim() }
+              : {}),
+            ...(organization
+              ? newModelSettingsArguments(values.provider, values)
+              : {}),
+            ...newModelCredential(values, existingCredential),
+          }).catch(error => {
+            // Someone made a model of that name since the read.
+            if (
+              error instanceof ModelManagerToolError &&
+              error.code === 'conflict' &&
+              error.message.includes('already exists')
+            ) {
+              throw new Error(modelNameTakenMessage(namespace, name), {
+                cause: error,
+              });
+            }
+            throw modelSettingRefusal(error, values.provider) ?? error;
+          });
+          if (makeDefault) {
+            await callModelManagerTool(
+              musterApi,
+              installation,
+              MODEL_MANAGER_TOOLS.setDefaultModel,
+              target,
+            ).catch(async error => {
+              await invalidateModelReads(queryClient, installation, namespace);
+              throw new Error(
+                `The model is added, but it is not the default. Make it the default on its page. ${(error as Error).message}`,
+                { cause: error },
+              );
+            });
+          }
+          return {
+            isDefault: makeDefault || answer.model?.default === true,
+            ...(answer.commit ? { commit: answer.commit } : {}),
+          };
         }
         const result = await setModel(
           {
@@ -322,13 +414,44 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         );
       }
       const model = values.model.trim();
-      const initial = modelConfigFormValues(original);
       if (!initial)
         throw new Error('This provider cannot be edited through this form.');
       let changed = false;
       let isDefault = false;
       let commit: CommitResult | undefined;
-      if (modelConfigFormChanged(values, initial)) {
+      const updates = await modelManagerWrites(MODEL_MANAGER_TOOLS.updateModel);
+      // A stored key does not follow the model to another address: the new
+      // one goes with the new key.
+      const movedTo =
+        updates &&
+        original.getApiKeySecret() &&
+        values.endpoint.trim() !== initial.endpoint.trim()
+          ? values.endpoint.trim()
+          : undefined;
+      if (movedTo !== undefined && !replaceKey) {
+        throw new Error(
+          'The new address needs its key: turn on "Enter a new key after saving".',
+        );
+      }
+      if (musterApi && updates) {
+        const fields = changedModelFields(values, initial, {
+          organization: Boolean(organization),
+          keepEndpoint: movedTo !== undefined,
+        });
+        if (Object.keys(fields).length > 0) {
+          const answer = await updateModel(musterApi, installation, {
+            name,
+            ...place,
+            ...fields,
+            ...(await modeOf()),
+          }).catch(error => {
+            throw modelSettingRefusal(error, values.provider) ?? error;
+          });
+          isDefault = answer.model?.default === true;
+          commit = answer.commit;
+          changed = !commit;
+        }
+      } else if (modelConfigFormChanged(values, initial)) {
         const displayName = values.displayName.trim();
         const result = await setModel(
           {
@@ -362,17 +485,30 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         return { isDefault, changed, ...(commit ? { commit } : {}) };
       }
       try {
-        const { secret, key } = modelKeyReference(original);
-        const result = finishedWrite(
-          await client.replaceOrganizationCredential({
+        const replace = async () => {
+          const requestId = crypto.randomUUID();
+          const writeMode = await modeOf();
+          if (
+            musterApi &&
+            (await modelManagerWrites(MODEL_MANAGER_TOOLS.replaceModelKey))
+          ) {
+            return replaceModelKey(musterApi, installation, {
+              name,
+              ...place,
+              requestId,
+              ...(movedTo !== undefined ? { baseUrl: movedTo } : {}),
+              ...writeMode,
+            });
+          }
+          return client.replaceOrganizationCredential({
             namespace,
             ...place,
-            secret,
-            key,
-            requestId: crypto.randomUUID(),
-            ...(await modeOf()),
-          }),
-        );
+            ...modelKeyReference(original),
+            requestId,
+            ...writeMode,
+          });
+        };
+        const result = finishedWrite(await replace());
         const keyCommit = result.commit;
         return {
           isDefault,
@@ -384,9 +520,11 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       } catch (error) {
         if (!changed && !commit) {
           // Nothing was written: the page says why, with the sign-in to
-          // agent-manager or the refusal of a person without the right.
+          // the manager or the refusal of a person without the right.
           if (
             error instanceof AgentManagerNotConnectedError ||
+            error instanceof ModelManagerNotConnectedError ||
+            error instanceof ModelManagerToolError ||
             error instanceof PortalSessionEndedError ||
             error instanceof KeyNotSavedError ||
             (error instanceof AgentManagerError && error.code === 'forbidden')
@@ -439,5 +577,57 @@ export function useSaveOrganizationModel(installation: string | undefined) {
     isSaving: mutation.isPending,
     error: mutation.error,
     reset: mutation.reset,
+  };
+}
+
+/** The Google project and location of a Vertex AI model. */
+function vertexFields(
+  values: ModelConfigFormValues,
+): Pick<ModelFields, 'projectID' | 'location'> {
+  return isVertexAIProvider(values.provider)
+    ? {
+        projectID: values.projectID.trim(),
+        location: values.location.trim(),
+      }
+    : {};
+}
+
+/** Where `create_model` takes a new model's key from. */
+function newModelCredential(
+  values: ModelConfigFormValues,
+  existing: ModelKeyReference | undefined,
+) {
+  if (existing) {
+    return { credential: { name: existing.secret, key: existing.key } };
+  }
+  return values.provider === 'Ollama' || values.noCredential
+    ? { noCredential: true as const }
+    : { requestId: crypto.randomUUID() };
+}
+
+/** The `update_model` fields the person changed. */
+function changedModelFields(
+  values: ModelConfigFormValues,
+  initial: ModelConfigFormValues,
+  {
+    organization,
+    keepEndpoint,
+  }: { organization: boolean; keepEndpoint: boolean },
+): ModelFields {
+  const changed = (field: 'model' | 'displayName' | 'endpoint' | 'location') =>
+    values[field].trim() !== initial[field].trim();
+  return {
+    ...(changed('model') ? { model: values.model.trim() } : {}),
+    // An empty display name removes the stored one.
+    ...(changed('displayName')
+      ? { displayName: values.displayName.trim() }
+      : {}),
+    ...(changed('location') ? { location: values.location.trim() } : {}),
+    ...(!organization && !keepEndpoint && changed('endpoint')
+      ? { baseUrl: values.endpoint.trim() }
+      : {}),
+    ...(organization
+      ? changedModelSettingsArguments(values.provider, values, initial)
+      : {}),
   };
 }

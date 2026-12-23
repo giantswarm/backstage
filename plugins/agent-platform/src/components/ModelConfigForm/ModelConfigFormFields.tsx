@@ -52,6 +52,8 @@ export type ModelConfigFormFieldsProps = {
    */
   replaceKey?: boolean;
   onReplaceKeyChange?: (replaceKey: boolean) => void;
+  /** The changed endpoint needs its key: the person cannot keep the stored one. */
+  keyRequired?: boolean;
   /**
    * Whether to offer the model's settings (token limit, prompt caching): an
    * organization's model on an installation whose agent-manager takes them.
@@ -92,6 +94,7 @@ export function ModelConfigFormFields({
   routed = false,
   replaceKey = false,
   onReplaceKeyChange,
+  keyRequired = false,
   settings = false,
   settingErrors,
 }: ModelConfigFormFieldsProps) {
@@ -256,7 +259,7 @@ export function ModelConfigFormFields({
               title="Credential"
               description="Entered in a separate window and never shown again."
             />
-            {mode === 'create' && values.provider === 'OpenAI' && (
+            {mode === 'create' && values.provider === 'OpenAI' && !routed && (
               <Switch
                 label="Endpoint requires no credential"
                 isSelected={values.noCredential}
@@ -276,6 +279,7 @@ export function ModelConfigFormFields({
               <Switch
                 label="Enter a new key after saving"
                 isSelected={replaceKey}
+                isDisabled={keyRequired}
                 onChange={selected => onReplaceKeyChange?.(selected)}
               />
             )}
@@ -286,10 +290,9 @@ export function ModelConfigFormFields({
                 color="secondary"
                 style={{ marginTop: 'var(--bui-space-1)' }}
               >
-                Leave it off to keep the current key. After you save, a window
-                opens where you enter the new key; it replaces the current one
-                for every model, connector or egress policy that uses the same
-                credential. The portal never sees it.
+                {keyRequired
+                  ? 'The endpoint changed, and the stored key is not sent to a new address. After you save, a window opens where you enter its key. The portal never sees it.'
+                  : 'Leave it off to keep the current key. After you save, a window opens where you enter the new key. Other models, connectors or egress policies that use the same credential may get it too. The portal never sees it.'}
               </Text>
             )}
           </CardBody>

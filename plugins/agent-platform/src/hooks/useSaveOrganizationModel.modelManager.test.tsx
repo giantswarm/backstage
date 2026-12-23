@@ -1,0 +1,349 @@
+import type { ReactNode } from 'react';
+import { analyticsApiRef } from '@backstage/frontend-plugin-api';
+import { mockApis } from '@backstage/frontend-test-utils';
+import { TestApiProvider } from '@backstage/test-utils';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderHook } from '@testing-library/react';
+import {
+  ModelConfig,
+  type ModelConfigInterface,
+} from '@giantswarm/backstage-plugin-kubernetes-react';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
+
+import {
+  INITIAL_MODEL_CONFIG_FORM,
+  modelConfigFormValues,
+} from '../lib/modelConfigs';
+import {
+  type SaveOrganizationModelInput,
+  useSaveOrganizationModel,
+} from './useSaveOrganizationModel';
+
+const PLATFORM = 'kagent';
+const PAYMENTS = {
+  namespace: 'agents-payments-x7k2q',
+  organization: 'payments',
+};
+
+let mockMode: 'apply' | 'commit' = 'apply';
+jest.mock('./useOrganizationContentMode', () => ({
+  useOrganizationContentMode: () => async () => mockMode,
+}));
+jest.mock('../components/OrganizationDirectoryProvider', () => ({
+  useOrganizationDirectory: () => ({
+    directory: new Map(),
+    platformNamespaceOf: () => 'kagent',
+    organizationsOf: () => undefined,
+    failureOf: () => undefined,
+    isLoadingOf: () => false,
+    signInOf: () => undefined,
+  }),
+}));
+jest.mock('./modelScope', () => ({
+  modelScopeRefusal: () => undefined,
+  platformModelsUnknown: () => 'unknown',
+}));
+
+const TOOL_FIELDS: Record<string, string[]> = {
+  create_model: ['requestId', 'baseUrl', 'noCredential'],
+  update_model: ['baseUrl', 'location'],
+  replace_model_key: ['requestId', 'baseUrl'],
+  set_default_model: [],
+};
+
+const AGENT_MANAGER_FIELDS = [
+  'projectID',
+  'location',
+  'endpoint',
+  'displayName',
+  'noCredential',
+  'create',
+];
+
+function stored(
+  spec: Record<string, unknown>,
+  namespace = PLATFORM,
+): ModelConfig {
+  return new ModelConfig(
+    {
+      apiVersion: 'api.kagent.dev/v1alpha3',
+      kind: 'ModelConfig',
+      metadata: { name: 'sonnet', namespace },
+      spec: {
+        model: 'claude-sonnet-4-5',
+        apiKeySecret: 'tenant-credential-model-abcde',
+        apiKeySecretKey: 'apiKey',
+        ...spec,
+      },
+    } as ModelConfigInterface,
+    'gazelle',
+  );
+}
+
+const NEW_MODEL = {
+  ...INITIAL_MODEL_CONFIG_FORM,
+  name: 'sonnet',
+  displayName: 'Sonnet',
+  provider: 'Anthropic' as const,
+  model: 'claude-sonnet-4-6',
+};
+
+/** Saves `input`; answers the write calls and what the save resolved to. */
+async function save(
+  input: SaveOrganizationModelInput,
+  answers: Record<string, () => unknown> = {},
+  toolFields = TOOL_FIELDS,
+) {
+  const writes: { tool: string; args: Record<string, unknown> }[] = [];
+  const callTool = async (name: string, args: Record<string, unknown>) => {
+    const tool = name.replace(/^x_(model|agent)-manager_/, '');
+    if (tool === 'list_models') {
+      return {
+        namespace: args.organization ? PAYMENTS.namespace : PLATFORM,
+        models: [],
+      };
+    }
+    if (tool === 'list_model_configs') return { modelConfigs: [] };
+    if (tool === 'get_info') return { namespaces: { default: PLATFORM } };
+    writes.push({ tool, args });
+    return answers[tool]?.() ?? { model: { name: 'sonnet' } };
+  };
+  const describeTool = async (name: string) => {
+    const fields = name.startsWith('x_model-manager_')
+      ? toolFields[name.replace('x_model-manager_', '')]
+      : AGENT_MANAGER_FIELDS;
+    if (!fields) throw new Error(`tool not found: ${name}`);
+    return {
+      inputSchema: {
+        properties: Object.fromEntries(
+          ['name', 'organization', ...fields].map(field => [field, {}]),
+        ),
+      },
+    };
+  };
+  const { result } = renderHook(() => useSaveOrganizationModel('gazelle'), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <TestApiProvider
+        apis={[
+          [musterApiRef, { callTool, describeTool } as never],
+          [analyticsApiRef, mockApis.analytics.mock()],
+        ]}
+      >
+        <QueryClientProvider client={new QueryClient()}>
+          {children}
+        </QueryClientProvider>
+      </TestApiProvider>
+    ),
+  });
+  const outcome = await result.current.save(input).then(
+    saved => ({ saved }),
+    (error: Error) => ({ error }),
+  );
+  return { writes, ...outcome } as {
+    writes: typeof writes;
+    saved?: unknown;
+    error?: Error;
+  };
+}
+
+beforeEach(() => {
+  mockMode = 'apply';
+});
+
+describe('useSaveOrganizationModel through model-manager', () => {
+  it("creates an installation's model with its endpoint and asks for the key", async () => {
+    const { writes, saved } = await save({
+      values: { ...NEW_MODEL, endpoint: 'https://llm.example.com' },
+    });
+    expect(writes).toEqual([
+      {
+        tool: 'create_model',
+        args: {
+          name: 'sonnet',
+          provider: 'Anthropic',
+          model: 'claude-sonnet-4-6',
+          displayName: 'Sonnet',
+          baseUrl: 'https://llm.example.com',
+          requestId: expect.any(String),
+        },
+      },
+    ]);
+    expect(saved).toEqual({ isDefault: false });
+  });
+
+  it("creates an organization's model with its settings and no endpoint", async () => {
+    const { writes } = await save({
+      organization: PAYMENTS,
+      values: { ...NEW_MODEL, provider: 'OpenAI', maxTokens: 4000 },
+    });
+    expect(writes[0].args).toMatchObject({
+      organization: 'payments',
+      maxTokens: 4000,
+    });
+    expect(writes[0].args).not.toHaveProperty('baseUrl');
+  });
+
+  it('creates a keyless Ollama model without a key request', async () => {
+    const { writes } = await save({
+      values: {
+        ...NEW_MODEL,
+        provider: 'Ollama',
+        endpoint: 'http://ollama:11434',
+      },
+    });
+    expect(writes[0].args).toMatchObject({ noCredential: true });
+    expect(writes[0].args).not.toHaveProperty('requestId');
+  });
+
+  it('makes the new model the default in a second write', async () => {
+    const { writes, saved } = await save({
+      values: NEW_MODEL,
+      makeDefault: true,
+    });
+    expect(writes.map(({ tool }) => tool)).toEqual([
+      'create_model',
+      'set_default_model',
+    ]);
+    expect(writes[1].args).toEqual({ name: 'sonnet' });
+    expect(saved).toEqual({ isDefault: true });
+  });
+
+  it('says the model is added when only the default failed', async () => {
+    const { error } = await save(
+      { values: NEW_MODEL, makeDefault: true },
+      {
+        set_default_model: () => {
+          throw new Error('unavailable: try again');
+        },
+      },
+    );
+    expect(error?.message).toMatch(
+      /^The model is added, but it is not the default\./,
+    );
+  });
+
+  it('says a name taken meanwhile is taken', async () => {
+    const { error } = await save(
+      { values: NEW_MODEL },
+      {
+        create_model: () => {
+          throw new Error(
+            'conflict: create ModelConfig kagent/sonnet: modelconfigs.kagent.dev "sonnet" already exists',
+          );
+        },
+      },
+    );
+    expect(error?.message).toContain('sonnet');
+    expect(error?.message).not.toContain('modelconfigs.kagent.dev');
+  });
+
+  it('updates only what changed', async () => {
+    const original = stored({
+      provider: 'AnthropicVertexAI',
+      anthropicVertexAI: {
+        projectID: 'example.com:models',
+        location: 'us-east5',
+      },
+    });
+    const { writes, saved } = await save({
+      original,
+      values: {
+        ...modelConfigFormValues(original)!,
+        location: 'europe-west1',
+      },
+    });
+    expect(writes).toEqual([
+      {
+        tool: 'update_model',
+        args: { name: 'sonnet', location: 'europe-west1' },
+      },
+    ]);
+    expect(saved).toEqual({ isDefault: false, changed: true });
+  });
+
+  it('moves a model with a key to a new endpoint together with its new key', async () => {
+    const original = stored({ provider: 'Anthropic' });
+    const values = {
+      ...modelConfigFormValues(original)!,
+      displayName: 'Sonnet',
+      endpoint: 'https://llm.example.com',
+    };
+    const { writes } = await save({ original, values, replaceKey: true });
+    expect(writes).toEqual([
+      {
+        tool: 'update_model',
+        args: { name: 'sonnet', displayName: 'Sonnet' },
+      },
+      {
+        tool: 'replace_model_key',
+        args: {
+          name: 'sonnet',
+          baseUrl: 'https://llm.example.com',
+          requestId: expect.any(String),
+        },
+      },
+    ]);
+
+    const kept = await save({ original, values });
+    expect(kept.writes).toEqual([]);
+    expect(kept.error?.message).toContain('The new address needs its key');
+  });
+
+  it("writes by pull request in the organization's commit mode", async () => {
+    mockMode = 'commit';
+    const commit = { pullRequest: 'https://github.com/acme/agents/pull/7' };
+    const { writes, saved } = await save(
+      { organization: PAYMENTS, values: NEW_MODEL },
+      { create_model: () => ({ model: { name: 'sonnet' }, commit }) },
+    );
+    expect(writes[0].args).toMatchObject({ mode: 'commit' });
+    expect(saved).toEqual({ isDefault: false, commit });
+  });
+
+  it.each([
+    [
+      'TLS verification is skipped',
+      {
+        values: {
+          ...NEW_MODEL,
+          endpoint: 'https://llm.example.com',
+          insecureSkipTlsVerify: true,
+        },
+      },
+      TOOL_FIELDS,
+    ],
+    [
+      'model-manager lacks the inputs',
+      { values: NEW_MODEL },
+      { ...TOOL_FIELDS, create_model: ['requestId'] },
+    ],
+    [
+      'model-manager has no such tool',
+      { values: NEW_MODEL },
+      { list_models: [] },
+    ],
+  ])(
+    'goes through agent-manager when %s',
+    async (_case, input, fields: Record<string, string[]>) => {
+      const { writes } = await save(input, {}, fields);
+      expect(writes.map(({ tool }) => tool)).toEqual([
+        'set_organization_model',
+      ]);
+    },
+  );
+
+  it('adds a default model by one pull request, through agent-manager', async () => {
+    mockMode = 'commit';
+    const { writes } = await save({
+      organization: PAYMENTS,
+      values: NEW_MODEL,
+      makeDefault: true,
+    });
+    expect(writes).toEqual([
+      {
+        tool: 'set_organization_model',
+        args: expect.objectContaining({ default: true, mode: 'commit' }),
+      },
+    ]);
+  });
+});

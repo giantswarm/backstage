@@ -32,7 +32,12 @@ import {
   type RemoveBackendResult,
 } from '../lib/modelManagerBackends';
 import { credentialPagePurpose, isToolNotFound } from '../lib/musterTools';
-import { KeyNotSavedError, type ResourceResult } from '../lib/resourceResults';
+import type { ModelSettingsArguments } from '../lib/modelSettings';
+import {
+  type CommitResult,
+  KeyNotSavedError,
+  type ResourceResult,
+} from '../lib/resourceResults';
 
 /**
  * One model-manager tool call on one installation, as the signed-in person.
@@ -99,8 +104,17 @@ export async function callModelManagerTool<T>(
   return result as T;
 }
 
+/** The inputs a write needs beyond the model's name and organization. */
+const REQUIRED_FIELDS: Partial<Record<AgentModelWriteTool, string[]>> = {
+  [MODEL_MANAGER_TOOLS.createModel]: ['requestId', 'baseUrl', 'noCredential'],
+  [MODEL_MANAGER_TOOLS.updateModel]: ['baseUrl', 'location'],
+  [MODEL_MANAGER_TOOLS.replaceModelKey]: ['requestId'],
+};
+
 /** A write of a model agents call, by its model-manager tool. */
 export type AgentModelWriteTool =
+  | typeof MODEL_MANAGER_TOOLS.createModel
+  | typeof MODEL_MANAGER_TOOLS.updateModel
   | typeof MODEL_MANAGER_TOOLS.setDefaultModel
   | typeof MODEL_MANAGER_TOOLS.deleteAgentModel
   | typeof MODEL_MANAGER_TOOLS.replaceModelKey;
@@ -139,7 +153,7 @@ export async function modelManagerWritesModels(
   if (!fields?.name || !fields.organization || fields.backend) {
     return false;
   }
-  if (tool === MODEL_MANAGER_TOOLS.replaceModelKey && !fields.requestId) {
+  if (REQUIRED_FIELDS[tool]?.some(field => !fields[field])) {
     return false;
   }
   const resolved = await callModelManagerTool<{ namespace: string }>(
@@ -159,29 +173,102 @@ export async function modelManagerWritesModels(
 /** model-manager's refusal of a call whose key page the person cancelled. */
 const KEY_ENTRY_CANCELLED = /^conflict: .*key entry was cancelled/;
 
+/** Which model a write is for, and how it is written. */
+type ModelWriteTarget = {
+  name: string;
+  organization?: string;
+  public?: boolean;
+  mode?: 'apply' | 'commit';
+};
+
+/** The fields `create_model` and `update_model` share. */
+export type ModelFields = ModelSettingsArguments & {
+  model?: string;
+  displayName?: string;
+  /** An installation's model only: its custom endpoint. */
+  baseUrl?: string;
+  projectID?: string;
+  location?: string;
+};
+
+/** What `create_model` and `update_model` answer. */
+export type ModelWriteAnswer = {
+  model?: { name: string; default?: boolean };
+  commit?: CommitResult;
+};
+
+/**
+ * `create_model`. With `requestId` the person enters the key on
+ * credential-api's page, and the call answers once it is saved there.
+ */
+export function createModel(
+  musterApi: Pick<MusterApi, 'callTool' | 'listTools'>,
+  installation: string,
+  args: ModelWriteTarget &
+    ModelFields & { provider: string } & (
+      | { requestId: string }
+      | { credential: { name: string; key: string } }
+      | { noCredential: true }
+    ),
+): Promise<ModelWriteAnswer> {
+  return callWithKeyPage(
+    musterApi,
+    installation,
+    MODEL_MANAGER_TOOLS.createModel,
+    args,
+  );
+}
+
+/** `update_model`: an omitted field keeps the stored value. */
+export function updateModel(
+  musterApi: Pick<MusterApi, 'callTool' | 'listTools'>,
+  installation: string,
+  args: ModelWriteTarget & ModelFields,
+): Promise<ModelWriteAnswer> {
+  return callModelManagerTool(
+    musterApi,
+    installation,
+    MODEL_MANAGER_TOOLS.updateModel,
+    args,
+  );
+}
+
 /**
  * `replace_model_key`: a new key for one model, entered on credential-api's
  * page. The call answers once the key is saved there. model-manager writes a
  * new Secret and points the model at it, so another model that reads the
- * former Secret keeps its key.
+ * former Secret keeps its key. `baseUrl` moves the model to that address in
+ * the same write: model-manager never sends a stored key to a new address.
  */
-export async function replaceModelKey(
+export function replaceModelKey(
   musterApi: Pick<MusterApi, 'callTool' | 'listTools'>,
   installation: string,
-  args: {
-    name: string;
-    organization?: string;
-    public?: boolean;
+  args: ModelWriteTarget & {
     /** One replacement: the same ID answers with the same key page. */
     requestId: string;
-    mode?: 'apply' | 'commit';
+    baseUrl?: string;
   },
 ): Promise<ResourceResult> {
+  return callWithKeyPage(
+    musterApi,
+    installation,
+    MODEL_MANAGER_TOOLS.replaceModelKey,
+    args,
+  );
+}
+
+/** Calls a write that may ask the person for a key on credential-api's page. */
+async function callWithKeyPage<T>(
+  musterApi: Pick<MusterApi, 'callTool' | 'listTools'>,
+  installation: string,
+  tool: AgentModelWriteTool,
+  args: Record<string, unknown>,
+): Promise<T> {
   try {
-    return await callModelManagerTool<ResourceResult>(
+    return await callModelManagerTool<T>(
       musterApi,
       installation,
-      MODEL_MANAGER_TOOLS.replaceModelKey,
+      tool,
       args,
       args,
       { urlElicitation: true, pagePurpose: credentialPagePurpose },

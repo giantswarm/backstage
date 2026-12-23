@@ -574,13 +574,36 @@ export function modelConfigOwner(modelConfig: ModelConfig): string | undefined {
 /** The `app.kubernetes.io/managed-by` value of what agent-manager writes. */
 export const AGENT_MANAGER_MANAGED_BY = 'agent-manager';
 
+/** The `app.kubernetes.io/managed-by` value of what model-manager writes. */
+const MODEL_MANAGER_MANAGED_BY = 'model-manager';
+
+/** The label model-manager puts on the ModelConfig of a model it serves. */
+const SERVING_BACKEND_LABEL = 'model-manager.giantswarm.io/backend';
+
 /**
- * Whether a model's edit owner is not known yet: agent-manager wrote it, in
- * a namespace no organization is known for ({@link modelOrganizationOf}),
- * while the platform's namespace on its installation is not known
- * (`platform`). It may be the installation's own model, which the portal
- * saves through agent-manager, so it is neither withheld as agent-manager's
- * nor offered.
+ * Whether one of the managers the portal saves models through wrote this one:
+ * agent-manager, or model-manager unless the ModelConfig belongs to a serving
+ * backend, which model-manager changes with the served model only.
+ */
+function isWrittenByModelWriter(modelConfig: ModelConfig): boolean {
+  const owner = modelConfigOwner(modelConfig);
+  return (
+    owner === AGENT_MANAGER_MANAGED_BY ||
+    (owner === MODEL_MANAGER_MANAGED_BY && !isServingBackendModel(modelConfig))
+  );
+}
+
+function isServingBackendModel(modelConfig: ModelConfig): boolean {
+  return Boolean(modelConfig.getLabels()?.[SERVING_BACKEND_LABEL]);
+}
+
+/**
+ * Whether a model's edit owner is not known yet: agent-manager or
+ * model-manager wrote it, in a namespace no organization is known for
+ * ({@link modelOrganizationOf}), while the platform's namespace on its
+ * installation is not known (`platform`). It may be the installation's own
+ * model, which the portal saves through them, so it is neither withheld as
+ * theirs nor offered.
  */
 export function isEditOwnerUndecided(
   modelConfig: ModelConfig,
@@ -591,17 +614,17 @@ export function isEditOwnerUndecided(
 ): boolean {
   return (
     !platform &&
-    modelConfigOwner(modelConfig) === AGENT_MANAGER_MANAGED_BY &&
+    isWrittenByModelWriter(modelConfig) &&
     !modelOrganizationOf(modelConfig.getNamespace() ?? '', directory, listing)
   );
 }
 
 /**
  * Who would revert an edit made with the portal's form ({@link
- * modelConfigOwner}), except that an organization's model agent-manager
- * wrote is no owner to step back for: the form saves an organization's model,
- * in its organization namespace or its public namespace
- * ({@link modelOrganizationOf}), through agent-manager itself.
+ * modelConfigOwner}), except that agent-manager and model-manager are no
+ * owners to step back for: the form saves an installation's or an
+ * organization's model ({@link modelOrganizationOf}) through them. A model of
+ * a serving backend stays model-manager's: it changes with the served model.
  */
 export function modelConfigEditOwner(
   modelConfig: ModelConfig,
@@ -628,7 +651,7 @@ export function modelConfigEditOwner(
      * How the organization's content is written
      * (`useOrganizationContentModeOf`): in mode commit a model Flux applies
      * from the organization's git path is no owner to step back for either,
-     * since agent-manager changes it by pull request.
+     * since the form changes it by pull request.
      */
     contentMode?: OrganizationWriteMode;
   },
@@ -638,7 +661,7 @@ export function modelConfigEditOwner(
   const isOrganizations =
     modelOrganizationOf(namespace, directory, listing) !== undefined;
   if (
-    owner === AGENT_MANAGER_MANAGED_BY &&
+    isWrittenByModelWriter(modelConfig) &&
     (isPlatformNamespace(namespace, platform) || isOrganizations)
   ) {
     return undefined;
@@ -647,7 +670,7 @@ export function modelConfigEditOwner(
     owner === 'Flux' &&
     contentMode === 'commit' &&
     isOrganizations &&
-    isWrittenInGitByAgentManager(modelConfig)
+    isWrittenInGitByModelWriter(modelConfig)
   ) {
     return undefined;
   }
@@ -657,9 +680,10 @@ export function modelConfigEditOwner(
 /**
  * A ModelConfig a Flux Kustomization applies that no other tool claims: no
  * Helm release, and `app.kubernetes.io/managed-by` absent or agent-manager's
- * or the portal's, the owners agent-manager's mode commit writes for.
+ * or model-manager's or the portal's, the owners mode commit writes for. A
+ * model of a serving backend is none.
  */
-function isWrittenInGitByAgentManager(modelConfig: ModelConfig): boolean {
+function isWrittenInGitByModelWriter(modelConfig: ModelConfig): boolean {
   const provenance = readProvenance(modelConfig);
   return (
     Boolean(provenance.fluxKustomization) &&
@@ -667,6 +691,8 @@ function isWrittenInGitByAgentManager(modelConfig: ModelConfig): boolean {
     !provenance.fluxHelmRelease &&
     (!provenance.managedBy ||
       provenance.managedBy === AGENT_MANAGER_MANAGED_BY ||
+      (provenance.managedBy === MODEL_MANAGER_MANAGED_BY &&
+        !isServingBackendModel(modelConfig)) ||
       provenance.managedBy === BACKSTAGE_FIELD_MANAGER)
   );
 }

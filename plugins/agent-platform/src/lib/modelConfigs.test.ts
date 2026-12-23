@@ -329,6 +329,26 @@ describe("an Organization's model", () => {
     ).toBe(undefined);
   });
 
+  it('is edited through model-manager when it wrote it, unless a serving backend owns it', () => {
+    const editOwner = (labels: Record<string, string>) =>
+      modelConfigEditOwner(
+        makeModelConfig({
+          metadata: {
+            namespace: 'kagent',
+            labels: {
+              'app.kubernetes.io/managed-by': 'model-manager',
+              ...labels,
+            },
+          },
+        }),
+        { directory, listing: undefined, platform: 'kagent' },
+      );
+    expect(editOwner({})).toBeUndefined();
+    expect(editOwner({ 'model-manager.giantswarm.io/backend': 'kserve' })).toBe(
+      'model-manager',
+    );
+  });
+
   // The installation's models are in the platform's namespace its
   // `get_info` names: `kagent` before the change-over, `public-agents`
   // after it. agent-manager's write in the other one is no model of the

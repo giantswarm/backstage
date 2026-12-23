@@ -334,16 +334,22 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
       : [...offered, initialValues.provider];
   }, [namespace, edit, initialValues.provider, directory, listing]);
   // A provider the new place does not offer gives way to its first one.
-  // The listener is a routed model's endpoint, so a typed one goes too.
+  // The listener is a routed model's endpoint and takes its key, so a typed
+  // endpoint and its settings go too.
   useEffect(() => {
     if (!providers.includes(values.provider)) {
       setValues(prev => ({ ...prev, provider: providers[0] }));
     }
-    if (!edit && routed && (values.endpoint || values.insecureSkipTlsVerify)) {
+    if (
+      !edit &&
+      routed &&
+      (values.endpoint || values.insecureSkipTlsVerify || values.noCredential)
+    ) {
       setValues(prev => ({
         ...prev,
         endpoint: '',
         insecureSkipTlsVerify: false,
+        noCredential: false,
       }));
     }
   }, [
@@ -353,6 +359,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     routed,
     values.endpoint,
     values.insecureSkipTlsVerify,
+    values.noCredential,
   ]);
 
   // The namespace's default marks as listed, for the default choice. The save
@@ -457,13 +464,20 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   // so the button waits instead of pointing at one.
   const isChanged =
     !edit || modelConfigFormChanged(values, initialValues) || replaceKey;
+  // A stored key is not sent to another address: a changed endpoint asks for
+  // the key again.
+  const endpointNeedsKey =
+    Boolean(edit) &&
+    !initialValues.noCredential &&
+    values.endpoint.trim() !== initialValues.endpoint.trim();
+  const asksForKey = replaceKey || endpointNeedsKey;
   // A model whose save asks for its key in a new window: a new one, or one
   // whose key is replaced.
   const continuesToKey =
     values.provider !== 'Ollama' &&
     !values.noCredential &&
     !existingCredential &&
-    (!edit || replaceKey);
+    (!edit || asksForKey);
 
   // Where Close and Cancel leave to: the model itself when editing; else the
   // shell's Customize screen's Models tab, or, where the app binds none, the
@@ -494,7 +508,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
         values,
         original: edit?.modelConfig,
         makeDefault,
-        replaceKey: Boolean(edit) && replaceKey,
+        replaceKey: Boolean(edit) && asksForKey,
         ...(existingCredential && {
           existingCredential: {
             secret: existingCredential.secret,
@@ -554,7 +568,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     values,
     target,
     organization,
-    replaceKey,
+    asksForKey,
     makeDefault,
     saveOrganization,
     existingCredential,
@@ -770,7 +784,8 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
         validation={validation}
         moreOptionsOpen={moreOptionsOpen}
         onMoreOptionsOpenChange={setMoreOptionsOpen}
-        replaceKey={replaceKey}
+        replaceKey={asksForKey}
+        keyRequired={endpointNeedsKey}
         onReplaceKeyChange={setReplaceKey}
         settings={showSettings}
         settingErrors={settingErrors}

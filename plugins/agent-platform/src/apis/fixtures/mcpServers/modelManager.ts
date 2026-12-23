@@ -1,3 +1,4 @@
+import type { OrganizationModelRequest } from '../../../lib/organizations';
 import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
@@ -29,6 +30,23 @@ function serveRequest(args: Record<string, unknown>) {
     backend: optional(args, 'backend'),
   };
 }
+
+/** The inputs `create_model` and `update_model` share, in part. */
+const AGENT_MODEL_INPUTS = {
+  name: { type: 'string' },
+  organization: { type: 'string' },
+  public: { type: 'boolean' },
+  model: { type: 'string' },
+  displayName: { type: 'string' },
+  baseUrl: { type: 'string' },
+  projectID: { type: 'string' },
+  location: { type: 'string' },
+  maxTokens: { type: 'integer' },
+  promptCaching: { type: 'boolean' },
+  cacheTTL: { type: 'string' },
+  dryRun: { type: 'boolean' },
+  mode: { type: 'string', enum: ['apply', 'commit'] },
+};
 
 /**
  * model-manager's tools in fixture mode, on `state` (the shared one by
@@ -65,6 +83,30 @@ export function modelManagerFixtureServer(
           message: model.message ?? '',
         })),
       };
+    },
+    [MODEL_MANAGER_TOOLS.createModel]: (args, { installation }) =>
+      writeAgentModel(installation, args, {
+        create: true,
+        provider: text(args, 'provider'),
+        noCredential: args.noCredential === true,
+      }),
+    [MODEL_MANAGER_TOOLS.updateModel]: (args, { installation }) => {
+      const agents = agentManagerFixtureState();
+      const { namespace } = organizationPlace(agents, installation, args, {
+        optional: true,
+      });
+      const name = text(args, 'name');
+      const model = agents
+        .listModelConfigs(installation, namespace)
+        .find(candidate => candidate.name === name);
+      if (!model) {
+        throw new Error(`not_found: ModelConfig ${namespace}/${name}`);
+      }
+      return writeAgentModel(installation, args, {
+        provider: model.provider,
+        model: optional(args, 'model') ?? model.model,
+        noCredential: !model.credentialSecret,
+      });
     },
     [MODEL_MANAGER_TOOLS.setDefaultModel]: (args, { installation }) => {
       const agents = agentManagerFixtureState();
@@ -217,6 +259,21 @@ export function modelManagerFixtureServer(
     server: MODEL_MANAGER_SERVER,
     tools: asJson(tools),
     inputSchemas: {
+      [MODEL_MANAGER_TOOLS.createModel]: {
+        type: 'object',
+        properties: {
+          ...AGENT_MODEL_INPUTS,
+          provider: { type: 'string' },
+          requestId: { type: 'string' },
+          noCredential: { type: 'boolean' },
+        },
+        required: ['name', 'provider'],
+      },
+      [MODEL_MANAGER_TOOLS.updateModel]: {
+        type: 'object',
+        properties: AGENT_MODEL_INPUTS,
+        required: ['name'],
+      },
       [MODEL_MANAGER_TOOLS.setDefaultModel]: {
         type: 'object',
         properties: {
@@ -259,6 +316,38 @@ export function modelManagerFixtureServer(
         },
       },
     },
+  };
+}
+
+/** `create_model` or `update_model` on the models agent-manager's state holds. */
+function writeAgentModel(
+  installation: string,
+  args: Record<string, unknown>,
+  fields: Partial<OrganizationModelRequest>,
+) {
+  const agents = agentManagerFixtureState();
+  const { namespace } = organizationPlace(agents, installation, args, {
+    optional: true,
+  });
+  const { baseUrl, credential, organization, ...rest } = args;
+  const reference = credential as { name: string; key: string } | undefined;
+  const { commit, defaultModel } = agents.setOrganizationModel(installation, {
+    ...rest,
+    ...fields,
+    namespace,
+    ...(baseUrl !== undefined && { endpoint: baseUrl }),
+    ...(reference && {
+      credentialSecret: reference.name,
+      credentialKey: reference.key,
+    }),
+    requestId: optional(args, 'requestId') ?? crypto.randomUUID(),
+  } as OrganizationModelRequest);
+  const name = text(args, 'name');
+  return {
+    model: { name, default: defaultModel === name },
+    mode: args.mode === 'commit' ? 'commit' : 'apply',
+    dryRun: args.dryRun === true,
+    ...(commit && { commit }),
   };
 }
 
