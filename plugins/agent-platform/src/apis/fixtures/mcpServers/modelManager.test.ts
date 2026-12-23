@@ -7,7 +7,10 @@ import {
 import { musterApiOf } from '../../../lib/__testUtils__/musterApiOf';
 import { ModelManagerApiClient } from '../../ModelManagerApiClient';
 import { ModelManagerToolsClient } from '../../ModelManagerToolsClient';
-import { SETTLE_MS } from '../agentManagerFixtureState';
+import {
+  agentManagerFixtureState,
+  SETTLE_MS,
+} from '../agentManagerFixtureState';
 import { ModelHostingFixtureState, PULL_MS } from '../modelHostingFixtureState';
 import { modelManagerFixtureServer } from './modelManager';
 
@@ -423,5 +426,70 @@ describe('the fixture model-manager', () => {
     expect(
       (await api.listJobs(INSTALLATION)).some(j => j.backend === 'kserve'),
     ).toBe(false);
+  });
+
+  describe('the models agents call', () => {
+    const call = (
+      server: ReturnType<typeof setup>['server'],
+      tool: string,
+      args: Record<string, unknown>,
+    ) =>
+      musterApiOf(server).callTool(
+        `x_model-manager_${tool}`,
+        args,
+        INSTALLATION,
+      ) as Promise<Record<string, any>>;
+    const modelOf = (name: string) =>
+      agentManagerFixtureState()
+        .kubernetesObjectsOf(INSTALLATION)
+        .find(
+          object =>
+            object.kind === 'ModelConfig' && object.metadata?.name === name,
+        ) as any;
+
+    it('moves one model to a new endpoint with a Secret of its own', async () => {
+      const { server } = setup();
+      await call(server, 'create_model', {
+        name: 'moved',
+        provider: 'OpenAI',
+        model: 'gpt',
+        baseUrl: 'https://one.example.com',
+        requestId: 'first',
+      });
+      const before = modelOf('moved');
+      await call(server, 'replace_model_key', {
+        name: 'moved',
+        requestId: 'second',
+        baseUrl: 'https://two.example.com',
+      });
+      const after = modelOf('moved');
+      expect(before.spec.openAI.baseUrl).toBe('https://one.example.com');
+      expect(after.spec.openAI.baseUrl).toBe('https://two.example.com');
+      expect(after.spec.apiKeySecret).not.toBe(before.spec.apiKeySecret);
+    });
+
+    it('changes nothing live in mode commit', async () => {
+      const { server } = setup();
+      await call(server, 'create_model', {
+        name: 'kept',
+        provider: 'OpenAI',
+        model: 'gpt',
+        requestId: 'first',
+      });
+      const before = modelOf('kept');
+      const update = await call(server, 'update_model', {
+        name: 'kept',
+        model: 'gpt-next',
+        mode: 'commit',
+      });
+      const key = await call(server, 'replace_model_key', {
+        name: 'kept',
+        requestId: 'second',
+        mode: 'commit',
+      });
+      expect(update.commit.pullRequest).toMatch(/^https:/);
+      expect(key.commit.pullRequest).toMatch(/^https:/);
+      expect(modelOf('kept')).toEqual(before);
+    });
   });
 });

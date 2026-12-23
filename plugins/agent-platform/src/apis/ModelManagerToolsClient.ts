@@ -104,13 +104,6 @@ export async function callModelManagerTool<T>(
   return result as T;
 }
 
-/** The inputs a write needs beyond the model's name and organization. */
-const REQUIRED_FIELDS: Partial<Record<AgentModelWriteTool, string[]>> = {
-  [MODEL_MANAGER_TOOLS.createModel]: ['requestId', 'baseUrl', 'noCredential'],
-  [MODEL_MANAGER_TOOLS.updateModel]: ['baseUrl', 'location'],
-  [MODEL_MANAGER_TOOLS.replaceModelKey]: ['requestId'],
-};
-
 /** A write of a model agents call, by its model-manager tool. */
 export type AgentModelWriteTool =
   | typeof MODEL_MANAGER_TOOLS.createModel
@@ -120,21 +113,24 @@ export type AgentModelWriteTool =
   | typeof MODEL_MANAGER_TOOLS.replaceModelKey;
 
 /**
- * Whether the installation's model-manager writes the models of `namespace`
- * with `tool`; the caller goes through agent-manager otherwise. Up to 2.1,
- * model-manager's `delete_model` deletes downloaded weights, so the tool's
- * schema decides, never its name. Throws when model-manager resolves `place`
+ * Whether the installation's model-manager takes this write of a model in
+ * `namespace`: `tool` with the arguments `inputs` names. The caller goes
+ * through agent-manager otherwise. Up to 2.1, model-manager's `delete_model`
+ * deletes downloaded weights, so the tool's schema decides, never its name. Throws when model-manager resolves `place`
  * to another namespace: the write would land there.
  */
-export async function modelManagerWritesModels(
+export async function modelManagerSupportsModelWrite(
   musterApi: Pick<MusterApi, 'callTool' | 'listTools' | 'describeTool'>,
   installation: string,
   {
     tool,
+    inputs = [],
     namespace,
     place,
   }: {
     tool: AgentModelWriteTool;
+    /** The arguments the write sends beyond the model's name and place. */
+    inputs?: readonly string[];
     namespace: string;
     /** The model's organization, as the model tools take it. */
     place: { organization?: string; public?: true };
@@ -153,7 +149,7 @@ export async function modelManagerWritesModels(
   if (!fields?.name || !fields.organization || fields.backend) {
     return false;
   }
-  if (REQUIRED_FIELDS[tool]?.some(field => !fields[field])) {
+  if (inputs.some(input => !fields[input])) {
     return false;
   }
   const resolved = await callModelManagerTool<{ namespace: string }>(

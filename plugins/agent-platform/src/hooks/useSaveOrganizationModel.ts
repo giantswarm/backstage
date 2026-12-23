@@ -43,7 +43,7 @@ import {
   callModelManagerTool,
   createModel,
   type ModelFields,
-  modelManagerWritesModels,
+  modelManagerSupportsModelWrite,
   replaceModelKey,
   updateModel,
 } from '../apis/ModelManagerToolsClient';
@@ -105,11 +105,14 @@ export type SaveOrganizationModelResult = {
  * answers once it is saved there. Each write is finished when its call answers.
  *
  * model-manager writes the model where the installation's has the tools
- * (`create_model`, `update_model`, `replace_model_key`). A changed endpoint of
- * a model with a key goes with the new key: a stored key is never sent to
- * another address. agent-manager writes it elsewhere, and in the two cases
- * model-manager has no input for: TLS verification, and making a new model the
- * default in the pull request that adds it.
+ * (`create_model`, `update_model`, `replace_model_key`). agent-manager writes
+ * it elsewhere, and in the two cases model-manager has no input for: TLS
+ * verification, and making a new model the default in the pull request that
+ * adds it.
+ *
+ * A stored key is never sent to another address: a changed endpoint of a model
+ * with a key is saved together with its new key, by `replace_model_key`, or
+ * refused before anything is written.
  *
  * Through agent-manager:
  *
@@ -269,11 +272,14 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         providerHasEndpoint(values.provider) &&
         values.insecureSkipTlsVerify !==
           (initial?.insecureSkipTlsVerify ?? false);
-      const modelManagerWrites = async (tool: AgentModelWriteTool) =>
+      const modelManagerTakes = async (
+        tool: AgentModelWriteTool,
+        args: Record<string, unknown>,
+      ) =>
         musterApi !== undefined &&
-        !changesTls &&
-        (await modelManagerWritesModels(musterApi, installation, {
+        (await modelManagerSupportsModelWrite(musterApi, installation, {
           tool,
+          inputs: Object.keys(args),
           namespace,
           place,
         }));
@@ -311,30 +317,31 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             'The selected key is no longer available for this provider in the organization namespace. Choose a key again.',
           );
         }
-        const { mode: createMode } = await modeOf();
+        const writeMode = await modeOf();
+        // The first model of a namespace is its default.
+        const becomesDefault =
+          makeDefault || !existing.some(model => model.default);
+        const fields = {
+          provider: values.provider,
+          model: values.model.trim(),
+          displayName: values.displayName.trim(),
+          ...vertexFields(values),
+          ...(!organization && values.endpoint.trim()
+            ? { baseUrl: values.endpoint.trim() }
+            : {}),
+          ...newModelSettingsArguments(values.provider, values),
+          ...newModelCredential(values, existingCredential),
+        };
         if (
           musterApi &&
-          !(makeDefault && createMode === 'commit') &&
-          (await modelManagerWrites(MODEL_MANAGER_TOOLS.createModel))
+          !changesTls &&
+          !(becomesDefault && writeMode.mode === 'commit') &&
+          (await modelManagerTakes(MODEL_MANAGER_TOOLS.createModel, fields))
         ) {
-          const target = {
-            name,
-            ...place,
-            ...(createMode ? { mode: createMode } : {}),
-          };
+          const target = { name, ...place, ...writeMode };
           const answer = await createModel(musterApi, installation, {
             ...target,
-            provider: values.provider,
-            model: values.model.trim(),
-            displayName: values.displayName.trim(),
-            ...vertexFields(values),
-            ...(!organization && values.endpoint.trim()
-              ? { baseUrl: values.endpoint.trim() }
-              : {}),
-            ...(organization
-              ? newModelSettingsArguments(values.provider, values)
-              : {}),
-            ...newModelCredential(values, existingCredential),
+            ...fields,
           }).catch(error => {
             // Someone made a model of that name since the read.
             if (
@@ -348,7 +355,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             }
             throw modelSettingRefusal(error, values.provider) ?? error;
           });
-          if (makeDefault) {
+          if (becomesDefault) {
             await callModelManagerTool(
               musterApi,
               installation,
@@ -363,7 +370,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             });
           }
           return {
-            isDefault: makeDefault || answer.model?.default === true,
+            isDefault: becomesDefault || answer.model?.default === true,
             ...(answer.commit ? { commit: answer.commit } : {}),
           };
         }
@@ -419,25 +426,45 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       let changed = false;
       let isDefault = false;
       let commit: CommitResult | undefined;
-      const updates = await modelManagerWrites(MODEL_MANAGER_TOOLS.updateModel);
-      // A stored key does not follow the model to another address: the new
-      // one goes with the new key.
       const movedTo =
-        updates &&
+        !organization &&
         original.getApiKeySecret() &&
         values.endpoint.trim() !== initial.endpoint.trim()
           ? values.endpoint.trim()
           : undefined;
-      if (movedTo !== undefined && !replaceKey) {
-        throw new Error(
-          'The new address needs its key: turn on "Enter a new key after saving".',
-        );
+      if (movedTo !== undefined) {
+        if (!replaceKey) {
+          throw new Error(
+            'The new endpoint needs its key: turn on "Enter a new key after saving".',
+          );
+        }
+        if (changesTls) {
+          throw new Error(
+            'Save the endpoint and the TLS verification one after the other: the endpoint is saved together with its key. Nothing was saved.',
+          );
+        }
+        if (
+          !(await modelManagerTakes(MODEL_MANAGER_TOOLS.replaceModelKey, {
+            requestId: '',
+            baseUrl: movedTo,
+          }))
+        ) {
+          throw new Error(
+            'Model Manager on this installation cannot save an endpoint together with its key yet. Add a new model for the endpoint instead. Nothing was saved.',
+          );
+        }
       }
-      if (musterApi && updates) {
-        const fields = changedModelFields(values, initial, {
-          organization: Boolean(organization),
-          keepEndpoint: movedTo !== undefined,
-        });
+      // The endpoint is saved with the new key, so not here.
+      const edited =
+        movedTo === undefined
+          ? values
+          : { ...values, endpoint: initial.endpoint };
+      const fields = changedModelFields(edited, initial, Boolean(organization));
+      if (
+        musterApi &&
+        !changesTls &&
+        (await modelManagerTakes(MODEL_MANAGER_TOOLS.updateModel, fields))
+      ) {
         if (Object.keys(fields).length > 0) {
           const answer = await updateModel(musterApi, installation, {
             name,
@@ -451,7 +478,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           commit = answer.commit;
           changed = !commit;
         }
-      } else if (modelConfigFormChanged(values, initial)) {
+      } else if (modelConfigFormChanged(edited, initial)) {
         const displayName = values.displayName.trim();
         const result = await setModel(
           {
@@ -460,6 +487,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             provider: values.provider,
             model,
             ...configuration,
+            ...(movedTo !== undefined ? { endpoint: initial.endpoint } : {}),
             // An omitted display name keeps the stored one; "" removes it.
             ...(displayName !== initial.displayName.trim()
               ? { displayName }
@@ -488,15 +516,18 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         const replace = async () => {
           const requestId = crypto.randomUUID();
           const writeMode = await modeOf();
+          const key = {
+            requestId,
+            ...(movedTo !== undefined ? { baseUrl: movedTo } : {}),
+          };
           if (
             musterApi &&
-            (await modelManagerWrites(MODEL_MANAGER_TOOLS.replaceModelKey))
+            (await modelManagerTakes(MODEL_MANAGER_TOOLS.replaceModelKey, key))
           ) {
             return replaceModelKey(musterApi, installation, {
               name,
               ...place,
-              requestId,
-              ...(movedTo !== undefined ? { baseUrl: movedTo } : {}),
+              ...key,
               ...writeMode,
             });
           }
@@ -609,10 +640,7 @@ function newModelCredential(
 function changedModelFields(
   values: ModelConfigFormValues,
   initial: ModelConfigFormValues,
-  {
-    organization,
-    keepEndpoint,
-  }: { organization: boolean; keepEndpoint: boolean },
+  organization: boolean,
 ): ModelFields {
   const changed = (field: 'model' | 'displayName' | 'endpoint' | 'location') =>
     values[field].trim() !== initial[field].trim();
@@ -623,7 +651,7 @@ function changedModelFields(
       ? { displayName: values.displayName.trim() }
       : {}),
     ...(changed('location') ? { location: values.location.trim() } : {}),
-    ...(!organization && !keepEndpoint && changed('endpoint')
+    ...(!organization && changed('endpoint')
       ? { baseUrl: values.endpoint.trim() }
       : {}),
     ...(organization

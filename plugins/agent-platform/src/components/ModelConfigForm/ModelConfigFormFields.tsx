@@ -53,7 +53,7 @@ export type ModelConfigFormFieldsProps = {
   replaceKey?: boolean;
   onReplaceKeyChange?: (replaceKey: boolean) => void;
   /** The changed endpoint needs its key: the person cannot keep the stored one. */
-  keyRequired?: boolean;
+  requiresNewKey?: boolean;
   /**
    * Whether to offer the model's settings (token limit, prompt caching): an
    * organization's model on an installation whose agent-manager takes them.
@@ -94,7 +94,7 @@ export function ModelConfigFormFields({
   routed = false,
   replaceKey = false,
   onReplaceKeyChange,
-  keyRequired = false,
+  requiresNewKey = false,
   settings = false,
   settingErrors,
 }: ModelConfigFormFieldsProps) {
@@ -279,7 +279,7 @@ export function ModelConfigFormFields({
               <Switch
                 label="Enter a new key after saving"
                 isSelected={replaceKey}
-                isDisabled={keyRequired}
+                isDisabled={requiresNewKey}
                 onChange={selected => onReplaceKeyChange?.(selected)}
               />
             )}
@@ -290,7 +290,7 @@ export function ModelConfigFormFields({
                 color="secondary"
                 style={{ marginTop: 'var(--bui-space-1)' }}
               >
-                {keyRequired
+                {requiresNewKey
                   ? 'The endpoint changed, and the stored key is not sent to a new address. After you save, a window opens where you enter its key. The portal never sees it.'
                   : 'Leave it off to keep the current key. After you save, a window opens where you enter the new key. Other models, connectors or egress policies that use the same credential may get it too. The portal never sees it.'}
               </Text>

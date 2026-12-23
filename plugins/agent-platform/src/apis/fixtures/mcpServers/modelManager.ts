@@ -141,22 +141,12 @@ export function modelManagerFixtureServer(
       const { namespace } = organizationPlace(agents, installation, args, {
         optional: true,
       });
-      const name = text(args, 'name');
-      const model = agents
-        .listModelConfigs(installation, namespace)
-        .find(candidate => candidate.name === name);
-      if (!model?.credentialSecret || !model.credentialKey) {
-        throw new Error(
-          'invalid_request: this model has no API key reference to replace',
-        );
-      }
-      const mode = args.mode === 'commit' ? 'commit' : 'apply';
-      const { commit } = agents.replaceCredential(installation, {
+      const { mode, commit } = agents.replaceModelKey(installation, {
         namespace,
-        secret: model.credentialSecret,
-        key: model.credentialKey,
+        name: text(args, 'name'),
         requestId: text(args, 'requestId'),
-        ...(mode === 'commit' && { mode }),
+        baseUrl: optional(args, 'baseUrl'),
+        mode: args.mode === 'commit' ? 'commit' : 'apply',
       });
       return { mode, dryRun: false, ...(commit && { commit }) };
     },
@@ -301,6 +291,7 @@ export function modelManagerFixtureServer(
         properties: {
           name: { type: 'string' },
           requestId: { type: 'string' },
+          baseUrl: { type: 'string' },
           organization: { type: 'string' },
           public: { type: 'boolean' },
           dryRun: { type: 'boolean' },
@@ -331,7 +322,7 @@ function writeAgentModel(
   });
   const { baseUrl, credential, organization, ...rest } = args;
   const reference = credential as { name: string; key: string } | undefined;
-  const { commit, defaultModel } = agents.setOrganizationModel(installation, {
+  const { model, commit } = agents.writeAgentModel(installation, {
     ...rest,
     ...fields,
     namespace,
@@ -340,11 +331,9 @@ function writeAgentModel(
       credentialSecret: reference.name,
       credentialKey: reference.key,
     }),
-    requestId: optional(args, 'requestId') ?? crypto.randomUUID(),
   } as OrganizationModelRequest);
-  const name = text(args, 'name');
   return {
-    model: { name, default: defaultModel === name },
+    model,
     mode: args.mode === 'commit' ? 'commit' : 'apply',
     dryRun: args.dryRun === true,
     ...(commit && { commit }),

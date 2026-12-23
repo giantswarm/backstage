@@ -26,6 +26,7 @@ const PAYMENTS = {
 };
 
 let mockMode: 'apply' | 'commit' = 'apply';
+let hasDefault = true;
 jest.mock('./useOrganizationContentMode', () => ({
   useOrganizationContentMode: () => async () => mockMode,
 }));
@@ -45,8 +46,21 @@ jest.mock('./modelScope', () => ({
 }));
 
 const TOOL_FIELDS: Record<string, string[]> = {
-  create_model: ['requestId', 'baseUrl', 'noCredential'],
-  update_model: ['baseUrl', 'location'],
+  create_model: [
+    'provider',
+    'model',
+    'displayName',
+    'baseUrl',
+    'projectID',
+    'location',
+    'maxTokens',
+    'promptCaching',
+    'cacheTTL',
+    'credential',
+    'noCredential',
+    'requestId',
+  ],
+  update_model: ['model', 'displayName', 'baseUrl', 'location'],
   replace_model_key: ['requestId', 'baseUrl'],
   set_default_model: [],
 };
@@ -103,7 +117,10 @@ async function save(
         models: [],
       };
     }
-    if (tool === 'list_model_configs') return { modelConfigs: [] };
+    if (tool === 'list_model_configs')
+      return {
+        modelConfigs: hasDefault ? [{ name: 'opus', default: true }] : [],
+      };
     if (tool === 'get_info') return { namespaces: { default: PLATFORM } };
     writes.push({ tool, args });
     return answers[tool]?.() ?? { model: { name: 'sonnet' } };
@@ -148,6 +165,7 @@ async function save(
 
 beforeEach(() => {
   mockMode = 'apply';
+  hasDefault = true;
 });
 
 describe('useSaveOrganizationModel through model-manager', () => {
@@ -164,6 +182,8 @@ describe('useSaveOrganizationModel through model-manager', () => {
           model: 'claude-sonnet-4-6',
           displayName: 'Sonnet',
           baseUrl: 'https://llm.example.com',
+          promptCaching: true,
+          cacheTTL: '5m',
           requestId: expect.any(String),
         },
       },
@@ -205,6 +225,16 @@ describe('useSaveOrganizationModel through model-manager', () => {
       'set_default_model',
     ]);
     expect(writes[1].args).toEqual({ name: 'sonnet' });
+    expect(saved).toEqual({ isDefault: true });
+  });
+
+  it('makes the first model of a namespace the default', async () => {
+    hasDefault = false;
+    const { writes, saved } = await save({ values: NEW_MODEL });
+    expect(writes.map(({ tool }) => tool)).toEqual([
+      'create_model',
+      'set_default_model',
+    ]);
     expect(saved).toEqual({ isDefault: true });
   });
 
@@ -286,8 +316,63 @@ describe('useSaveOrganizationModel through model-manager', () => {
 
     const kept = await save({ original, values });
     expect(kept.writes).toEqual([]);
-    expect(kept.error?.message).toContain('The new address needs its key');
+    expect(kept.error?.message).toContain('The new endpoint needs its key');
   });
+
+  it('edits another provider where update_model takes no location', async () => {
+    const original = stored({ provider: 'Anthropic' });
+    const { writes } = await save(
+      {
+        original,
+        values: { ...modelConfigFormValues(original)!, displayName: 'New' },
+      },
+      {},
+      { ...TOOL_FIELDS, update_model: ['model', 'displayName'] },
+    );
+    expect(writes.map(({ tool }) => tool)).toEqual(['update_model']);
+  });
+
+  it.each([
+    [
+      'the TLS verification changes too',
+      { insecureSkipTlsVerify: true },
+      TOOL_FIELDS,
+      'one after the other',
+    ],
+    [
+      'replace_model_key takes no endpoint',
+      {},
+      { ...TOOL_FIELDS, replace_model_key: ['requestId'] },
+      'cannot save an endpoint together with its key',
+    ],
+    [
+      'the installation has agent-manager only',
+      {},
+      {},
+      'cannot save an endpoint together with its key',
+    ],
+  ])(
+    'writes nothing for a new endpoint of a model with a key when %s',
+    async (_case, changes, fields: Record<string, string[]>, message) => {
+      const original = stored({ provider: 'Anthropic' });
+      const { writes, error } = await save(
+        {
+          original,
+          values: {
+            ...modelConfigFormValues(original)!,
+            displayName: 'Sonnet',
+            endpoint: 'https://llm.example.com',
+            ...changes,
+          },
+          replaceKey: true,
+        },
+        {},
+        fields,
+      );
+      expect(writes).toEqual([]);
+      expect(error?.message).toContain(message);
+    },
+  );
 
   it("writes by pull request in the organization's commit mode", async () => {
     mockMode = 'commit';
@@ -315,7 +400,7 @@ describe('useSaveOrganizationModel through model-manager', () => {
     [
       'model-manager lacks the inputs',
       { values: NEW_MODEL },
-      { ...TOOL_FIELDS, create_model: ['requestId'] },
+      { ...TOOL_FIELDS, create_model: ['provider', 'model'] },
     ],
     [
       'model-manager has no such tool',

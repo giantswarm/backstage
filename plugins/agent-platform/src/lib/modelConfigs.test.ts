@@ -162,6 +162,29 @@ describe('validateModelConfigForm', () => {
     ).toContainEqual(expect.stringContaining('http://'));
   });
 
+  it('takes a new http:// endpoint only for a model without a key', () => {
+    const endpoint = 'http://vllm.models:8000/v1';
+    expect(modelConfigFieldErrors(values({ endpoint })).endpoint).toMatch(
+      /^Enter an https:/,
+    );
+    expect(
+      modelConfigFieldErrors(values({ endpoint, noCredential: true })).endpoint,
+    ).toBeUndefined();
+    expect(
+      modelConfigFieldErrors(values({ endpoint }), {
+        isEdit: true,
+        original: values({ endpoint }),
+      }).endpoint,
+    ).toBeUndefined();
+  });
+
+  it('requires an endpoint for an OpenAI model without a key', () => {
+    expect(
+      modelConfigFieldErrors(values({ noCredential: true, endpoint: '' }))
+        .endpoint,
+    ).toMatch(/^Enter the endpoint/);
+  });
+
   it('requires the display name on create only', () => {
     // The technical name is filled in from it on create; an existing model
     // made with kubectl may have none and stays saveable as it is.
@@ -618,6 +641,17 @@ describe('Vertex AI', () => {
         );
       },
     );
+
+    it('does not check the project an edit keeps', () => {
+      const original = vertex({ projectID: 'example.com:models' });
+      expect(modelConfigFieldErrors(original).projectID).toBeDefined();
+      expect(
+        modelConfigFieldErrors(
+          { ...original, location: 'global' },
+          { isEdit: true, original },
+        ),
+      ).toEqual({});
+    });
 
     it('keeps the stored key on an edit of the same project', () => {
       const original = vertex({});

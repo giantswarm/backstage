@@ -3,7 +3,7 @@ import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   callModelManagerTool,
-  modelManagerWritesModels,
+  modelManagerSupportsModelWrite,
 } from '../apis/ModelManagerToolsClient';
 import { MODEL_MANAGER_TOOLS } from '../lib/modelManagerBackends';
 import type { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
@@ -68,7 +68,7 @@ export function useSetDefaultModelConfig() {
         const tool = MODEL_MANAGER_TOOLS.setDefaultModel;
         if (
           musterApi &&
-          (await modelManagerWritesModels(musterApi, installation, {
+          (await modelManagerSupportsModelWrite(musterApi, installation, {
             tool,
             namespace,
             place,

@@ -614,6 +614,14 @@ function organizationPullRequest(
   };
 }
 
+/** The pull request a model-manager write opens in mode commit. */
+function modelManagerPullRequest(action: string, name: string) {
+  return {
+    ...organizationPullRequest('update', name),
+    branch: `model-manager/${action}-${name}`,
+  };
+}
+
 /**
  * The answer of a key replacement in mode commit: the pull request that
  * carries the encrypted value, never merged, so nothing live changes.
@@ -1989,6 +1997,78 @@ export class AgentManagerFixtureState {
     );
   }
 
+  /**
+   * model-manager's `create_model` and `update_model`. Unlike agent-manager's
+   * write, a first model does not become the default, and mode commit changes
+   * nothing live.
+   */
+  writeAgentModel(installation: string, request: OrganizationModelRequest) {
+    const { namespace, name } = request;
+    const organization = this.modelTarget(installation, namespace);
+    const before = this.modelsIn(installation, namespace).find(
+      model => model.default,
+    )?.name;
+    const commits = request.mode === 'commit';
+    this.writeModel(installation, organization, {
+      ...request,
+      dryRun: request.dryRun || commits,
+    });
+    const written = this.modelsIn(installation, namespace).find(
+      model => model.name === name,
+    );
+    if (written && request.create && before === undefined) {
+      written.default = false;
+    }
+    return {
+      model: { name, default: written?.default === true },
+      ...(commits && { commit: modelManagerPullRequest('update', name) }),
+    };
+  }
+
+  /**
+   * model-manager's `replace_model_key`: a new Secret this model alone reads,
+   * and its new endpoint in the same write.
+   */
+  replaceModelKey(
+    installation: string,
+    request: {
+      namespace: string;
+      name: string;
+      requestId: string;
+      baseUrl?: string;
+      mode: 'apply' | 'commit';
+    },
+  ): { mode: 'apply' | 'commit'; commit?: OrganizationCommit } {
+    const { namespace, name, requestId, baseUrl, mode } = request;
+    this.modelTarget(installation, namespace);
+    const model = this.modelsIn(installation, namespace).find(
+      candidate => candidate.name === name,
+    );
+    if (!model?.secret) {
+      throw refusal(
+        'invalid_request',
+        'this model has no API key reference to replace',
+      );
+    }
+    this.mustNotBeHelms(model);
+    if (mode === 'commit') {
+      return { mode, commit: modelManagerPullRequest('replace-key', name) };
+    }
+    return this.once(installation, 'replace_model_key', requestId, () => {
+      model.secret = `tenant-credential-model-${requestId.slice(0, 5)}`;
+      delete model.keyMissing;
+      if (baseUrl !== undefined) {
+        this.configureModel(model, {
+          namespace,
+          name,
+          endpoint: baseUrl,
+        } as OrganizationModelRequest);
+      }
+      this.changed();
+      return { mode };
+    });
+  }
+
   setDefaultModel(
     installation: string,
     namespace: string,
@@ -2013,12 +2093,10 @@ export class AgentManagerFixtureState {
       this.mustNotBeHelms(candidate);
     }
     if (mode === 'commit') {
-      const commit = organizationPullRequest('update', name);
       return {
         ...result,
         commit: {
-          ...commit,
-          branch: `model-manager/set-default-${name}`,
+          ...modelManagerPullRequest('set-default', name),
           ...(dryRun && { pullRequest: undefined, number: undefined }),
         },
       };

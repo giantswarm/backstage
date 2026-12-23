@@ -438,7 +438,25 @@ export function modelConfigFieldErrors(
         'Enter the Ollama host, e.g. http://ollama.ollama:11434.';
     } else {
       const endpointProblem = modelEndpointProblem(values.endpoint);
-      if (endpointProblem) errors.endpoint = endpointProblem;
+      const { original } = options;
+      if (endpointProblem) {
+        errors.endpoint = endpointProblem;
+      } else if (
+        !values.noCredential &&
+        values.provider !== 'Ollama' &&
+        /^http:/i.test(values.endpoint.trim()) &&
+        values.endpoint.trim() !== original?.endpoint.trim()
+      ) {
+        errors.endpoint =
+          'Enter an https:// URL: over http:// the key is sent unencrypted.';
+      } else if (
+        values.noCredential &&
+        values.provider === 'OpenAI' &&
+        !values.endpoint.trim()
+      ) {
+        errors.endpoint =
+          'Enter the endpoint: without a key, the model needs one of its own.';
+      }
     }
   }
 
@@ -454,7 +472,10 @@ export function modelConfigFieldErrors(
     const projectID = values.projectID.trim();
     if (!projectID) {
       errors.projectID = 'Enter the Google Cloud project.';
-    } else if (!GOOGLE_PROJECT_ID_PATTERN.test(projectID)) {
+    } else if (
+      projectID !== options.original?.projectID.trim() &&
+      !GOOGLE_PROJECT_ID_PATTERN.test(projectID)
+    ) {
       errors.projectID =
         'Enter the project ID, not its name: 6 to 30 lowercase letters, digits or hyphens, starting with a letter, e.g. my-project-123456.';
     }
