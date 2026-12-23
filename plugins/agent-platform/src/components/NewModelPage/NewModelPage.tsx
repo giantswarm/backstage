@@ -805,6 +805,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
       <ModelConfigFormFields
         providers={providers}
         routed={routed}
+        subscription={edit?.modelConfig.isSubscription()}
         values={values}
         onChange={onChange}
         mode={edit ? 'edit' : 'create'}

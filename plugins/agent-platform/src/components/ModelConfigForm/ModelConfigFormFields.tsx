@@ -47,6 +47,8 @@ export type ModelConfigFormFieldsProps = {
    * Organization models use managed endpoints; the form asks for no override.
    */
   routed?: boolean;
+  /** Whether this is a ChatGPT subscription model, which takes no endpoint. */
+  subscription?: boolean;
   /**
    * Whether the save asks the person for a new key.
    */
@@ -92,6 +94,7 @@ export function ModelConfigFormFields({
   onMoreOptionsOpenChange,
   providers,
   routed = false,
+  subscription = false,
   replaceKey = false,
   onReplaceKeyChange,
   requiresNewKey = false,
@@ -104,7 +107,8 @@ export function ModelConfigFormFields({
   const providerOptions = providers
     ? MODEL_PROVIDER_OPTIONS.filter(option => providers.includes(option.id))
     : MODEL_PROVIDER_OPTIONS;
-  const hasEndpoint = providerHasEndpoint(values.provider) && !routed;
+  const hasEndpoint =
+    providerHasEndpoint(values.provider) && !routed && !subscription;
   const isOllama = values.provider === 'Ollama';
   // A ChatGPT subscription model, only ever edited here, has no endpoint.
   const requiresEndpoint =

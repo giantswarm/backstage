@@ -28,7 +28,7 @@ const PAYMENTS = {
 };
 
 let mockMode: 'apply' | 'commit' = 'apply';
-let models: { name: string; default: boolean }[];
+let models: { name: string; default: boolean; [field: string]: unknown }[];
 let failsReads = false;
 let wiringDisabled = false;
 let mayNotList = false;
@@ -280,6 +280,38 @@ describe('useSaveOrganizationModel through model-manager', () => {
       maxTokens: 4000,
     });
     expect(writes[0].args).not.toHaveProperty('baseUrl');
+  });
+
+  it('creates a model with the key of another one, unless that is gone', async () => {
+    const input = {
+      organization: PAYMENTS,
+      values: NEW_MODEL,
+      existingCredential: { secret: 'tenant-credential-model-a', key: 'token' },
+    };
+    models = [
+      {
+        name: 'opus',
+        default: true,
+        namespace: PAYMENTS.namespace,
+        provider: 'Anthropic',
+        model: 'claude-opus-4-8',
+        accepted: true,
+        resolvedRefs: true,
+        credentialSecret: 'tenant-credential-model-a',
+        credentialKey: 'token',
+      },
+    ];
+    const { writes } = await save(input);
+    expect(writes[0].tool).toBe('create_model');
+    expect(writes[0].args).toMatchObject({
+      credential: { name: 'tenant-credential-model-a', key: 'token' },
+    });
+    expect(writes[0].args).not.toHaveProperty('requestId');
+
+    models = [];
+    const gone = await save(input);
+    expect(gone.error?.message).toMatch(/no longer available/);
+    expect(gone.writes).toEqual([]);
   });
 
   it('creates a keyless Ollama model without a key request', async () => {

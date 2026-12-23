@@ -151,6 +151,19 @@ function renderPage() {
 }
 
 describe('EditModelPage', () => {
+  it('offers no endpoint for a ChatGPT subscription model', async () => {
+    const spec = { provider: 'OpenAI', model: 'gpt-5.4' };
+    mockUseResource.mockReturnValue({
+      resource: sonnet({
+        spec: { ...spec, openAI: { credentialType: 'chatgptOAuth' } } as never,
+      }),
+      isLoading: false,
+    });
+    await renderPage();
+    expect(await screen.findByDisplayValue('gpt-5.4')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Base URL/)).toBeNull();
+  });
+
   beforeEach(() => {
     mockDirectoryFailure = undefined;
     mockFailingInstallation = 'inst-1';
