@@ -144,7 +144,8 @@ export function modelManagerFixtureServer(
         namespace,
         name: text(args, 'name'),
         requestId: text(args, 'requestId'),
-        baseUrl: optional(args, 'baseUrl'),
+        // "" returns to the provider's address; omitted keeps the stored one.
+        baseUrl: typeof args.baseUrl === 'string' ? args.baseUrl : undefined,
         mode: args.mode === 'commit' ? 'commit' : 'apply',
       });
       return { mode, dryRun: false, ...(commit && { commit }) };

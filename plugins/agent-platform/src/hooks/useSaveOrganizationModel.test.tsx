@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { analyticsApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
+import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
@@ -163,6 +164,7 @@ async function saveWith(
   await renderInTestApp(
     <TestApiProvider
       apis={[
+        [kubernetesApiRef, { proxy: jest.fn() } as never],
         [
           musterApiRef,
           {

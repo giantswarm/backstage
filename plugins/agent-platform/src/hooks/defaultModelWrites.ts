@@ -1,7 +1,30 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
+import type { KubernetesApi } from '@backstage/plugin-kubernetes-react';
+import {
+  fetchResourceList,
+  ModelConfig,
+} from '@giantswarm/backstage-plugin-kubernetes-react';
 
+import { markedIn } from '../lib/defaultModel';
 import { musterAgentManagerModelConfigsQueryKey } from '../lib/queryKeys';
+
+/** The models of `namespace` marked as its default, read fresh. */
+export async function readDefaultMarks(
+  kubernetesApi: KubernetesApi,
+  installation: string,
+  namespace: string,
+): Promise<string[]> {
+  const items = await fetchResourceList<ModelConfig['jsonData']>({
+    kubernetesApi,
+    cluster: installation,
+    gvk: ModelConfig.getGVK(),
+    namespace,
+  });
+  return markedIn(
+    items.map(item => new ModelConfig(item, installation)),
+    namespace,
+  );
+}
 
 export async function invalidateModelReads(
   queryClient: QueryClient,

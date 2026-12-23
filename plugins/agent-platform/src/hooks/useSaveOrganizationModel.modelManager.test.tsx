@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { analyticsApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis } from '@backstage/frontend-test-utils';
+import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook } from '@testing-library/react';
@@ -10,6 +11,7 @@ import {
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 
+import { DEFAULT_MODEL_ANNOTATION } from '../lib/defaultModel';
 import {
   INITIAL_MODEL_CONFIG_FORM,
   modelConfigFormValues,
@@ -28,6 +30,8 @@ const PAYMENTS = {
 let mockMode: 'apply' | 'commit' = 'apply';
 let models: { name: string; default: boolean }[];
 let failsReads = false;
+/** The models that carry the default mark. */
+let marked: string[] = [];
 jest.mock('./useOrganizationContentMode', () => ({
   useOrganizationContentMode: () => async () => mockMode,
 }));
@@ -117,6 +121,17 @@ const NEW_MODEL = {
   model: 'claude-sonnet-4-6',
 };
 
+/** A model that carries the default mark. */
+const markedModel = (name: string) => ({
+  apiVersion: 'kagent.dev/v1alpha3',
+  kind: 'ModelConfig',
+  metadata: {
+    name,
+    namespace: PLATFORM,
+    annotations: { [DEFAULT_MODEL_ANNOTATION]: 'true' },
+  },
+});
+
 /** Saves `input`; answers the write calls and what the save resolved to. */
 async function save(
   input: SaveOrganizationModelInput,
@@ -158,11 +173,22 @@ async function save(
       },
     };
   };
+  const proxy = async () => {
+    if (failsReads) {
+      return {
+        ok: false,
+        status: 503,
+        json: async () => ({ message: 'unavailable' }),
+      };
+    }
+    return { ok: true, json: async () => ({ items: marked.map(markedModel) }) };
+  };
   const { result } = renderHook(() => useSaveOrganizationModel('gazelle'), {
     wrapper: ({ children }: { children: ReactNode }) => (
       <TestApiProvider
         apis={[
           [musterApiRef, { callTool, describeTool } as never],
+          [kubernetesApiRef, { proxy } as never],
           [analyticsApiRef, mockApis.analytics.mock()],
         ]}
       >
@@ -188,6 +214,7 @@ beforeEach(() => {
   mockMode = 'apply';
   models = [{ name: 'opus', default: true }];
   failsReads = false;
+  marked = [];
 });
 
 describe('useSaveOrganizationModel through model-manager', () => {
@@ -273,20 +300,22 @@ describe('useSaveOrganizationModel through model-manager', () => {
     expect(saved).toEqual({ isDefault: true });
   });
 
-  it('leaves a default chosen while the key was entered', async () => {
-    models = [];
-    const { writes, saved } = await save(
-      { values: NEW_MODEL, defaultIfNone: true },
-      {
-        create_model: () => {
-          models = [{ name: 'opus', default: true }];
-          return { model: { name: 'sonnet' } };
+  it.each([[['opus']], [['opus', 'haiku']]])(
+    'leaves the marks %j set while the key was entered',
+    async names => {
+      const { writes, saved } = await save(
+        { values: NEW_MODEL, defaultIfNone: true },
+        {
+          create_model: () => {
+            marked = names;
+            return { model: { name: 'sonnet' } };
+          },
         },
-      },
-    );
-    expect(writes.map(({ tool }) => tool)).toEqual(['create_model']);
-    expect(saved).toEqual({ isDefault: false });
-  });
+      );
+      expect(writes.map(({ tool }) => tool)).toEqual(['create_model']);
+      expect(saved).toEqual({ isDefault: false });
+    },
+  );
 
   it('says the model is added when only the default failed', async () => {
     const { saved } = await save(

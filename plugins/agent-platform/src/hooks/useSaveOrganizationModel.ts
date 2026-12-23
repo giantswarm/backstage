@@ -1,3 +1,5 @@
+import { useApi } from '@backstage/core-plugin-api';
+import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
@@ -54,7 +56,7 @@ import {
   ModelManagerToolError,
 } from '../lib/modelManagerBackends';
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
-import { invalidateModelReads } from './defaultModelWrites';
+import { invalidateModelReads, readDefaultMarks } from './defaultModelWrites';
 import { modelScopeRefusal, platformModelsUnknown } from './modelScope';
 import { modelKeyReference, type ModelKeyReference } from './modelKeyReference';
 import { useAgentManagerClient } from './useAgentManager';
@@ -81,8 +83,9 @@ export type SaveOrganizationModelInput = {
   makeDefault?: boolean;
   /**
    * Create only: no model of the namespace carries the default mark, so the
-   * new one becomes the default. agent-manager's list cannot say it: it
-   * reports no default for several marks either.
+   * new one becomes the default. The marks are read again once the model is
+   * added; agent-manager's list cannot say it, as it reports no default for
+   * several marks either.
    */
   defaultIfNone?: boolean;
   /** Create only: a key already used by a model in the same organization namespace. */
@@ -163,6 +166,7 @@ export type SaveOrganizationModelResult = {
 export function useSaveOrganizationModel(installation: string | undefined) {
   const client = useAgentManagerClient(installation);
   const musterApi = useMusterPluginApi();
+  const kubernetesApi = useApi(kubernetesApiRef);
   const ensureModelOperations = useEnsureModelOperations();
   const contentMode = useOrganizationContentMode();
   const organizations = useOrganizationDirectory();
@@ -342,10 +346,6 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             'The selected key is no longer available for this provider in the organization namespace. Choose a key again.',
           );
         }
-        const hasDefault = (models: typeof existing) =>
-          models.some(model => model.default);
-        const mayBecomeDefault =
-          makeDefault || (defaultIfNone && !hasDefault(existing));
         const fields = {
           provider: values.provider,
           model: values.model.trim(),
@@ -361,7 +361,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           musterApi &&
           !changesTls &&
           (await modelManagerTakes(MODEL_MANAGER_TOOLS.createModel, fields)) &&
-          (!mayBecomeDefault ||
+          (!(makeDefault || defaultIfNone) ||
             (await modelManagerTakes(MODEL_MANAGER_TOOLS.setDefaultModel, {})))
         ) {
           const target = { name, ...place };
@@ -381,13 +381,14 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             }
             throw modelSettingRefusal(error, values.provider) ?? error;
           });
-          // Entering the key takes a while: a default someone chose meanwhile
-          // stays, unless the person asked for this one.
+          // Entering the key takes a while: a mark someone set meanwhile stays,
+          // unless the person asked for this model.
           try {
             const setsDefault =
               makeDefault ||
-              (mayBecomeDefault &&
-                !hasDefault(await client.listModelConfigs(namespace)));
+              (defaultIfNone &&
+                (await readDefaultMarks(kubernetesApi, installation, namespace))
+                  .length === 0);
             if (setsDefault) {
               await setDefaultModel(musterApi, installation, target);
             }
@@ -470,28 +471,26 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             'Save the endpoint and the TLS verification one after the other: the endpoint is saved together with its key. Nothing was saved.',
           );
         }
-        if (
-          !(await modelManagerTakes(MODEL_MANAGER_TOOLS.replaceModelKey, {
-            requestId: '',
-            baseUrl: newEndpoint,
-          }))
-        ) {
+      }
+      const newBaseUrl =
+        newEndpoint === undefined ? {} : { baseUrl: newEndpoint };
+      const modelManagerReplacesKey =
+        replaceKey &&
+        (await modelManagerTakes(MODEL_MANAGER_TOOLS.replaceModelKey, {
+          requestId: '',
+          ...newBaseUrl,
+        }));
+      if (replaceKey && !modelManagerReplacesKey) {
+        if (newEndpoint !== undefined) {
           throw new Error(
             'Model Manager on this installation cannot save an endpoint together with its key yet. Add a new model for the endpoint instead. Nothing was saved.',
           );
         }
-      }
-      if (
-        replaceKey &&
-        newEndpoint === undefined &&
-        isManagedByModelManager &&
-        !(await modelManagerTakes(MODEL_MANAGER_TOOLS.replaceModelKey, {
-          requestId: '',
-        }))
-      ) {
-        throw new Error(
-          'Model Manager added this model and cannot replace its key on this installation yet. Nothing was saved.',
-        );
+        if (isManagedByModelManager) {
+          throw new Error(
+            'Model Manager added this model and cannot replace its key on this installation yet. Nothing was saved.',
+          );
+        }
       }
       // The endpoint is saved with the new key, so not here.
       const edited =
@@ -570,23 +569,12 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         const replace = async () => {
           const requestId = crypto.randomUUID();
           const writeMode = await modeOf();
-          const key = {
-            requestId,
-            ...(newEndpoint !== undefined ? { baseUrl: newEndpoint } : {}),
-          };
-          if (
-            musterApi &&
-            // A new endpoint is saved by this tool only, checked above.
-            (newEndpoint !== undefined ||
-              (await modelManagerTakes(
-                MODEL_MANAGER_TOOLS.replaceModelKey,
-                key,
-              )))
-          ) {
+          if (musterApi && modelManagerReplacesKey) {
             return replaceModelKey(musterApi, installation, {
               name,
               ...place,
-              ...key,
+              requestId,
+              ...newBaseUrl,
               ...writeMode,
             });
           }

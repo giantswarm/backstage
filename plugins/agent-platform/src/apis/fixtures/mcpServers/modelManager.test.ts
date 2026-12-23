@@ -466,6 +466,15 @@ describe('the fixture model-manager', () => {
       expect(before.spec.openAI.baseUrl).toBe('https://one.example.com');
       expect(after.spec.openAI.baseUrl).toBe('https://two.example.com');
       expect(after.spec.apiKeySecret).not.toBe(before.spec.apiKeySecret);
+
+      await call(server, 'replace_model_key', {
+        name: 'moved',
+        requestId: 'third',
+        baseUrl: '',
+      });
+      const cleared = modelOf('moved');
+      expect(cleared.spec.openAI?.baseUrl).toBeUndefined();
+      expect(cleared.spec.apiKeySecret).not.toBe(after.spec.apiKeySecret);
     });
 
     it('changes nothing live in mode commit', async () => {
