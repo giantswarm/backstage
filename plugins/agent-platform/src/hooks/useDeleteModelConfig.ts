@@ -140,6 +140,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
       musterApi &&
       (await modelManagerAcceptsWriteArguments(musterApi, cluster, {
         tool,
+        inputs: Object.keys(options),
         namespace,
         place,
       }))

@@ -69,6 +69,7 @@ export function useSetDefaultModelConfig() {
           musterApi &&
           (await modelManagerAcceptsWriteArguments(musterApi, installation, {
             tool: MODEL_MANAGER_TOOLS.setDefaultModel,
+            inputs: Object.keys(modeArgument(mode)),
             namespace,
             place,
           }))

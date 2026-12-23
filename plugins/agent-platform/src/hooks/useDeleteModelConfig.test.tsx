@@ -558,7 +558,15 @@ describe("an organization's model, deleted in the organization's mode", () => {
 describe('through model-manager', () => {
   const DELETE_MODEL = 'x_model-manager_delete_model';
   const agentModels = {
-    inputSchema: { properties: { name: {}, organization: {}, public: {} } },
+    inputSchema: {
+      properties: {
+        name: {},
+        organization: {},
+        public: {},
+        dryRun: {},
+        mode: {},
+      },
+    },
   };
 
   function modelManager({

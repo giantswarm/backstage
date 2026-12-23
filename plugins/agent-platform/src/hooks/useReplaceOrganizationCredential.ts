@@ -94,7 +94,7 @@ export function useReplaceOrganizationCredential(
       if (
         await modelManagerAcceptsWriteArguments(musterApi, installation, {
           tool: MODEL_MANAGER_TOOLS.replaceModelKey,
-          inputs: ['requestId'],
+          inputs: ['requestId', ...Object.keys(mode)],
           namespace,
           place: owner,
         })

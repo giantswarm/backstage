@@ -219,7 +219,7 @@ describe("a model's key through model-manager", () => {
   async function replaceKey({
     namespace = PAYMENTS.namespace,
     answer = async (): Promise<unknown> => ({ mode: 'apply', dryRun: false }),
-    fields = ['name', 'requestId', 'organization'],
+    fields = ['name', 'requestId', 'organization', 'public'],
   } = {}) {
     const muster = fakeOrganizationsMuster({
       mine: { organizations: [PAYMENTS] },

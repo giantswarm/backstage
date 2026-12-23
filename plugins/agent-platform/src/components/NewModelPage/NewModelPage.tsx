@@ -198,9 +198,12 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   // submit moves the focus to the first one (the `forms` skill).
   const validation = useFieldValidation();
   const { reveal } = validation;
-  // More options (technical name, TLS verification) starts folded: its
-  // defaults fit most models.
-  const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
+  // More options (technical name, TLS verification) starts folded, as its
+  // defaults fit most models, unless TLS verification is off: a new endpoint
+  // keeps that setting.
+  const [moreOptionsOpen, setMoreOptionsOpen] = useState(
+    initialValues.insecureSkipTlsVerify,
+  );
 
   const organizationSave = useSaveOrganizationModel(installation);
   const organizationDirectory = useOrganizationDirectory();

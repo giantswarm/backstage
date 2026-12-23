@@ -1631,7 +1631,7 @@ the former one. Elsewhere it uses agent-manager's
 Both take `public: true` for the public namespace. The person enters the
 key on credential-api's page, in a new window, and the dialog closes once it
 is saved. In mode commit the dialog shows the pull request instead. Edit
-model's "Enter a new key" switch asks for the same key: after
+model's "Enter a new key" switch asks for a new key: after
 the model's changes are saved, or, for a changed endpoint, before the endpoint
 is saved together with the key. The
 organization page has no Models tab: an organization's models are on

@@ -112,8 +112,9 @@ export type AgentModelWriteTool =
  * Whether the installation's model-manager takes this write of a model in
  * `namespace`: `tool` with the arguments `inputs` names. The caller goes
  * through agent-manager otherwise. Up to 2.1, model-manager's `delete_model`
- * deletes downloaded weights, so the tool's schema decides, never its name. Throws when model-manager resolves `place`
- * to another namespace: the write would land there.
+ * deletes downloaded weights, so the tool's schema decides, never its name.
+ * Throws when model-manager resolves `place` to another namespace: the write
+ * would land there.
  */
 export async function modelManagerAcceptsWriteArguments(
   musterApi: Pick<MusterApi, 'callTool' | 'listTools' | 'describeTool'>,
@@ -145,7 +146,7 @@ export async function modelManagerAcceptsWriteArguments(
   if (!fields?.name || !fields.organization || fields.backend) {
     return false;
   }
-  if (inputs.some(input => !fields[input])) {
+  if ([...inputs, ...Object.keys(place)].some(input => !fields[input])) {
     return false;
   }
   const resolved = await callModelManagerTool<{ namespace: string }>(
@@ -212,7 +213,10 @@ export function createModel(
 }
 
 /** The pages a model write may ask the person to open. */
-const PAGES = { urlElicitation: true, pagePurpose: credentialPagePurpose };
+const modelWriteElicitationOptions = {
+  urlElicitation: true,
+  pagePurpose: credentialPagePurpose,
+};
 
 /**
  * `update_model`: an omitted field keeps the stored value. In mode commit
@@ -229,7 +233,7 @@ export function updateModel(
     MODEL_MANAGER_TOOLS.updateModel,
     args,
     args,
-    PAGES,
+    modelWriteElicitationOptions,
   );
 }
 
@@ -245,7 +249,7 @@ export function setDefaultModel(
     MODEL_MANAGER_TOOLS.setDefaultModel,
     args,
     args,
-    PAGES,
+    modelWriteElicitationOptions,
   );
 }
 
@@ -264,7 +268,7 @@ export function deleteAgentModel(
     MODEL_MANAGER_TOOLS.deleteAgentModel,
     args,
     args,
-    args.dryRun ? undefined : PAGES,
+    args.dryRun ? undefined : modelWriteElicitationOptions,
   );
 }
 
@@ -318,9 +322,11 @@ async function callWithKeyPage<T>(
       tool,
       args,
       args,
-      PAGES,
+      modelWriteElicitationOptions,
     );
   } catch (error) {
+    // A write that asks for no key can still ask to connect GitHub.
+    if (args.requestId === undefined) throw error;
     const cause = error instanceof Error ? error.cause : undefined;
     if (
       cause instanceof MusterInputNotAcceptedError ||

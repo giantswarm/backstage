@@ -302,6 +302,28 @@ describe('EditModelPage', () => {
     expect(screen.getByText(/this one uses Ollama/)).toBeInTheDocument();
   });
 
+  it('shows at once that TLS verification is off', async () => {
+    mockUseResource.mockReturnValue({
+      resource: sonnet({
+        spec: {
+          provider: 'Anthropic',
+          model: 'claude-sonnet-4-5',
+          apiKeySecret: 'kagent-sonnet',
+          apiKeySecretKey: 'ANTHROPIC_API_KEY',
+          tls: { disableVerify: true },
+        },
+      }),
+      isLoading: false,
+      errors: [],
+    });
+    await renderPage();
+
+    expect(screen.getByText(/^More options/).closest('details')).toHaveProperty(
+      'open',
+      true,
+    );
+  });
+
   it('edits a platform model through agent-manager', async () => {
     mockUseResource.mockReturnValue({
       resource: sonnet({
