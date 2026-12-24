@@ -5,7 +5,6 @@ export * from './loginRequestCaller';
 export {
   GithubGrantAuthConnector,
   GithubTokenError,
-  withRedirectBack,
 } from './GithubGrantAuthConnector';
 export type {
   GithubTokenErrorReason,

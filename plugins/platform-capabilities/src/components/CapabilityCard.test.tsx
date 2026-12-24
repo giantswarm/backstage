@@ -38,11 +38,6 @@ import {
   platformCapabilitiesQueryClient,
 } from './Providers';
 
-jest.mock('./connectBounce', () => ({
-  ...jest.requireActual('./connectBounce'),
-  bounceToConnect: jest.fn(),
-}));
-
 /** The words the page never shows on the tab. */
 const MANAGER_WORDS = /reconcile|verify|dry run|inputs on record/i;
 

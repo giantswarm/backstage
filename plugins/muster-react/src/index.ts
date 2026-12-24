@@ -216,6 +216,11 @@ export type {
   SignedIn,
   SignInNoun,
 } from './hooks/useServerSignIn';
+export { useSignInRedirect } from './hooks/useSignInRedirect';
+export type {
+  SignInRedirect,
+  SignInRedirectOptions,
+} from './hooks/useSignInRedirect';
 export { useServerSignInStatus } from './hooks/useServerSignInStatus';
 export type {
   ExplainedStatusText,
@@ -328,6 +333,7 @@ export {
   portalSessionError,
   reloadPage,
 } from './lib/portalSession';
+export { LastSignInAttempt, withPostLoginRedirect } from './lib/signInRedirect';
 export { selectMusterInstallations } from './lib/selectInstallations';
 export type { InventoryView } from './lib/selectInstallations';
 export {
