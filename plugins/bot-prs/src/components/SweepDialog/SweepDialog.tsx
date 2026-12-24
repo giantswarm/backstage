@@ -224,7 +224,17 @@ export function SweepDialog({
         <SweepProgress progress={sweeps.progress} showTeam={teams.length > 1} />
       ) : null}
       {notConnected ? (
-        <ConnectMargeAlert installation={installation} error={notConnected} />
+        <ConnectMargeAlert
+          installation={installation}
+          error={notConnected}
+          onConnected={() => {
+            sweeps
+              .run({ teams, prsByTeam, actions, dryRun: true })
+              .catch(() => {
+                // Shown by the dialog through the runs' own errors.
+              });
+          }}
+        />
       ) : null}
       {sweeps.rateLimitReset ? (
         <RateLimitAlert

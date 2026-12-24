@@ -15,6 +15,7 @@ import {
 import { musterMargeListScopeKey } from '../lib/queryKeys';
 import {
   useBotPrs,
+  useConnectMargeGitHub,
   useMargeMark,
   useMargeServerName,
   useMargeTeamSweeps,
@@ -45,15 +46,19 @@ const callToolWithProgress = (
   {
     installation,
     onProgress,
+    urlElicitation,
   }: {
     installation?: string;
+    urlElicitation?: boolean;
     onProgress: (progress: { progress: number; message?: string }) => void;
   },
 ) => {
   sweepProgress.forEach((message, index) =>
     onProgress({ progress: index + 1, message }),
   );
-  return callTool(name, args, installation);
+  return urlElicitation
+    ? callTool(name, args, installation, { urlElicitation })
+    : callTool(name, args, installation);
 };
 const musterApi = {
   callTool,
@@ -499,6 +504,7 @@ describe('useMargeTeamSweeps', () => {
         dry_run: true,
       },
       'gazelle',
+      { urlElicitation: true },
     );
     await waitFor(() =>
       expect(result.current.runs).toEqual([
@@ -574,6 +580,7 @@ describe('useMargeMark', () => {
         tool: 'developer-portal',
       },
       'gazelle',
+      { urlElicitation: true },
     );
     expect(outcome).toEqual(written);
   });
@@ -600,5 +607,69 @@ describe('useMargeServerName', () => {
     });
 
     expect(result.current).toBe('marge');
+  });
+});
+
+describe('useConnectMargeGitHub', () => {
+  it('asks with URL elicitation, then reads the queue again', async () => {
+    callTool.mockResolvedValue(stored);
+    const queryClient = client();
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
+    const onConnected = jest.fn();
+    const { result } = renderHook(
+      () => useConnectMargeGitHub('gazelle', onConnected),
+      { wrapper: wrapperWith(queryClient) },
+    );
+    expect(callTool).not.toHaveBeenCalled();
+
+    act(() => result.current.connect());
+
+    await waitFor(() => expect(onConnected).toHaveBeenCalledTimes(1));
+    expect(callTool).toHaveBeenCalledWith(
+      'x_marge_list',
+      { repos: ['giantswarm/marge'], refresh: false },
+      'gazelle',
+      { urlElicitation: true },
+    );
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: musterMargeListScopeKey('gazelle'),
+    });
+  });
+
+  it('keeps the queue as it is when the person cancels', async () => {
+    callTool.mockRejectedValue(new Error('You cancelled'));
+    const onConnected = jest.fn();
+    const { result } = renderHook(
+      () => useConnectMargeGitHub('gazelle', onConnected),
+      { wrapper: wrapperWith(client()) },
+    );
+
+    act(() => result.current.connect());
+
+    await waitFor(() =>
+      expect(result.current.error?.message).toBe('You cancelled'),
+    );
+    expect(onConnected).not.toHaveBeenCalled();
+  });
+});
+
+describe('URL elicitation of a run', () => {
+  it.each([
+    [['bumblebee'], true],
+    [['bumblebee', 'atlas'], false],
+  ])('over %j asks: %s', async (teams, asks) => {
+    callTool.mockResolvedValue(live);
+    const { result } = renderHook(() => useMargeTeamSweeps('gazelle'), {
+      wrapper: wrapperWith(client()),
+    });
+
+    await act(async () => {
+      await result.current.run({ teams, actions: 'classify', dryRun: true });
+    });
+
+    expect(callTool).toHaveBeenCalledTimes(teams.length);
+    for (const call of callTool.mock.calls) {
+      expect(Boolean(call[3]?.urlElicitation)).toBe(asks);
+    }
   });
 });
