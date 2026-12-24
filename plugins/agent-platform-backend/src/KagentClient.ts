@@ -40,14 +40,16 @@ import {
   UpdateSessionNameResponseSchema,
   type Session,
   type SessionShare,
-} from './kagent/gen/kagent/api/v1alpha1/sessions_pb';
-import { SystemService } from './kagent/gen/kagent/api/v1alpha1/system_pb';
-import { AgentService } from './kagent/gen/kagent/api/v1alpha1/agents_pb';
+} from './kagent/gen/kagent/api/v1/sessions_pb';
+import { SystemService } from './kagent/gen/kagent/api/v1/system_pb';
+import { AgentService } from './kagent/gen/kagent/api/v1/agents_pb';
 import {
   ErrorContext,
   httpStatusOf,
   isTransportFailure,
   isSocketFailure,
+  isTurnActive,
+  TurnActiveError,
   isUnsupportedOperation,
   isUpstreamError,
   mapConnectError,
@@ -61,11 +63,15 @@ import {
   A2A_EXTENSIONS_HEADER,
   buildHitlResponse,
   HITL_EXTENSION_URI,
+  REQUESTED_A2A_EXTENSIONS,
   readHitlRequest,
   type HitlAnswer,
 } from './kagent/hitl';
 import { A2A_PROTOCOL_VERSION, A2A_VERSION_HEADER } from './kagent/protocol';
-import { createKagentTransport } from './kagent/transport';
+import {
+  createVersionAwareKagentTransport,
+  sessionResponseToJson,
+} from './kagent/v1alpha1';
 
 export {
   isTransportFailure,
@@ -181,6 +187,8 @@ const MAX_TASK_REQUESTS = 100;
 const MAX_SESSION_PAGES = 20;
 // A session has a handful of shares at most; the bound only guards the loop.
 const MAX_SHARE_PAGES = 5;
+/** Pages of {@link PAGE_SIZE} Agents read for their namespaces; the rest are not walked. */
+const MAX_AGENT_PAGES = 20;
 
 /**
  * The header a request id travels in toward the controller route, and back to
@@ -400,7 +408,8 @@ export class KagentClient {
     /** Overridable for tests; see {@link DELETE_SETTLE_RETRY_DELAYS_MS}. */
     private readonly deleteRetryDelaysMs: readonly number[] = DELETE_SETTLE_RETRY_DELAYS_MS,
   ) {
-    this.transport = transport ?? createKagentTransport(installation);
+    this.transport =
+      transport ?? createVersionAwareKagentTransport(installation);
   }
 
   private get sessionService() {
@@ -474,10 +483,10 @@ export class KagentClient {
         break;
       }
     }
-    const listing = toJson(
+    const listing = sessionResponseToJson(
       ListSessionsResponseSchema,
       create(ListSessionsResponseSchema, { sessions }),
-    ) as Record<string, unknown>;
+    );
     return pageToken ? { ...listing, truncated: true } : listing;
   }
 
@@ -513,7 +522,7 @@ export class KagentClient {
           this.callOptions(options),
         );
         for (const session of response.sessions) {
-          const agent = session.agent;
+          const agent = session.agent?.ref;
           if (session.id && agent?.namespace && agent.name) {
             sessions.push({
               id: session.id,
@@ -568,7 +577,7 @@ export class KagentClient {
       options,
     );
     this.remember(response.session);
-    return toJson(GetSessionResponseSchema, response);
+    return sessionResponseToJson(GetSessionResponseSchema, response);
   }
 
   /**
@@ -855,8 +864,7 @@ export class KagentClient {
       }
       const connectError = ConnectError.from(error);
       const isDecision =
-        (SUBSCRIBE_DECISION_CODES.has(connectError.code) ||
-          isUnsupportedOperation(connectError.rawMessage)) &&
+        SUBSCRIBE_DECISION_CODES.has(connectError.code) &&
         !isSocketFailure(connectError);
       if (isDecision) {
         throw this.mapError(
@@ -870,9 +878,11 @@ export class KagentClient {
                 `kagent on installation '${this.installation.name}' did not accept the subscription: ${reason}`,
               ),
             // A task already over: there is nothing left to follow.
-            unsupportedOperation: reason =>
+            failedPrecondition: (reason, refusal) =>
               new ConflictError(
-                `That turn on installation '${this.installation.name}' cannot be followed any more: ${reason}`,
+                isUnsupportedOperation(refusal)
+                  ? `That turn on installation '${this.installation.name}' cannot be followed any more: ${reason}`
+                  : `The kagent API for installation '${this.installation.name}' reported a conflict: ${reason}`,
               ),
           },
           options,
@@ -1190,7 +1200,7 @@ export class KagentClient {
       },
       options,
     );
-    return toJson(UpdateSessionNameResponseSchema, response);
+    return sessionResponseToJson(UpdateSessionNameResponseSchema, response);
   }
 
   /**
@@ -1238,6 +1248,10 @@ export class KagentClient {
           new InputError(
             `kagent on installation '${this.installation.name}' did not accept the share: ${reason}`,
           ),
+        // kagent refuses a read-write share of a Session whose Agent's Harness
+        // runs code from each turn (claude, codex, BYO), or whose Agent is
+        // gone, with a reason written for the person: passed on as it is.
+        failedPrecondition: reason => new ConflictError(reason),
       },
       options,
     );
@@ -1330,27 +1344,43 @@ export class KagentClient {
   async listAgentNamespaces(
     options: KagentRequestOptions,
   ): Promise<{ namespaces: string[] }> {
-    const response = await this.call(
-      () =>
-        this.agentService.listAgents(
-          { namespace: '' },
-          this.callOptions(options),
-        ),
-      // Untraced: a refusal or a controller without the RPC is an answer the
-      // roster expects and reads past; a traced call would log it at `info`.
-      {
-        call: rpcName(AgentService.method.listAgents),
-        endpoint: 'agent list',
-        missingResource: `The kagent API for installation '${this.installation.name}' has no agent list.`,
-      },
-      options,
-    );
+    // Untraced: a refusal or a controller without the RPC is an answer the
+    // roster expects and reads past; a traced call would log it at `info`.
+    const context: ErrorContext = {
+      call: rpcName(AgentService.method.listAgents),
+      endpoint: 'agent list',
+      missingResource: `The kagent API for installation '${this.installation.name}' has no agent list.`,
+    };
     const namespaces = new Set<string>();
-    for (const agent of response.agents) {
-      const namespace = agent.ref?.namespace;
-      if (namespace) {
-        namespaces.add(namespace);
+    let pageToken = '';
+    for (let page = 0; page < MAX_AGENT_PAGES; page += 1) {
+      // A per-iteration copy: the RPC closure must not capture the variable
+      // the loop rewrites.
+      const token = pageToken;
+      const response = await this.call(
+        () =>
+          this.agentService.listAgents(
+            { namespace: '', page: { limit: PAGE_SIZE, pageToken: token } },
+            this.callOptions(options),
+          ),
+        context,
+        options,
+      );
+      for (const agent of response.agents) {
+        const namespace = agent.ref?.namespace;
+        if (namespace) {
+          namespaces.add(namespace);
+        }
       }
+      pageToken = response.page?.nextPageToken ?? '';
+      if (!pageToken) {
+        break;
+      }
+    }
+    if (pageToken) {
+      this.logger.warn(
+        `Read the namespaces of the first ${MAX_AGENT_PAGES * PAGE_SIZE} Agents of installation '${this.installation.name}' only; it has more`,
+      );
     }
     return { namespaces: [...namespaces].sort() };
   }
@@ -1452,7 +1482,7 @@ export class KagentClient {
    */
   private sendContext(rpc: DescMethod): ErrorContext {
     const busy = (reason: string) =>
-      new ConflictError(
+      new TurnActiveError(
         `The agent on installation '${this.installation.name}' is still working on the previous message: ${reason}`,
       );
     return {
@@ -1463,14 +1493,13 @@ export class KagentClient {
         new InputError(
           `The agent on installation '${this.installation.name}' did not accept the message: ${reason}`,
         ),
-      // One active task per session: a second message during a turn is not a
-      // queued reply but a competing one, and the gateway refuses it. A 409 the
-      // composer already explains ("the agent is working").
-      unsupportedOperation: busy,
       // kagent refusing a send it did not take, because the session's runtime
       // cannot take it yet (resumed, its workspace still attaching), is no
       // turn in progress: a 503 the page sends again after kagent's delay.
-      // Every other refusal stays the 409 of a busy session.
+      // One open turn per session: a second message during a turn is not a
+      // queued reply but a competing one, and kagent refuses it with
+      // KAGENT_TURN_ACTIVE. A 409 the composer already explains ("the agent
+      // is working"). Every other refusal is a generic 409.
       failedPrecondition: (reason, error) => {
         const notAccepted = readSendNotAccepted(error);
         if (notAccepted) {
@@ -1479,7 +1508,7 @@ export class KagentClient {
             notAccepted.retryAfterMs,
           );
         }
-        return isUnsupportedOperation(reason)
+        return isTurnActive(error)
           ? busy(reason)
           : new ConflictError(
               `The kagent API for installation '${this.installation.name}' reported a conflict: ${reason}`,
@@ -1631,14 +1660,14 @@ export class KagentClient {
 
   /**
    * The metadata of an A2A call: the bearer, the A2A protocol version and the
-   * HITL extension requested so a confirmation on this turn arrives typed. The
+   * extensions this client reads ({@link REQUESTED_A2A_EXTENSIONS}). The
    * session is addressed in the request, not in metadata.
    */
   private turnHeaders(options: KagentRequestOptions): Record<string, string> {
     return {
       ...bearerHeaders(options),
       [A2A_VERSION_HEADER]: A2A_PROTOCOL_VERSION,
-      [A2A_EXTENSIONS_HEADER]: HITL_EXTENSION_URI,
+      [A2A_EXTENSIONS_HEADER]: REQUESTED_A2A_EXTENSIONS,
     };
   }
 
@@ -1721,7 +1750,7 @@ export class KagentClient {
   }
 
   private remember(session: Session | undefined): AgentRef | undefined {
-    const agent = session?.agent;
+    const agent = session?.agent?.ref;
     if (!session?.id || !agent?.namespace || !agent.name) {
       return undefined;
     }

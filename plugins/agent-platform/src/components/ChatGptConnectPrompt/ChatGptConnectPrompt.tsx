@@ -72,3 +72,43 @@ export function ChatGptConnectPrompt({
     />
   );
 }
+
+export type ChatGptReconnectPromptProps = {
+  isDisconnecting: boolean;
+  /** Why the refused login could not be dropped. */
+  error?: string;
+  /** Drops the refused login; the page then opens the sign-in dialog. */
+  onReconnect: () => void;
+};
+
+/**
+ * The prompt the agent chat shows when ChatGPT refused the login muster holds:
+ * muster still reports it connected, so only the failed turn says so.
+ */
+export function ChatGptReconnectPrompt({
+  isDisconnecting,
+  error,
+  onReconnect,
+}: ChatGptReconnectPromptProps) {
+  return (
+    <Alert
+      status="warning"
+      data-testid="chatgpt-reconnect-prompt"
+      title="ChatGPT refused your login"
+      description={
+        error ??
+        'Reconnect your ChatGPT subscription, then send your message again.'
+      }
+      customActions={
+        <Button
+          size="small"
+          variant="primary"
+          isDisabled={isDisconnecting}
+          onPress={onReconnect}
+        >
+          {isDisconnecting ? 'Disconnecting…' : 'Reconnect'}
+        </Button>
+      }
+    />
+  );
+}

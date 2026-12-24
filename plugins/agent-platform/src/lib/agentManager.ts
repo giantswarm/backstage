@@ -1065,6 +1065,14 @@ export type EgressDestination = {
   credentialKey?: string;
 };
 
+/** Where an EgressPolicy's credential comes from when it is no Secret. */
+export type EgressCredentialProvider = {
+  /** The provider's name as registered with the egress gateway. */
+  name: string;
+  /** The credential at that provider; muster's is `<provider App>/<git|api>`. */
+  path: string;
+};
+
 export type OrganizationEgressPolicyRequest = {
   organization: string;
   public?: boolean;
@@ -1081,7 +1089,14 @@ export type OrganizationEgressPolicyRequest = {
 export type AgentManagerEgressPolicy = {
   name: string;
   namespace: string;
-  destinations: EgressDestination[];
+  destinations: (EgressDestination & {
+    credentialProvider?: EgressCredentialProvider;
+    /** The credential under a path prefix, instead of the destination's. */
+    overrides?: {
+      pathPrefix: string;
+      credentialProvider?: EgressCredentialProvider;
+    }[];
+  })[];
   managedBy?: string;
 };
 

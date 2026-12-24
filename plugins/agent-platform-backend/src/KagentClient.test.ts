@@ -9,8 +9,17 @@ import {
   TURN_PENDING_ERROR_NAME,
 } from './KagentClient';
 import { httpStatusOf, kagentFailureOf } from './kagent/errors';
-import { sendNotAccepted } from './kagent/testing/errorInfo';
-import { A2A_EXTENSIONS_HEADER, HITL_EXTENSION_URI } from './kagent/hitl';
+import {
+  errorInfoDetail,
+  sendNotAccepted,
+  turnActive,
+  withDetails,
+} from './kagent/testing/errorInfo';
+import {
+  A2A_EXTENSIONS_HEADER,
+  HITL_EXTENSION_URI,
+  REQUESTED_A2A_EXTENSIONS,
+} from './kagent/hitl';
 import { A2A_PROTOCOL_VERSION, A2A_VERSION_HEADER } from './kagent/protocol';
 import {
   createFakeController,
@@ -341,6 +350,64 @@ describe('KagentClient against a fake controller', () => {
         namespaces: ['kagent', 'org-a', 'org-b'],
       });
     });
+
+    it('walks every page of the Agents', async () => {
+      const { AgentService } =
+        require('./kagent/gen/kagent/api/v1/agents_pb') as typeof import('./kagent/gen/kagent/api/v1/agents_pb');
+      const tokens: string[] = [];
+      const client = new KagentClient(
+        installation,
+        logger,
+        createRouterTransport(router => {
+          router.service(AgentService, {
+            listAgents: request => {
+              const token = request.page?.pageToken ?? '';
+              tokens.push(token);
+              return token === ''
+                ? {
+                    agents: [{ ref: { namespace: 'org-b', name: 'a' } }],
+                    page: { nextPageToken: 'p2' },
+                  }
+                : { agents: [{ ref: { namespace: 'org-a', name: 'b' } }] };
+            },
+          });
+        }),
+        500,
+        500,
+      );
+
+      await expect(client.listAgentNamespaces(USER)).resolves.toEqual({
+        namespaces: ['org-a', 'org-b'],
+      });
+      expect(tokens).toEqual(['', 'p2']);
+    });
+
+    it('logs that it stopped before the last page of the Agents', async () => {
+      const { AgentService } =
+        require('./kagent/gen/kagent/api/v1/agents_pb') as typeof import('./kagent/gen/kagent/api/v1/agents_pb');
+      const ownLogger = mockServices.logger.mock();
+      const client = new KagentClient(
+        installation,
+        ownLogger,
+        createRouterTransport(router => {
+          router.service(AgentService, {
+            listAgents: () => ({
+              agents: [{ ref: { namespace: 'org-a', name: 'a' } }],
+              page: { nextPageToken: 'more' },
+            }),
+          });
+        }),
+        500,
+        500,
+      );
+
+      await expect(client.listAgentNamespaces(USER)).resolves.toEqual({
+        namespaces: ['org-a'],
+      });
+      expect(ownLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('it has more'),
+      );
+    });
   });
 
   describe('sessions are Session records', () => {
@@ -367,7 +434,7 @@ describe('KagentClient against a fake controller', () => {
 
     it('says a listing cut at the page limit is truncated', async () => {
       const { SessionService } =
-        require('./kagent/gen/kagent/api/v1alpha1/sessions_pb') as typeof import('./kagent/gen/kagent/api/v1alpha1/sessions_pb');
+        require('./kagent/gen/kagent/api/v1/sessions_pb') as typeof import('./kagent/gen/kagent/api/v1/sessions_pb');
       let calls = 0;
       const client = new KagentClient(
         installation,
@@ -413,9 +480,9 @@ describe('KagentClient against a fake controller', () => {
 
       const narrowed = (await client.listSessions(USER, {
         agent: { namespace: 'kagent', name: 'other' },
-      })) as { sessions: { agent: { name: string } }[] };
+      })) as { sessions: { agent: { ref: { name: string } } }[] };
 
-      expect(narrowed.sessions.map(i => i.agent.name)).toEqual(['other']);
+      expect(narrowed.sessions.map(i => i.agent.ref.name)).toEqual(['other']);
     });
 
     it('answers an empty listing without a sessions key, which is an empty list', async () => {
@@ -505,7 +572,7 @@ describe('KagentClient against a fake controller', () => {
 
     it('keeps the token it did not follow when a task read is cut short', async () => {
       const { SessionService } =
-        require('./kagent/gen/kagent/api/v1alpha1/sessions_pb') as typeof import('./kagent/gen/kagent/api/v1alpha1/sessions_pb');
+        require('./kagent/gen/kagent/api/v1/sessions_pb') as typeof import('./kagent/gen/kagent/api/v1/sessions_pb');
       const { A2AService } =
         require('./kagent/gen/a2a_pb') as typeof import('./kagent/gen/a2a_pb');
       let pages = 0;
@@ -515,7 +582,7 @@ describe('KagentClient against a fake controller', () => {
         createRouterTransport(router => {
           router.service(SessionService, {
             getSession: request => ({
-              session: { id: request.sessionId, agent: AGENT },
+              session: { id: request.sessionId, agent: { ref: AGENT } },
             }),
           });
           router.service(A2AService, {
@@ -695,7 +762,9 @@ describe('KagentClient against a fake controller', () => {
         call => call.method === 'SendStreamingMessage',
       )!;
       expect(stream.tenant).toBe('kagent/sre-agent');
-      expect(stream.headers[A2A_EXTENSIONS_HEADER]).toBe(HITL_EXTENSION_URI);
+      expect(stream.headers[A2A_EXTENSIONS_HEADER]).toBe(
+        REQUESTED_A2A_EXTENSIONS,
+      );
       expect(stream.headers[A2A_VERSION_HEADER]).toBe(A2A_PROTOCOL_VERSION);
     });
 
@@ -792,7 +861,7 @@ describe('KagentClient against a fake controller', () => {
       await expect(
         client.sendMessage(id, AGENT, { messageId: 'm2', text: 'again' }, USER),
       ).rejects.toMatchObject({
-        name: 'ConflictError',
+        name: 'TurnActiveError',
         message: expect.stringContaining('still working'),
       });
     });
@@ -947,14 +1016,8 @@ describe('KagentClient against a fake controller', () => {
       });
     });
 
-    it('keeps an active task a 409', async () => {
-      const client = refusingSends(
-        () =>
-          new ConnectError(
-            'session s1 already has an active task',
-            Code.FailedPrecondition,
-          ),
-      );
+    it('reads an open turn from KAGENT_TURN_ACTIVE as a busy 409', async () => {
+      const client = refusingSends(turnActive);
       await expect(
         client.streamMessage(
           's1',
@@ -964,9 +1027,58 @@ describe('KagentClient against a fake controller', () => {
           new AbortController().signal,
         ),
       ).rejects.toMatchObject({
-        name: 'ConflictError',
+        name: 'TurnActiveError',
         message: expect.stringContaining('still working'),
       });
+    });
+
+    it('does not read a busy session from the message text', async () => {
+      const client = refusingSends(
+        () =>
+          new ConnectError(
+            'session s1 already has an active task',
+            Code.FailedPrecondition,
+          ),
+      );
+      const error = await client
+        .sendMessage('s1', AGENT, { messageId: 'm1', text: 'x' }, USER)
+        .catch((e: unknown) => e);
+      expect(error).toMatchObject({
+        name: 'ConflictError',
+        message: expect.stringContaining('reported a conflict'),
+      });
+      expect((error as Error).message).not.toContain('still working');
+    });
+  });
+
+  describe('sharing a session', () => {
+    const SHARE_REFUSAL =
+      "This Session cannot be shared: its agent runs code from each turn, which would then run with the next person's credentials. Ask the others to start a Session of their own.";
+
+    it('passes on kagent’s refusal of a read-write share of a claude or codex Session as a 409', async () => {
+      const { SessionService } =
+        require('./kagent/gen/kagent/api/v1/sessions_pb') as typeof import('./kagent/gen/kagent/api/v1/sessions_pb');
+      const client = new KagentClient(
+        installation,
+        logger,
+        createRouterTransport(router => {
+          router.service(SessionService, {
+            createSessionShare() {
+              throw new ConnectError(SHARE_REFUSAL, Code.FailedPrecondition);
+            },
+          });
+        }),
+        500,
+        500,
+      );
+      const error = await client
+        .createSessionShare('s1', { permission: 'read-write' }, USER)
+        .catch((e: unknown) => e);
+      expect(error).toMatchObject({
+        name: 'ConflictError',
+        message: SHARE_REFUSAL,
+      });
+      expect(httpStatusOf(error as Error)).toBe(409);
     });
   });
 
@@ -1020,7 +1132,9 @@ describe('KagentClient against a fake controller', () => {
       const call = fake.calls.find(c => c.method === 'SubscribeToTask')!;
       expect(call.tenant).toBe('kagent/sre-agent');
       expect(call.headers.authorization).toBe('Bearer user-token');
-      expect(call.headers[A2A_EXTENSIONS_HEADER]).toBe(HITL_EXTENSION_URI);
+      expect(call.headers[A2A_EXTENSIONS_HEADER]).toBe(
+        REQUESTED_A2A_EXTENSIONS,
+      );
       expect(call.headers[A2A_VERSION_HEADER]).toBe(A2A_PROTOCOL_VERSION);
       await streaming;
     });
@@ -1154,9 +1268,12 @@ describe('KagentClient against a fake controller', () => {
 
     it('throws a turn kagent will not follow any more as a 409', async () => {
       const { client } = build({
-        subscribeError: new ConnectError(
-          'unsupported operation: task is in a terminal state',
-          Code.Unknown,
+        subscribeError: withDetails(
+          new ConnectError(
+            'task in a terminal state "TASK_STATE_COMPLETED": this operation is not supported',
+            Code.FailedPrecondition,
+          ),
+          errorInfoDetail({ reason: 'UNSUPPORTED_OPERATION' }),
         ),
       });
 
@@ -1168,7 +1285,10 @@ describe('KagentClient against a fake controller', () => {
           USER,
           new AbortController().signal,
         ),
-      ).rejects.toMatchObject({ name: 'ConflictError' });
+      ).rejects.toMatchObject({
+        name: 'ConflictError',
+        message: expect.stringContaining('cannot be followed any more'),
+      });
     });
   });
 
@@ -1288,7 +1408,9 @@ describe('KagentClient against a fake controller', () => {
         .filter(call => call.method === 'SendMessage')
         .at(-1)!;
       expect(send.tenant).toBe('kagent/sre-agent');
-      expect(send.headers[A2A_EXTENSIONS_HEADER]).toBe(HITL_EXTENSION_URI);
+      expect(send.headers[A2A_EXTENSIONS_HEADER]).toBe(
+        REQUESTED_A2A_EXTENSIONS,
+      );
       expect(send.headers[A2A_VERSION_HEADER]).toBe(A2A_PROTOCOL_VERSION);
     });
 
@@ -1338,7 +1460,9 @@ describe('KagentClient against a fake controller', () => {
         .filter(call => call.method === 'SendStreamingMessage')
         .at(-1)!;
       expect(stream.tenant).toBe('kagent/sre-agent');
-      expect(stream.headers[A2A_EXTENSIONS_HEADER]).toBe(HITL_EXTENSION_URI);
+      expect(stream.headers[A2A_EXTENSIONS_HEADER]).toBe(
+        REQUESTED_A2A_EXTENSIONS,
+      );
       expect(stream.headers[A2A_VERSION_HEADER]).toBe(A2A_PROTOCOL_VERSION);
 
       // The controller recorded the resume against the same task, with the
@@ -1520,7 +1644,7 @@ describe('KagentClient against a fake controller', () => {
         createRouterTransport(router => {
           router.service(
             (
-              require('./kagent/gen/kagent/api/v1alpha1/sessions_pb') as typeof import('./kagent/gen/kagent/api/v1alpha1/sessions_pb')
+              require('./kagent/gen/kagent/api/v1/sessions_pb') as typeof import('./kagent/gen/kagent/api/v1/sessions_pb')
             ).SessionService,
             {
               deleteSession(request) {
@@ -1587,7 +1711,7 @@ describe('KagentClient against a fake controller', () => {
         createRouterTransport(router => {
           router.service(
             (
-              require('./kagent/gen/kagent/api/v1alpha1/sessions_pb') as typeof import('./kagent/gen/kagent/api/v1alpha1/sessions_pb')
+              require('./kagent/gen/kagent/api/v1/sessions_pb') as typeof import('./kagent/gen/kagent/api/v1/sessions_pb')
             ).SessionService,
             {
               listSessions(_request, context) {
@@ -1627,7 +1751,7 @@ describe('KagentClient against a fake controller', () => {
 
     describe('an upstream failure carries its call for the router to log once', () => {
       const { SessionService } =
-        require('./kagent/gen/kagent/api/v1alpha1/sessions_pb') as typeof import('./kagent/gen/kagent/api/v1alpha1/sessions_pb');
+        require('./kagent/gen/kagent/api/v1/sessions_pb') as typeof import('./kagent/gen/kagent/api/v1/sessions_pb');
       const { A2AService } =
         require('./kagent/gen/a2a_pb') as typeof import('./kagent/gen/a2a_pb');
 
@@ -1712,7 +1836,7 @@ describe('KagentClient against a fake controller', () => {
           createRouterTransport(router => {
             router.service(SessionService, {
               getSession: request => ({
-                session: { id: request.sessionId, agent: AGENT },
+                session: { id: request.sessionId, agent: { ref: AGENT } },
               }),
             });
             router.service(A2AService, {
@@ -1899,7 +2023,7 @@ describe('KagentClient against a fake controller', () => {
         createRouterTransport(router => {
           router.service(
             (
-              require('./kagent/gen/kagent/api/v1alpha1/system_pb') as typeof import('./kagent/gen/kagent/api/v1alpha1/system_pb')
+              require('./kagent/gen/kagent/api/v1/system_pb') as typeof import('./kagent/gen/kagent/api/v1/system_pb')
             ).SystemService,
             {
               getCurrentUser() {

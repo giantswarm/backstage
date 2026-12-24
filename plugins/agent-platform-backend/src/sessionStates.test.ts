@@ -513,7 +513,7 @@ describe('SessionStateReader — what counts as a shortfall', () => {
       return {
         id,
         creator: 'dev@lab.local',
-        agent: { namespace: 'kagent', name: 'sre-agent' },
+        agent: { ref: { namespace: 'kagent', name: 'sre-agent' } },
         state: 'RUNTIME_STATE_SUSPENDED',
         createdAt: '2026-09-11T00:00:00Z',
         updatedAt: '2026-09-11T01:00:00Z',

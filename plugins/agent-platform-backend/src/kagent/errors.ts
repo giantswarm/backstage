@@ -1,18 +1,22 @@
 import { LoggerService } from '@backstage/backend-plugin-api';
 import {
   ConflictError,
+  CustomErrorBase,
   InputError,
   NotAllowedError,
   NotFoundError,
 } from '@backstage/errors';
 import type { DescMethod } from '@bufbuild/protobuf';
-import { BinaryReader, WireType } from '@bufbuild/protobuf/wire';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { errorCode } from '@giantswarm/backstage-plugin-gs-node';
 import {
   INSTALLATION_AUTHENTICATION_ERROR_NAME,
   InstallationAuthenticationError,
 } from '../installationAuthenticationError';
+import {
+  ErrorInfoSchema,
+  type ErrorInfo,
+} from './gen/google/rpc/error_details_pb';
 
 /**
  * kagent answered (or was reachable) and then failed: an `Internal`, an
@@ -78,6 +82,9 @@ export type UpstreamReason = 'timeout' | 'unavailable' | 'server-error';
 /** Name of the error for a send kagent did not take and asks to retry. */
 export const SEND_NOT_ACCEPTED_ERROR_NAME = 'SendNotAcceptedError';
 
+/** Name of the error for a send refused while an earlier turn is open. */
+export const TURN_ACTIVE_ERROR_NAME = 'TurnActiveError';
+
 /** The HTTP status `MiddlewareFactory.error()` answers a mapped error with. */
 export function httpStatusOf(error: Error): number {
   switch (error.name) {
@@ -91,6 +98,7 @@ export function httpStatusOf(error: Error): number {
     case 'NotFoundError':
       return 404;
     case 'ConflictError':
+    case TURN_ACTIVE_ERROR_NAME:
       return 409;
     case 'ServiceUnavailableError':
     case SEND_NOT_ACCEPTED_ERROR_NAME:
@@ -250,12 +258,6 @@ export interface ErrorContext {
    * otherwise. The error is there for the details kagent attaches.
    */
   failedPrecondition?: (reason: string, error: ConnectError) => Error;
-  /**
-   * What an `Unimplemented`/`Unknown` failure carrying an A2A *unsupported
-   * operation* means for this call. The A2A gateway reports "the session
-   * already has an active task" that way; only the send paths care.
-   */
-  unsupportedOperation?: (reason: string) => Error;
 }
 
 /**
@@ -267,8 +269,7 @@ export interface ErrorContext {
  *   `AuthenticationError`, which means the portal refused the session token.
  * - `NotFound` is kagent saying the resource is gone (or somebody else's): 404
  *   with the endpoint's own wording. `Unimplemented` is a controller that
- *   predates the RPC — unless the message names an A2A unsupported operation,
- *   which a2a-go reports under that code.
+ *   predates the RPC.
  * - `InvalidArgument` is a rejected request; each caller says what that means.
  * - `AlreadyExists` / `FailedPrecondition` / `Aborted` are conflicts.
  * - `DeadlineExceeded` / `Canceled` is a timeout. A send verifies that its
@@ -339,9 +340,6 @@ export function mapConnectError(
     case Code.NotFound:
       return new NotFoundError(context.missingResource);
     case Code.Unimplemented:
-      if (context.unsupportedOperation && isUnsupportedOperation(reason)) {
-        return context.unsupportedOperation(reason);
-      }
       return new NotFoundError(
         `The kagent API for installation '${installationName}' has no ${context.endpoint} endpoint; it is probably running a version that predates it.`,
       );
@@ -384,9 +382,6 @@ export function mapConnectError(
         'unavailable',
       );
     default:
-      if (context.unsupportedOperation && isUnsupportedOperation(reason)) {
-        return context.unsupportedOperation(reason);
-      }
       logger.debug(
         `kagent API returned an error for installation '${installationName}'`,
         { code: Code[connectError.code], error: reason },
@@ -434,13 +429,46 @@ function logDenial(
   );
 }
 
+/** The `ErrorInfo` domain of an A2A error (A2A 1.0, section 10.6). */
+const A2A_ERROR_DOMAIN = 'a2a-protocol.org';
+
+function a2aErrorInfosOf(error: ConnectError): ErrorInfo[] {
+  return errorInfosOf(error).filter(info => info.domain === A2A_ERROR_DOMAIN);
+}
+
 /**
- * Whether an A2A failure message is an *unsupported operation*, as a2a-go
- * reports it: the gateway's "one active task per instance" refusal of a send,
- * or a subscription to a task already over.
+ * Whether A2A refused the call with its `UnsupportedOperationError`: gRPC
+ * `FailedPrecondition` with the `ErrorInfo` reason `UNSUPPORTED_OPERATION`.
  */
-export function isUnsupportedOperation(reason: string): boolean {
-  return /already has an active task|unsupported operation/i.test(reason);
+export function isUnsupportedOperation(error: ConnectError): boolean {
+  return a2aErrorInfosOf(error).some(
+    info => info.reason === 'UNSUPPORTED_OPERATION',
+  );
+}
+
+/** kagent's `ErrorInfo` metadata reason for a send refused during an open turn. */
+export const TURN_ACTIVE_REASON = 'KAGENT_TURN_ACTIVE';
+
+/**
+ * Whether kagent refused a send because an earlier turn of the session is
+ * still open: `FailedPrecondition` with an A2A `ErrorInfo` whose metadata
+ * carries `reason: KAGENT_TURN_ACTIVE`. Decided by that reason alone; the
+ * message is a generic conflict.
+ */
+export function isTurnActive(error: ConnectError): boolean {
+  return a2aErrorInfosOf(error).some(
+    info => info.metadata.reason === TURN_ACTIVE_REASON,
+  );
+}
+
+/**
+ * A send refused because an earlier turn of the session is open: a 409.
+ * `statusCode` is what `MiddlewareFactory.error()` answers with for a name it
+ * does not know.
+ */
+export class TurnActiveError extends CustomErrorBase {
+  override name = TURN_ACTIVE_ERROR_NAME;
+  readonly statusCode = 409;
 }
 
 /** kagent's `ErrorInfo` metadata reason for a send it did not take. */
@@ -478,73 +506,30 @@ export function retryAfterMsOf(error: unknown): number | undefined {
   return typeof value === 'number' ? value : undefined;
 }
 
-/** The type of the `google.rpc.ErrorInfo` detail, as Connect reads it. */
-const ERROR_INFO_TYPE = 'google.rpc.ErrorInfo';
-
-/** A decoded `google.rpc.ErrorInfo`: `reason` = 1, `domain` = 2, `metadata` = 3. */
-interface ErrorInfo {
-  reason: string;
-  domain: string;
-  metadata: Record<string, string>;
+/** The `google.rpc.ErrorInfo` details of a Connect failure. */
+export function errorInfosOf(error: ConnectError): ErrorInfo[] {
+  return error.findDetails(ErrorInfoSchema);
 }
 
 /**
- * The `google.rpc.ErrorInfo` details of a Connect failure. Decoded by hand:
- * three fields, against generating the googleapis protos for one message.
- * A detail that does not decode is skipped.
+ * A `google.rpc.ErrorInfo` detail as kagent's A2A gateway attaches it to a
+ * gRPC status (a2a-go's `ToGRPCError`): the A2A reason, the A2A domain, and
+ * kagent's own reason and hints in `metadata`.
  */
-export function errorInfosOf(error: ConnectError): ErrorInfo[] {
-  const infos: ErrorInfo[] = [];
-  for (const detail of error.details) {
-    if (!('type' in detail) || detail.type !== ERROR_INFO_TYPE) {
-      continue;
-    }
-    try {
-      infos.push(decodeErrorInfo(detail.value));
-    } catch {
-      // Not an ErrorInfo after all; nothing to read from it.
-    }
-  }
-  return infos;
-}
-
-function decodeErrorInfo(bytes: Uint8Array): ErrorInfo {
-  const info: ErrorInfo = { reason: '', domain: '', metadata: {} };
-  const reader = new BinaryReader(bytes);
-  while (reader.pos < reader.len) {
-    const [field, wireType] = reader.tag();
-    if (field === 1 && wireType === WireType.LengthDelimited) {
-      info.reason = reader.string();
-    } else if (field === 2 && wireType === WireType.LengthDelimited) {
-      info.domain = reader.string();
-    } else if (field === 3 && wireType === WireType.LengthDelimited) {
-      const entry = new BinaryReader(reader.bytes());
-      let key = '';
-      let value = '';
-      while (entry.pos < entry.len) {
-        const [entryField, entryWireType] = entry.tag();
-        if (entryField === 1 && entryWireType === WireType.LengthDelimited) {
-          key = entry.string();
-        } else if (
-          entryField === 2 &&
-          entryWireType === WireType.LengthDelimited
-        ) {
-          value = entry.string();
-        } else {
-          entry.skip(entryWireType);
-        }
-      }
-      info.metadata[key] = value;
-    } else {
-      reader.skip(wireType);
-    }
-  }
-  return info;
+export function errorInfoDetail(info: {
+  reason: string;
+  domain?: string;
+  metadata?: Record<string, string>;
+}) {
+  return {
+    desc: ErrorInfoSchema,
+    value: { ...info, domain: info.domain ?? A2A_ERROR_DOMAIN },
+  };
 }
 
 /**
  * Whether kagent refused a send without taking its input, and the retry
- * delay it asks for. kagent (1.34) answers `FailedPrecondition` with an A2A
+ * delay it asks for. kagent answers `FailedPrecondition` with an A2A
  * `ErrorInfo` whose metadata carries `reason: KAGENT_SEND_NOT_ACCEPTED` and
  * `retryAfterMs`; the reason decides. Only when no `ErrorInfo` arrived at all
  * (a proxy that drops the details) does kagent's message stand in for it.
@@ -556,7 +541,7 @@ export function readSendNotAccepted(
   if (infos.length === 0) {
     return /input was not accepted/i.test(error.rawMessage) ? {} : undefined;
   }
-  const info = infos.find(
+  const info = a2aErrorInfosOf(error).find(
     candidate => candidate.metadata.reason === SEND_NOT_ACCEPTED_REASON,
   );
   if (!info) {

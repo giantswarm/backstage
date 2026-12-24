@@ -195,11 +195,18 @@ jest.mock('../../hooks/useEgressRemedy', () => ({
 // mounted here. Idle (no ChatGPT model) unless a test says otherwise.
 // A store, so a test can connect the person while the page is mounted.
 const mockUseChatGptConnection = jest.fn();
+const mockDisconnectChatGpt = jest.fn();
 const mockChatGptListeners = new Set<() => void>();
 function setChatGpt(value: unknown) {
   mockUseChatGptConnection.mockReturnValue(value);
   act(() => mockChatGptListeners.forEach(listener => listener()));
 }
+const mockUseAgentProviderApps = jest.fn();
+jest.mock('../../hooks/useAgentProviderApps', () => ({
+  useAgentProviderApps: (...args: unknown[]) =>
+    mockUseAgentProviderApps(...args),
+}));
+
 jest.mock('../../hooks/useChatGptConnection', () => {
   const { useSyncExternalStore } = jest.requireActual('react');
   return {
@@ -220,6 +227,8 @@ const NO_CHATGPT = {
   modelConfigRead: 'read',
   blocksTurn: false,
   isLoading: false,
+  disconnect: mockDisconnectChatGpt,
+  isDisconnecting: false,
 };
 const CHATGPT_NOT_CONNECTED = {
   isPersonalModel: true,
@@ -227,6 +236,8 @@ const CHATGPT_NOT_CONNECTED = {
   modelConfigRead: 'read',
   blocksTurn: true,
   isLoading: false,
+  disconnect: mockDisconnectChatGpt,
+  isDisconnecting: false,
 };
 const CHATGPT_CONNECTED = {
   isPersonalModel: true,
@@ -234,6 +245,8 @@ const CHATGPT_CONNECTED = {
   modelConfigRead: 'read',
   blocksTurn: false,
   isLoading: false,
+  disconnect: mockDisconnectChatGpt,
+  isDisconnecting: false,
 };
 
 // The ChatGPT row's dialog reads muster, which is not mounted: its props are
@@ -2260,7 +2273,7 @@ describe('SessionDetailPage', () => {
       const conflict = new Error(
         "The agent on installation 'gazelle' is still working on the previous message",
       );
-      conflict.name = 'ConflictError';
+      conflict.name = 'TurnActiveError';
 
       it('explains the 409 and offers to cancel that turn', async () => {
         mockUseSessionDetail.mockReturnValue({
@@ -2290,6 +2303,20 @@ describe('SessionDetailPage', () => {
           screen.getByText('Stop the turn', { selector: 'button, button *' }),
         );
         expect(mockCancelTask).toHaveBeenCalledWith('task-9');
+      });
+
+      it('reports another conflict in its own words, with no turn to stop', async () => {
+        const lost = new Error(
+          'Session runtime cannot be recovered; start another conversation',
+        );
+        lost.name = 'ConflictError';
+        mockUseSendMessage.mockReturnValue(idleSend({ error: lost }));
+        await render();
+
+        expect(screen.getByText('Message not sent')).toBeInTheDocument();
+        expect(
+          screen.queryByText(/still working on the previous turn/),
+        ).not.toBeInTheDocument();
       });
 
       it('still reports any other failure as a failed send', async () => {
@@ -3018,6 +3045,76 @@ describe('SessionDetailPage', () => {
       expect(mockChatGptDialog).toHaveBeenLastCalledWith(
         expect.objectContaining({ isOpen: true }),
       );
+    });
+
+    describe('whose login ChatGPT refused', () => {
+      const refusedView = {
+        ...settledView,
+        tasks: [
+          {
+            id: 'refused-turn',
+            status: {
+              state: 'failed',
+              message: {
+                kind: 'message',
+                messageId: 'm1',
+                role: 'agent',
+                parts: [
+                  { kind: 'text', text: 'unexpected status 401 Unauthorized' },
+                ],
+                metadata: {
+                  'kagent.dev/a2a/failure-reason': 'connection_required',
+                },
+              },
+            },
+          },
+        ],
+      };
+      const prompt = () => screen.queryByTestId('chatgpt-reconnect-prompt');
+
+      it('drops the login, then opens the sign-in, and still takes a message', async () => {
+        mockUseSessionDetail.mockReturnValue(refusedView);
+        mockUseChatGptConnection.mockReturnValue(CHATGPT_CONNECTED);
+        await render();
+
+        expect(prompt()).toBeInTheDocument();
+        expect(composer()).toBeEnabled();
+
+        await userEvent.click(
+          screen.getByRole('button', { name: 'Reconnect' }),
+        );
+        expect(mockDisconnectChatGpt).toHaveBeenCalledTimes(1);
+        expect(mockChatGptDialog).toHaveBeenLastCalledWith(
+          expect.objectContaining({ isOpen: false }),
+        );
+
+        setChatGpt(CHATGPT_NOT_CONNECTED);
+        expect(mockChatGptDialog).toHaveBeenLastCalledWith(
+          expect.objectContaining({ isOpen: true }),
+        );
+
+        setChatGpt(CHATGPT_CONNECTED);
+        expect(prompt()).not.toBeInTheDocument();
+        expect(composer()).toBeEnabled();
+      });
+
+      it('says why the login could not be dropped', async () => {
+        mockUseSessionDetail.mockReturnValue(refusedView);
+        mockUseChatGptConnection.mockReturnValue({
+          ...CHATGPT_CONNECTED,
+          error: 'Sign-out request failed: timeout',
+        });
+        await render();
+
+        expect(prompt()).toHaveTextContent('Sign-out request failed: timeout');
+      });
+
+      it('shows no prompt when the model is not a ChatGPT login', async () => {
+        mockUseSessionDetail.mockReturnValue(refusedView);
+        await render();
+
+        expect(prompt()).not.toBeInTheDocument();
+      });
     });
 
     it('sends what was typed once the person is connected', async () => {
@@ -4494,7 +4591,9 @@ describe('SessionDetailPage', () => {
       ],
     });
 
-    function withWorkspace() {
+    function withWorkspace(
+      names: { providers?: string[] } = { providers: ['github'] },
+    ) {
       mockUseSessionDetail.mockReturnValue({
         ...loadedView,
         detail: {
@@ -4504,7 +4603,7 @@ describe('SessionDetailPage', () => {
             workspace: {
               volumeHandle: 'fs-1::docs',
               fetched: ['giantswarm/devctl'],
-              providers: ['github'],
+              ...names,
             },
           },
         },
@@ -4522,6 +4621,7 @@ describe('SessionDetailPage', () => {
     }
 
     beforeEach(() => {
+      mockUseAgentProviderApps.mockReturnValue({ apps: [], isLoading: false });
       mockWorkspaceInstallations.mockClear();
       mockUseWorkspaceDetail.mockReset();
       mockUseWorkspaceDetail.mockReturnValue({
@@ -4581,6 +4681,56 @@ describe('SessionDetailPage', () => {
       ).toBeVisible();
       expect(within(drawer).getByText('Acting as you on')).toBeVisible();
       expect(within(drawer).getByText('github')).toBeVisible();
+    });
+
+    describe('on kagent 2, whose Session names no provider', () => {
+      async function openDrawer() {
+        withWorkspace({});
+        await renderWithWorkspaces();
+        await userEvent.click(
+          screen.getByRole('button', { name: /^Workspace/ }),
+        );
+        return within(screen.getByRole('dialog'));
+      }
+
+      it('lists what the agent reaches with the person’s login, and what is not connected', async () => {
+        mockUseAgentProviderApps.mockReturnValue({
+          apps: [
+            { name: 'github', status: 'connected' },
+            { name: 'gitlab', status: 'auth_required' },
+          ],
+          isLoading: false,
+        });
+        const drawer = await openDrawer();
+
+        expect(drawer.getByText('Acting as you on')).toBeVisible();
+        expect(
+          drawer.getByText('github, gitlab (not connected)'),
+        ).toBeVisible();
+        expect(mockUseAgentProviderApps).toHaveBeenLastCalledWith('gazelle', {
+          namespace: 'kagent',
+          name: 'issue-tracker',
+        });
+      });
+
+      it('says why when it could not be read', async () => {
+        mockUseAgentProviderApps.mockReturnValue({
+          apps: [],
+          isLoading: false,
+          failure: 'agent not found',
+        });
+        const drawer = await openDrawer();
+
+        expect(
+          drawer.getByText('This could not be read: agent not found'),
+        ).toBeVisible();
+      });
+
+      it('shows no section for an agent that uses none', async () => {
+        const drawer = await openDrawer();
+
+        expect(drawer.queryByText('Acting as you on')).not.toBeInTheDocument();
+      });
     });
 
     it('tells the workspace’s last sync and fetched repositories in a tooltip on hover, gone once the drawer opens', async () => {

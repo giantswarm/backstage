@@ -14,7 +14,8 @@ client lives here.
 
 On the kagent API v2 line a chat session is a **`Session`** — one
 conversation of one person with one `Agent` (which names its `Harness`) — held
-in the controller's database and served over gRPC (`kagent.api.v1alpha1.*`), with
+in the controller's database and served over gRPC (`kagent.api.v1.*`, or
+`kagent.api.v1alpha1.*` on kagent 1.x, see `src/kagent/v1alpha1.ts`), with
 the turns on the A2A v1 service (`lf.a2a.v1.A2AService`). None of that is a
 Kubernetes resource, so the Kubernetes proxy the rest of the plugin uses cannot
 reach it, and:
@@ -167,16 +168,17 @@ and refreshed in the background; the route never waits for a probe.
 The distinction matters because the frontend **silences** one and **surfaces** the
 other, and getting it wrong makes a broken kagent look like an empty account.
 
-| Connect outcome                                                  | Error                             | HTTP | Frontend treats as                        |
-| ---------------------------------------------------------------- | --------------------------------- | ---- | ----------------------------------------- |
-| socket-level cause: DNS, refused, reset, TLS                     | `NotFoundError`                   | 404  | not deployed here — **silent**            |
-| `NotFound` (gone, or somebody else's); `Unimplemented`           | `NotFoundError`                   | 404  | not deployed here — **silent**            |
-| `Unauthenticated`                                                | `InstallationAuthenticationError` | 401  | read failure — reported, in its own words |
-| `PermissionDenied`                                               | `NotAllowedError`                 | 403  | read failure — reported                   |
-| `InvalidArgument`                                                | `InputError`                      | 400  | rejected request — reported               |
-| `AlreadyExists`, `FailedPrecondition`, `Aborted`, an active task | `ConflictError`                   | 409  | conflict — reported                       |
-| `DeadlineExceeded` on a send                                     | 202 `pending`                     | 202  | still running — poll                      |
-| `Unavailable` without a socket cause, `Internal`, `Unknown`      | `UpstreamError`                   | 500  | read failure — reported                   |
+| Connect outcome                                             | Error                             | HTTP | Frontend treats as                        |
+| ----------------------------------------------------------- | --------------------------------- | ---- | ----------------------------------------- |
+| socket-level cause: DNS, refused, reset, TLS                | `NotFoundError`                   | 404  | not deployed here — **silent**            |
+| `NotFound` (gone, or somebody else's); `Unimplemented`      | `NotFoundError`                   | 404  | not deployed here — **silent**            |
+| `Unauthenticated`                                           | `InstallationAuthenticationError` | 401  | read failure — reported, in its own words |
+| `PermissionDenied`                                          | `NotAllowedError`                 | 403  | read failure — reported                   |
+| `InvalidArgument`                                           | `InputError`                      | 400  | rejected request — reported               |
+| `FailedPrecondition` on a send, reason `KAGENT_TURN_ACTIVE` | `TurnActiveError`                 | 409  | still working — offers to stop the turn   |
+| any other `FailedPrecondition`; `AlreadyExists`, `Aborted`  | `ConflictError`                   | 409  | conflict — reported                       |
+| `DeadlineExceeded` on a send                                | 202 `pending`                     | 202  | still running — poll                      |
+| `Unavailable` without a socket cause, `Internal`, `Unknown` | `UpstreamError`                   | 500  | read failure — reported                   |
 
 `InstallationAuthenticationError` is not Backstage's `AuthenticationError`: the
 portal's backend answers that name when it refuses the person's session token

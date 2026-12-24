@@ -3326,7 +3326,8 @@ popover show no cost at all: no "–", no "n/a", no empty slot.
   no cost shows, never `$0.00`.
 
 - **A session on a subscription shows no cost.** A model whose ModelConfig is a
-  ChatGPT login (`spec.openAI.credentialType: chatgptOAuth`, the person's own
+  ChatGPT login (`spec.openAI.baseUrl` is the ChatGPT Codex backend on kagent
+  2.0, `spec.openAI.credentialType` is `chatgptOAuth` on 1.x; the person's own
   or the installation's) is paid for by the subscription, not per token. A
   gateway price for its model, or a runtime's API-equivalent figure, is not
   what it costs. While the agent or its ModelConfig is still being read, no
@@ -3383,8 +3384,12 @@ The numerator is `buildTimeline`'s `context`, read by `readUsageReport`:
 - The newest turn with a figure wins as soon as its first call reports, so the
   indicator moves mid-turn on the API v2 line. Delegated agents' nested usage is
   excluded.
-- The claude Harness writes one bag per turn, summed over its calls
-  (`numTurns`, with `costUsd`). Only a bag with `numTurns` exactly 1 is one
+- A task's usage extension (`https://kagent.dev/extensions/usage/v1`) is the
+  total of all its calls. It replaces the task's bags in the token counts, and
+  a turn that reports nothing else (the claude and codex Harnesses on kagent
+  2.0) counts as "Not reported" here.
+- On kagent 1.x the claude Harness writes one bag per turn, summed over its
+  calls (`numTurns`, with `costUsd`). Only a bag with `numTurns` exactly 1 is one
   call's; any other, a missing or malformed count included, counts as "Not
   reported", and the chip shows the model's name.
 
@@ -3846,9 +3851,13 @@ The unary routes remain for other callers, and their verify-not-report contract
 is what a cut stream degrades to. The page sends messages over
 `…/messages/stream` and answers over `…/answer/stream`.
 
-**A 409 is explained**: the client raises `ConflictError`, and the page says the
-session is still working on the previous turn and offers to cancel the poll's
-newest task. The refused text returns to the box.
+**A send during an open turn is explained**: kagent refuses it with
+`FailedPrecondition` and a `google.rpc.ErrorInfo` whose metadata carries
+`reason: KAGENT_TURN_ACTIVE`, and the backend answers a **409**
+`TurnActiveError`. The page says the session is still working on the previous
+turn and offers to cancel the poll's newest task. The refused text returns to
+the box. kagent 1.x gives no such reason, so there its `resource conflict` is
+read as one. Any other 409 is a `ConflictError`, shown in kagent's own words.
 
 **A send kagent did not take yet is sent again.** While a suspended session's
 runtime is resumed (its workspace volume attached again), kagent refuses a
@@ -3857,7 +3866,7 @@ whose metadata carries `reason: KAGENT_SEND_NOT_ACCEPTED` and `retryAfterMs`
 (giantswarm/giantswarm#39928). The send context (`KagentClient.sendContext`)
 reads that detail and answers a **503** `SendNotAcceptedError` with
 `Retry-After` and `retryAfterMs` in the body, logged at `info`
-(`kagentErrorHandler`); every other `FailedPrecondition` on a send stays the 409. The client names it `SendNotAcceptedError`, never `ConflictError` nor a
+(`kagentErrorHandler`); every other `FailedPrecondition` on a send stays a 409. The client names it `SendNotAcceptedError`, never `ConflictError` nor a
 transport failure to verify. `useSendMessage` sends the same message again
 (`lib/sendRetry.ts`): after 1, 2, 4, then 8 s, or kagent's delay when longer,
 for up to 45 s from the first try. Meanwhile the working row says "The agent's

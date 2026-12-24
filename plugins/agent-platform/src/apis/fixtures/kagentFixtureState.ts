@@ -36,6 +36,7 @@ import {
   ANSWER_NOT_ACCEPTED_MESSAGE,
   SEND_NOT_ACCEPTED_MESSAGE,
   sendNotAcceptedError,
+  TURN_ACTIVE_ERROR_NAME,
 } from '../KagentApiClient';
 import { sessionRecordOf } from './agentPlatformFixtureData';
 import { FIXTURE_USER } from './fixtureIdentity';
@@ -626,7 +627,7 @@ export class KagentFixtureState {
       record: {
         id: session.id,
         creator: FIXTURE_USER.sub,
-        agent: { ...session.agent },
+        agent: { ref: { ...session.agent } },
         state: 'RUNTIME_STATE_READY',
         createdAt: at,
         updatedAt: at,
@@ -836,9 +837,12 @@ export class KagentFixtureState {
         );
       });
     if (busy) {
-      throw kagentError(
-        409,
-        `The agent on installation '${installation}' is still working on the previous message: AgentInstance ${session.record.id} already has an active task: conflict`,
+      throw Object.assign(
+        kagentError(
+          409,
+          `The agent on installation '${installation}' is still working on the previous message: resource conflict`,
+        ),
+        { name: TURN_ACTIVE_ERROR_NAME },
       );
     }
   }

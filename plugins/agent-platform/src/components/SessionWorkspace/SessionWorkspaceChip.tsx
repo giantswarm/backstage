@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { Link } from '@backstage/core-components';
 import {
@@ -22,6 +22,8 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useWorkspaceDetail } from '../../hooks/useWorkspaceActions';
+import { SessionProviders } from './SessionProviders';
+import { Section } from './Section';
 import type { SessionWorkspaceName } from '../../hooks/useWorkspaceNames';
 import {
   syncedAgo,
@@ -87,6 +89,8 @@ export type SessionWorkspaceChipProps = {
   /** The session's id, which names its directory on the workspace's volume. */
   sessionId: string;
   installation: string;
+  /** The session's agent; undefined when its record names none. */
+  agent?: { namespace: string; name: string };
   /** The session's workspace as its record says it. */
   workspace: KagentSessionWorkspace;
   /** The workspace by name, as `useWorkspaceNames` resolves it. */
@@ -110,6 +114,7 @@ function isTruncated(element: HTMLElement | null): boolean {
 export function SessionWorkspaceChip({
   sessionId,
   installation,
+  agent,
   workspace,
   name,
 }: SessionWorkspaceChipProps) {
@@ -172,23 +177,13 @@ export function SessionWorkspaceChip({
           <SessionWorkspaceDetails
             sessionId={sessionId}
             installation={installation}
+            agent={agent}
             workspace={workspace}
             named={name.status === 'named' ? name.workspace : undefined}
           />
         </DialogBody>
       </Dialog>
     </DialogTrigger>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Flex direction="column" gap="1">
-      <Text as="h3" variant="body-small" weight="bold" color="secondary">
-        {title}
-      </Text>
-      {children}
-    </Flex>
   );
 }
 
@@ -228,11 +223,13 @@ function RepositoryList({
 function SessionWorkspaceDetails({
   sessionId,
   installation,
+  agent,
   workspace,
   named,
 }: {
   sessionId: string;
   installation: string;
+  agent?: { namespace: string; name: string };
   workspace: KagentSessionWorkspace;
   named?: Workspace;
 }) {
@@ -332,11 +329,11 @@ function SessionWorkspaceDetails({
         </Section>
       )}
 
-      {workspace.providers.length > 0 && (
-        <Section title="Acting as you on">
-          <Text variant="body-medium">{workspace.providers.join(', ')}</Text>
-        </Section>
-      )}
+      <SessionProviders
+        installation={installation}
+        agent={agent}
+        providers={workspace.providers}
+      />
     </Flex>
   );
 }

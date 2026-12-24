@@ -48,6 +48,24 @@ describe('ModelConfig', () => {
         'gazelle',
       );
 
+    it.each([
+      'https://chatgpt.com/backend-api/codex',
+      'https://chatgpt.com/backend-api/codex/',
+    ])('is a keyless model on the ChatGPT Codex backend %s', baseUrl => {
+      const config = chatgpt({ openAI: { baseUrl } });
+      expect(config.isPersonalChatGptLogin()).toBe(true);
+      expect(config.isSubscription()).toBe(true);
+      expect(config.getDisplayName()).toBe(PERSONAL_CHATGPT_MODEL_LABEL);
+    });
+
+    it('is no model on another base URL', () => {
+      const config = chatgpt({
+        openAI: { baseUrl: 'https://api.openai.com/v1' },
+      });
+      expect(config.isPersonalChatGptLogin()).toBe(false);
+      expect(config.isSubscription()).toBe(false);
+    });
+
     it('is a chatgptOAuth model without a Secret, named for the person', () => {
       const config = chatgpt({ openAI: { credentialType: 'chatgptOAuth' } });
       expect(config.isPersonalChatGptLogin()).toBe(true);

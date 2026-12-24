@@ -8,7 +8,7 @@ import {
   LoopUtilizationMeter,
   timedOutResult,
 } from '@giantswarm/backstage-plugin-gs-node';
-import { SystemService } from './gen/kagent/api/v1alpha1/system_pb';
+import { SystemService } from './gen/kagent/api/v1/system_pb';
 import { isSocketFailure } from './errors';
 import { createKagentTransport } from './transport';
 
