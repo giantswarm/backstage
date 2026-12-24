@@ -1373,6 +1373,11 @@ export class KagentClient {
         break;
       }
     }
+    if (pageToken) {
+      this.logger.warn(
+        `Read the namespaces of the first ${MAX_AGENT_PAGES * PAGE_SIZE} Agents of installation '${this.installation.name}' only; it has more`,
+      );
+    }
     return { namespaces: [...namespaces].sort() };
   }
 

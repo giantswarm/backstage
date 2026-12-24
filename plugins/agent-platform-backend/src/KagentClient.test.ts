@@ -381,6 +381,33 @@ describe('KagentClient against a fake controller', () => {
       });
       expect(tokens).toEqual(['', 'p2']);
     });
+
+    it('logs that it stopped before the last page of the Agents', async () => {
+      const { AgentService } =
+        require('./kagent/gen/kagent/api/v1/agents_pb') as typeof import('./kagent/gen/kagent/api/v1/agents_pb');
+      const ownLogger = mockServices.logger.mock();
+      const client = new KagentClient(
+        installation,
+        ownLogger,
+        createRouterTransport(router => {
+          router.service(AgentService, {
+            listAgents: () => ({
+              agents: [{ ref: { namespace: 'org-a', name: 'a' } }],
+              page: { nextPageToken: 'more' },
+            }),
+          });
+        }),
+        500,
+        500,
+      );
+
+      await expect(client.listAgentNamespaces(USER)).resolves.toEqual({
+        namespaces: ['org-a'],
+      });
+      expect(ownLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('it has more'),
+      );
+    });
   });
 
   describe('sessions are Session records', () => {

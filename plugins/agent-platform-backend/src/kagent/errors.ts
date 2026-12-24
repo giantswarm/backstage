@@ -569,7 +569,7 @@ function decodeErrorInfo(bytes: Uint8Array): ErrorInfo {
 
 /**
  * Whether kagent refused a send without taking its input, and the retry
- * delay it asks for. kagent (1.34) answers `FailedPrecondition` with an A2A
+ * delay it asks for. kagent answers `FailedPrecondition` with an A2A
  * `ErrorInfo` whose metadata carries `reason: KAGENT_SEND_NOT_ACCEPTED` and
  * `retryAfterMs`; the reason decides. Only when no `ErrorInfo` arrived at all
  * (a proxy that drops the details) does kagent's message stand in for it.

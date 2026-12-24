@@ -30,7 +30,7 @@ export const SEND_NOT_ACCEPTED_MESSAGE =
   'input was not accepted; retry after the session becomes available';
 
 /**
- * kagent 1.34's refusal of a send its session's runtime could not take yet,
+ * kagent's refusal of a send its session's runtime could not take yet,
  * as it arrives over gRPC: `FailedPrecondition`, its message, and the
  * `ErrorInfo` naming `KAGENT_SEND_NOT_ACCEPTED` with `retryAfterMs`.
  */
