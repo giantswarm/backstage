@@ -4,7 +4,12 @@ import {
   isRuntimeLostReason,
   readFailedTaskReason,
 } from './kagentRuntimeLost';
-import { describeSessionState, FAILED_STATES } from './kagentSessionState';
+import {
+  describeSessionState,
+  FAILED_STATES,
+  findNewestStatefulTaskIndex,
+} from './kagentSessionState';
+import { asRecord } from './record';
 import { A2aTaskWire } from './kagentTaskSchema';
 
 /**
@@ -189,6 +194,40 @@ export function readTaskFailureReason(
     return undefined;
   }
   return classifyFailureText(readFailedTaskReason(task));
+}
+
+/**
+ * Where kagent puts a failed turn's class, on the failed status message
+ * (`docs/architecture/a2a-metadata.md` in kagent).
+ */
+const FAILURE_REASON_KEY = 'kagent.dev/a2a/failure-reason';
+
+/** The provider or the egress gateway refused the model request's login. */
+const CONNECTION_REQUIRED = 'connection_required';
+
+/** The egress gateway's refusal, whatever its cause. */
+const GATEWAY_REFUSAL = /\bactor egress policy denied\b/i;
+
+/**
+ * The id of the newest turn, when it failed because the model's provider
+ * refused the person's login. `undefined` for any other newest turn, and when
+ * the egress gateway refused the request: no login reached the provider then,
+ * so connecting again is not known to help.
+ */
+export function readLoginRefusedTurn(tasks: A2aTaskWire[]): string | undefined {
+  const index = findNewestStatefulTaskIndex(tasks);
+  const task = index === undefined ? undefined : tasks[index];
+  const state = describeSessionState(task?.status?.state)?.key;
+  if (!task || !state || !FAILED_STATES.has(state)) {
+    return undefined;
+  }
+  const metadata = asRecord(asRecord(task.status?.message)?.metadata);
+  if (metadata?.[FAILURE_REASON_KEY] !== CONNECTION_REQUIRED) {
+    return undefined;
+  }
+  return GATEWAY_REFUSAL.test(readFailedTaskReason(task) ?? '')
+    ? undefined
+    : task.id;
 }
 
 /**

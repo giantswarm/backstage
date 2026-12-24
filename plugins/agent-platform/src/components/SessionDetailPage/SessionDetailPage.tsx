@@ -68,6 +68,7 @@ import {
   AWAITING_INPUT_STATES,
   describeSessionState,
   isRuntimeLostFailureText,
+  readLoginRefusedTurn,
   readSendTimeoutRuntimeLoss,
   RuntimeLoss,
   SessionState,
@@ -93,6 +94,7 @@ import { SessionComposer } from '../SessionComposer';
 import {
   ChatGptConnectDialog,
   ChatGptConnectPrompt,
+  ChatGptReconnectPrompt,
   CHATGPT_CONNECT_REASON,
 } from '../ChatGptConnectPrompt';
 import {
@@ -636,6 +638,23 @@ function SessionDetail() {
   // Kept here, not in the prompt: the dialog stays open, reading Connected,
   // after the prompt has gone.
   const [isChatGptDialogOpen, setChatGptDialogOpen] = useState(false);
+
+  // ChatGPT refused the login of the newest turn while muster still reports it
+  // connected. Reconnecting drops that login first: the dialog lists only a
+  // connection that needs a sign-in, so it opens once muster reports it gone.
+  const loginRefusedTurn = useMemo(
+    () => (tasks ? readLoginRefusedTurn(tasks) : undefined),
+    [tasks],
+  );
+  const [reconnectingTurn, setReconnectingTurn] = useState<string>();
+  const [reconnectedTurn, setReconnectedTurn] = useState<string>();
+  useEffect(() => {
+    if (reconnectingTurn && !chatGpt.isLoading && chatGpt.blocksTurn) {
+      setReconnectingTurn(undefined);
+      setReconnectedTurn(reconnectingTurn);
+      setChatGptDialogOpen(true);
+    }
+  }, [reconnectingTurn, chatGpt.isLoading, chatGpt.blocksTurn]);
 
   // Whether the session's model is a subscription, for the cost on the chip
   // (`sessionCostOf`): not known while the agent or its ModelConfig is still
@@ -1556,12 +1575,32 @@ function SessionDetail() {
       // have not connected: the prompt above the box is the way on.
       composerDisabledReason = CHATGPT_CONNECT_REASON;
     }
-    const chatGptPrompt = chatGpt.blocksTurn ? (
-      <ChatGptConnectPrompt
-        hasHeldMessage={chatGptHoldsHandoff}
-        onConnect={() => setChatGptDialogOpen(true)}
-      />
-    ) : undefined;
+    let chatGptPrompt: ReactNode;
+    if (chatGpt.blocksTurn) {
+      chatGptPrompt = (
+        <ChatGptConnectPrompt
+          hasHeldMessage={chatGptHoldsHandoff}
+          onConnect={() => setChatGptDialogOpen(true)}
+        />
+      );
+    } else if (
+      chatGpt.isPersonalModel &&
+      !chatGpt.isLoading &&
+      !showWorking &&
+      loginRefusedTurn &&
+      loginRefusedTurn !== reconnectedTurn
+    ) {
+      chatGptPrompt = (
+        <ChatGptReconnectPrompt
+          isDisconnecting={chatGpt.isDisconnecting}
+          error={chatGpt.error}
+          onReconnect={() => {
+            setReconnectingTurn(loginRefusedTurn);
+            chatGpt.disconnect();
+          }}
+        />
+      );
+    }
     const newSession = offersNewSession
       ? {
           onStart: () => {

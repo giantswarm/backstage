@@ -195,6 +195,7 @@ jest.mock('../../hooks/useEgressRemedy', () => ({
 // mounted here. Idle (no ChatGPT model) unless a test says otherwise.
 // A store, so a test can connect the person while the page is mounted.
 const mockUseChatGptConnection = jest.fn();
+const mockDisconnectChatGpt = jest.fn();
 const mockChatGptListeners = new Set<() => void>();
 function setChatGpt(value: unknown) {
   mockUseChatGptConnection.mockReturnValue(value);
@@ -220,6 +221,8 @@ const NO_CHATGPT = {
   modelConfigRead: 'read',
   blocksTurn: false,
   isLoading: false,
+  disconnect: mockDisconnectChatGpt,
+  isDisconnecting: false,
 };
 const CHATGPT_NOT_CONNECTED = {
   isPersonalModel: true,
@@ -227,6 +230,8 @@ const CHATGPT_NOT_CONNECTED = {
   modelConfigRead: 'read',
   blocksTurn: true,
   isLoading: false,
+  disconnect: mockDisconnectChatGpt,
+  isDisconnecting: false,
 };
 const CHATGPT_CONNECTED = {
   isPersonalModel: true,
@@ -234,6 +239,8 @@ const CHATGPT_CONNECTED = {
   modelConfigRead: 'read',
   blocksTurn: false,
   isLoading: false,
+  disconnect: mockDisconnectChatGpt,
+  isDisconnecting: false,
 };
 
 // The ChatGPT row's dialog reads muster, which is not mounted: its props are
@@ -3018,6 +3025,76 @@ describe('SessionDetailPage', () => {
       expect(mockChatGptDialog).toHaveBeenLastCalledWith(
         expect.objectContaining({ isOpen: true }),
       );
+    });
+
+    describe('whose login ChatGPT refused', () => {
+      const refusedView = {
+        ...settledView,
+        tasks: [
+          {
+            id: 'refused-turn',
+            status: {
+              state: 'failed',
+              message: {
+                kind: 'message',
+                messageId: 'm1',
+                role: 'agent',
+                parts: [
+                  { kind: 'text', text: 'unexpected status 401 Unauthorized' },
+                ],
+                metadata: {
+                  'kagent.dev/a2a/failure-reason': 'connection_required',
+                },
+              },
+            },
+          },
+        ],
+      };
+      const prompt = () => screen.queryByTestId('chatgpt-reconnect-prompt');
+
+      it('drops the login, then opens the sign-in, and still takes a message', async () => {
+        mockUseSessionDetail.mockReturnValue(refusedView);
+        mockUseChatGptConnection.mockReturnValue(CHATGPT_CONNECTED);
+        await render();
+
+        expect(prompt()).toBeInTheDocument();
+        expect(composer()).toBeEnabled();
+
+        await userEvent.click(
+          screen.getByRole('button', { name: 'Reconnect' }),
+        );
+        expect(mockDisconnectChatGpt).toHaveBeenCalledTimes(1);
+        expect(mockChatGptDialog).toHaveBeenLastCalledWith(
+          expect.objectContaining({ isOpen: false }),
+        );
+
+        setChatGpt(CHATGPT_NOT_CONNECTED);
+        expect(mockChatGptDialog).toHaveBeenLastCalledWith(
+          expect.objectContaining({ isOpen: true }),
+        );
+
+        setChatGpt(CHATGPT_CONNECTED);
+        expect(prompt()).not.toBeInTheDocument();
+        expect(composer()).toBeEnabled();
+      });
+
+      it('says why the login could not be dropped', async () => {
+        mockUseSessionDetail.mockReturnValue(refusedView);
+        mockUseChatGptConnection.mockReturnValue({
+          ...CHATGPT_CONNECTED,
+          error: 'Sign-out request failed: timeout',
+        });
+        await render();
+
+        expect(prompt()).toHaveTextContent('Sign-out request failed: timeout');
+      });
+
+      it('shows no prompt when the model is not a ChatGPT login', async () => {
+        mockUseSessionDetail.mockReturnValue(refusedView);
+        await render();
+
+        expect(prompt()).not.toBeInTheDocument();
+      });
     });
 
     it('sends what was typed once the person is connected', async () => {
