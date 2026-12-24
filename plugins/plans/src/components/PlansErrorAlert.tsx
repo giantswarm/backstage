@@ -1,10 +1,8 @@
-import { useCallback, useState } from 'react';
 import { Alert, Button, Flex, Text } from '@backstage/ui';
 import { useApi } from '@backstage/frontend-plugin-api';
 import { useQueryClient } from '@tanstack/react-query';
-import { externalUrlConsentApiRef } from '@giantswarm/backstage-plugin-ui-react';
+import { useSignInRedirect } from '@giantswarm/backstage-plugin-muster-react';
 import { MusterServerNotConnectedError, plansApiRef } from '../apis';
-import { bounceAllowed, bounceToConnect } from './connectBounce';
 
 /**
  * Shows a failed plans request. A missing GitHub grant is a step, not an
@@ -62,38 +60,22 @@ function ConnectGithubAlert({
   error: MusterServerNotConnectedError;
 }) {
   const plansApi = useApi(plansApiRef);
-  const consentApi = useApi(externalUrlConsentApiRef);
   const queryClient = useQueryClient();
-  const [returned] = useState(() => !bounceAllowed());
-  const [state, setState] = useState<'idle' | 'asking' | 'leaving' | 'failed'>(
-    'idle',
-  );
-
-  const connect = useCallback(async () => {
-    setState('asking');
-    let authUrl = error.authUrl;
-    if (!authUrl) {
-      // The error carried no URL (e.g. the query was retried); ask again.
-      const connection = await plansApi.getConnection().catch(() => undefined);
-      if (connection?.connected) {
-        await queryClient.invalidateQueries({ queryKey: ['plans'] });
-        return;
-      }
-      authUrl = connection?.authUrl;
-    }
-    if (!authUrl) {
-      setState('failed');
-      return;
-    }
-    const answer = await bounceToConnect(consentApi, authUrl);
-    setState(answer === 'accept' ? 'leaving' : 'idle');
-  }, [error.authUrl, plansApi, queryClient, consentApi]);
+  const { status, returnedWithoutGrant, signIn } = useSignInRedirect({
+    signInUrl: error.authUrl,
+    getConnection: () => plansApi.getConnection(),
+    onConnected: () => queryClient.invalidateQueries({ queryKey: ['plans'] }),
+    storageKey: 'plans.github.sign-in-attempt',
+    requester: 'muster (GitHub connect)',
+    message:
+      'Connect your GitHub account in muster. The page comes back here once it is connected.',
+  });
 
   return (
     <Alert
       status="warning"
       title={
-        state === 'leaving'
+        status === 'leaving'
           ? 'Connecting your GitHub account…'
           : 'Connect your GitHub account'
       }
@@ -103,24 +85,24 @@ function ConnectGithubAlert({
             The plans page reads and comments on GitHub as you. muster keeps the
             connection for all your sessions once GitHub redirects back.
           </Text>
-          {returned && state !== 'leaving' && (
+          {returnedWithoutGrant && status !== 'leaving' && (
             <Text color="secondary">
               The connect did not complete. Try again; if GitHub asks for
               consent, grant it.
             </Text>
           )}
-          {state === 'failed' && (
+          {status === 'unavailable' && (
             <Text color="secondary">
               muster offered no sign-in link: {error.message}
             </Text>
           )}
-          {(state === 'idle' || state === 'asking') && (
+          {(status === 'idle' || status === 'asking') && (
             <div>
               <Button
                 variant="primary"
                 size="small"
-                isPending={state === 'asking'}
-                onPress={connect}
+                isPending={status === 'asking'}
+                onPress={signIn}
               >
                 Connect GitHub
               </Button>
