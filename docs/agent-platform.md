@@ -4411,8 +4411,11 @@ with the [MCP authorization profile](https://modelcontextprotocol.io/specificati
 **Any other URL elicitation** renders as one generic prompt: the server's
 `message` as heading (else "<server> asks you to open a page so the agent can
 continue."), _Open_ naming the link's full host, _Done_ (`accept`) and _Not now_
-(`decline`). muster's connector sign-in start opens at once in a new tab, other
-links go through the external URL consent dialog. The prompt decides nothing;
+(`decline`). The card of muster's connector sign-in start names the server and
+shows the full address (`ExternalUrlDescription`, as the consent dialog does; MCP
+elicitation, safe URL handling), and its _Open_ opens it at once in a new tab.
+Other links, muster's approval page included, go through the external URL
+consent dialog. The prompt decides nothing;
 the agent retries the call.
 
 **The agent's link message.** kagent also writes the wait into the

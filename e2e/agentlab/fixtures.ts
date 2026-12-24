@@ -39,7 +39,8 @@ export class DexRefusedLogin extends Error {
 
 /**
  * Clicks `trigger`, a sign-in that opens a page muster issued, and agrees to
- * open it in the external URL consent dialog; resolves the tab it opens in.
+ * open it in the external URL consent dialog; resolves the page it opens: a
+ * new tab, or a window of its own for an MCP URL elicitation.
  * The dialog names the page's address before anything opens.
  */
 export async function openThroughConsent(
@@ -53,7 +54,9 @@ export async function openThroughConsent(
     'the sign-in page waits for the person to agree',
   ).toBeVisible({ timeout: 60_000 });
   const popup = page.waitForEvent('popup');
-  await consent.getByRole('button', { name: 'Open page in new tab' }).click();
+  await consent
+    .getByRole('button', { name: /^Open page in new (tab|window)$/ })
+    .click();
   return popup;
 }
 
