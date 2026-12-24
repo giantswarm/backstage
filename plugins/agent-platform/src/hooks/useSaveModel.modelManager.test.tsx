@@ -9,7 +9,10 @@ import {
   ModelConfig,
   type ModelConfigInterface,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  musterApiRef,
+  MusterUnauthorizedError,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   clusterModel,
@@ -37,6 +40,7 @@ let wiringDisabled = false;
 let mayNotList = false;
 let signedOut = false;
 let signsIn = false;
+let cancelsSignIn = false;
 /** The models that carry the default mark. */
 let marked: string[] = [];
 jest.mock('./useOrganizationContentMode', () => ({
@@ -156,6 +160,13 @@ async function save(
   ) => {
     tools.push(name);
     if (signsIn && options?.urlElicitation) signedOut = false;
+    if (cancelsSignIn && options?.urlElicitation) {
+      throw new MusterUnauthorizedError(
+        'The tool did not run: the person answered cancel to signing in to model-manager.',
+        'server_sign_in_required',
+        'model-manager',
+      );
+    }
     if (signedOut && name.startsWith('x_model-manager_')) {
       throw new Error(
         "auth_required: server 'model-manager' requires authentication; sign in to it to use its tools.",
@@ -248,6 +259,7 @@ beforeEach(() => {
   mayNotList = false;
   signedOut = false;
   signsIn = false;
+  cancelsSignIn = false;
   marked = [];
 });
 
@@ -524,6 +536,23 @@ describe('useSaveModel through model-manager', () => {
       expect(writes).toEqual([]);
     },
   );
+
+  it('still asks for the sign-in when the person cancelled it', async () => {
+    signedOut = true;
+    cancelsSignIn = true;
+    const original = stored(
+      { provider: 'Anthropic' },
+      PLATFORM,
+      'model-manager',
+    );
+    const { writes, error } = await save({
+      original,
+      values: { ...modelConfigFormValues(original)!, displayName: 'New' },
+    });
+    expect(error).toBeInstanceOf(ModelManagerNotConnectedError);
+    expect(error).toMatchObject({ signInRequired: true });
+    expect(writes).toEqual([]);
+  });
 
   it('goes on with the save once the person signed in to model-manager', async () => {
     signedOut = true;

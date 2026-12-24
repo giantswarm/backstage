@@ -1,3 +1,5 @@
+import { MusterUnauthorizedError } from '@giantswarm/backstage-plugin-muster-react';
+
 import {
   addBackendArgs,
   backendsWithoutModels,
@@ -113,6 +115,18 @@ describe('modelManagerBackends', () => {
         new Error('tool not found: x_model-manager_add_serving_backend'),
       ),
     ).toBeInstanceOf(ModelManagerNotConnectedError);
+  });
+
+  it("reads muster's sign-in 401 as a missing sign-in, whatever its words", () => {
+    const error = classifyModelManagerToolError(
+      new MusterUnauthorizedError(
+        'The tool did not run: the person answered cancel to signing in to model-manager.',
+        'server_sign_in_required',
+        'model-manager',
+      ),
+    );
+    expect(error).toBeInstanceOf(ModelManagerNotConnectedError);
+    expect(error).toMatchObject({ signInRequired: true });
   });
 
   it('lists the registered backends that have no group on the page', () => {

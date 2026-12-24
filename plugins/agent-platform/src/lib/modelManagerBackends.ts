@@ -387,7 +387,8 @@ export class ModelManagerNotConnectedError extends Error {
 }
 
 /**
- * Classifies what a tool call threw: muster's "not connected" answers become
+ * Classifies what a tool call threw: muster's 401 asking for the person's
+ * sign-in, whatever its words, and its "not connected" answers become
  * {@link ModelManagerNotConnectedError}; everything else is model-manager's
  * refusal (or the apiserver's answer through it), kept verbatim as
  * {@link ModelManagerToolError}.
@@ -400,7 +401,7 @@ export function classifyModelManagerToolError(error: unknown): Error {
     return error;
   }
   const message = error instanceof Error ? error.message : String(error);
-  if (looksNotConnected(message)) {
+  if (musterSignInRequiredOf(error) || looksNotConnected(message)) {
     return new ModelManagerNotConnectedError(message, { cause: error });
   }
   return new ModelManagerToolError(message, parseToolErrorCode(message)?.code, {
