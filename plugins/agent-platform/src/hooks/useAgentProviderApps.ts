@@ -19,21 +19,22 @@ export type AgentProviderApps = {
   failure?: string;
 };
 
+/** The name muster's credential provider is registered under with the gateway. */
+const MUSTER_CREDENTIAL_PROVIDER = 'muster.giantswarm.io';
+
 /**
- * The first segment of every credential path the policies take from a
- * credential provider: muster's paths are `<provider App>/<git|api>`.
+ * The provider Apps whose credential the policies take from muster: the first
+ * segment of each credential path (`<provider App>/<git|api>`).
  */
 export function credentialProviderApps(
   policies: AgentManagerEgressPolicy[],
 ): string[] {
-  const paths = policies.flatMap(policy =>
-    policy.destinations.flatMap(destination => [
-      destination.credentialProvider?.path,
-      ...(destination.overrides ?? []).map(
-        override => override.credentialProvider?.path,
-      ),
-    ]),
-  );
+  const paths = policies
+    .flatMap(policy => policy.destinations)
+    .flatMap(destination => [destination, ...(destination.overrides ?? [])])
+    .map(({ credentialProvider }) => credentialProvider)
+    .filter(provider => provider?.name === MUSTER_CREDENTIAL_PROVIDER)
+    .map(provider => provider?.path);
   return [...new Set(paths.flatMap(path => path?.split('/')[0] || []))].sort(
     (a, b) => a.localeCompare(b),
   );
@@ -42,9 +43,9 @@ export function credentialProviderApps(
 /**
  * The services an agent on kagent 2 reaches with the person's own login: the
  * EgressPolicies it picks (`get_agent`, `list_egress_policies`), joined with
- * the provider Apps muster reports for the person (`auth://status`). A
- * credential provider that is not muster's names no App of muster's and is
- * left out. Reads nothing without an agent.
+ * the provider Apps muster reports for the person (`auth://status`). As they
+ * are now, which is what a running session has too: kagent applies a changed
+ * policy to it. Reads nothing without an agent.
  */
 export function useAgentProviderApps(
   installation: string,

@@ -59,8 +59,13 @@ const NOT_SERVED_CODES: ReadonlySet<Code> = new Set([
   Code.Unknown,
 ]);
 
-/** kagent 1.x's message for a send during an open turn (`ErrConflict`). */
-const CONFLICT_MESSAGE = /\bresource conflict$/;
+/**
+ * kagent 1.x's messages for a send during an open turn. Its other conflicts,
+ * such as a checkpoint being created, name their own cause before the same
+ * last words.
+ */
+const TURN_ACTIVE_MESSAGE =
+  /^(?:session \S+ already has an active task: )?resource conflict$/;
 
 /** The transport toward an installation on kagent 2 or 1.x. */
 export function createVersionAwareKagentTransport(
@@ -129,7 +134,7 @@ export function withV1alpha1(transport: Transport): Transport {
     const connectError = ConnectError.from(error);
     if (
       connectError.code === Code.FailedPrecondition &&
-      CONFLICT_MESSAGE.test(connectError.rawMessage) &&
+      TURN_ACTIVE_MESSAGE.test(connectError.rawMessage) &&
       !errorInfosOf(connectError).some(info => info.metadata.reason) &&
       (await version().catch(() => undefined)) === 'v1alpha1'
     ) {

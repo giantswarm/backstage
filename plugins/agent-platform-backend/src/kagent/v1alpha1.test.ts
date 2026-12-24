@@ -149,9 +149,9 @@ function installation(options: { otherCode?: Code; busy?: ConnectError } = {}) {
   return { client, calls, shares, state };
 }
 
-const conflict = () =>
+const conflict = (message = 'resource conflict') =>
   withDetails(
-    new ConnectError('resource conflict', Code.FailedPrecondition),
+    new ConnectError(message, Code.FailedPrecondition),
     errorInfoDetail({ reason: 'UNSUPPORTED_OPERATION' }),
   );
 
@@ -231,32 +231,36 @@ describe('an installation on kagent 1.x', () => {
     },
   );
 
-  it('names a send during an open turn a TurnActiveError', async () => {
-    const { client } = installation({ busy: conflict() });
+  it.each([
+    'resource conflict',
+    `session ${ID} already has an active task: resource conflict`,
+  ])(
+    'names a send during an open turn a TurnActiveError (%s)',
+    async message => {
+      const { client } = installation({ busy: conflict(message) });
 
-    await expect(
-      client.sendMessage(ID, AGENT, MESSAGE, USER),
-    ).rejects.toMatchObject({ name: 'TurnActiveError', statusCode: 409 });
-  });
+      await expect(
+        client.sendMessage(ID, AGENT, MESSAGE, USER),
+      ).rejects.toMatchObject({ name: 'TurnActiveError', statusCode: 409 });
+    },
+  );
 
-  it('keeps any other refusal of a send in kagent’s words', async () => {
-    const { client } = installation({
-      busy: withDetails(
-        new ConnectError(
-          'Agent has no successful revision',
-          Code.FailedPrecondition,
-        ),
-        errorInfoDetail({ reason: 'UNSUPPORTED_OPERATION' }),
-      ),
-    });
+  it.each([
+    'Agent has no successful revision',
+    `session ${ID} has a checkpoint being created: resource conflict`,
+  ])(
+    'keeps any other refusal of a send in kagent’s words (%s)',
+    async message => {
+      const { client } = installation({ busy: conflict(message) });
 
-    await expect(
-      client.sendMessage(ID, AGENT, MESSAGE, USER),
-    ).rejects.toMatchObject({
-      name: 'ConflictError',
-      message: expect.stringContaining('Agent has no successful revision'),
-    });
-  });
+      await expect(
+        client.sendMessage(ID, AGENT, MESSAGE, USER),
+      ).rejects.toMatchObject({
+        name: 'ConflictError',
+        message: expect.stringContaining(message),
+      });
+    },
+  );
 });
 
 describe('an installation that changes version', () => {

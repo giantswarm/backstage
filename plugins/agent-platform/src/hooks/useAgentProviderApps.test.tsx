@@ -50,7 +50,7 @@ const POLICIES = [
   }),
   policy('other', {
     origin: 'https://other.example.com',
-    credentialProvider: { name: 'vault.example.com', path: 'x/y' },
+    credentialProvider: { name: 'vault.example.com', path: 'github/api' },
   }),
 ];
 
@@ -101,7 +101,7 @@ describe('useAgentProviderApps', () => {
   });
 
   it.each([
-    ['a credential provider muster has no App for', ['other']],
+    ['a credential of another provider than muster', ['other']],
     ['no policy', []],
   ])('is empty for an agent that picks %s', (_, refs) => {
     picking(...refs);
