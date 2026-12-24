@@ -56,8 +56,8 @@ jest.mock('@giantswarm/backstage-plugin-ui-react', () => ({
   ),
 }));
 
-jest.mock('../ConnectAgentManagerAlert', () => ({
-  ConnectAgentManagerAlert: ({
+jest.mock('../ConnectManagerAlert', () => ({
+  ConnectManagerAlert: ({
     server,
     message,
     onSignedIn,

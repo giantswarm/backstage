@@ -1,7 +1,11 @@
-import { renderInTestApp } from '@backstage/test-utils';
+import { MockConfigApi, renderInTestApp } from '@backstage/test-utils';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MusterToolInputRequired } from '@giantswarm/backstage-plugin-gs-common';
+import {
+  __resetSignedInConfigForTests,
+  setSignedInConfig,
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   MusterUrlElicitationPrompt,
   type MusterUrlElicitationPromptProps,
@@ -42,6 +46,42 @@ async function renderPrompt(
 }
 
 describe('MusterUrlElicitationPrompt', () => {
+  afterEach(() => {
+    __resetSignedInConfigForTests();
+  });
+
+  it("names the installation's credential page and no other page", async () => {
+    setSignedInConfig(
+      new MockConfigApi({
+        gs: {
+          installations: {
+            graveler: {
+              agentPlatform: {
+                credentialApi: { origin: 'https://credentials.example.io' },
+              },
+            },
+          },
+        },
+      }),
+    );
+    await renderPrompt({
+      inputRequired: {
+        ...inputRequired,
+        elicitations: [
+          {
+            key: 'credential',
+            message: 'Enter the key.',
+            url: 'https://credentials.example.io/credentials/op-1',
+          },
+          { key: 'sign-in', message: 'Sign in.', url: SIGN_IN_URL },
+        ],
+      },
+    });
+
+    expect(screen.getAllByText(/Credential page of/)).toHaveLength(1);
+    expect(screen.getByText('Credential page of graveler')).toBeInTheDocument();
+  });
+
   it('warns about punycode destinations', async () => {
     await renderPrompt({
       inputRequired: {

@@ -10,8 +10,20 @@ import {
   ModelConfig,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
+
+import {
+  deleteAgentModel,
+  canWriteThroughModelManager,
+  mayDeleteAgentModel,
+  needsGitHubConnection,
+} from '../apis/ModelManagerToolsClient';
 import { AgentManagerError } from '../lib/agentManager';
-import type { CommitResult } from '../lib/resourceResults';
+import {
+  MODEL_MANAGER_TOOLS,
+  ModelManagerToolError,
+} from '../lib/modelManagerBackends';
+import type { CommitResult, ResourceResult } from '../lib/resourceResults';
 import {
   isEditOwnerUndecided,
   modelConfigEditOwner,
@@ -52,11 +64,14 @@ export class AgentManagerUnavailableError extends Error {
  * Two gates decide the affordance: the CR must not be tool-owned (rendered by
  * Helm, applied by a Flux Kustomization, or asserted by agentlab — all of
  * which would fight the deletion or quietly re-create the model), and
- * agent-manager, which deletes it, must accept the deletion as this person: a
- * dry run of `delete_organization_object` (organization admin in an
- * organization, cluster-admin for the installation's models). A `forbidden`
- * answer withholds the affordance; any other failure leaves the question open
- * (`checkError`), for the page to say why and to check again.
+ * the manager that deletes it must accept the deletion as this person: by the
+ * permission model-manager's `get_model` answers where it writes the models
+ * agents call, else by a dry run of agent-manager's
+ * `delete_organization_object`. muster may ask the person to approve any call
+ * of `delete_model`, a dry run too, so that one runs only when `get_model`
+ * could not tell. A `forbidden` answer withholds the affordance; any other
+ * failure leaves the question open (`checkError`), for the page to say why and
+ * to check again.
  *
  * The mutation refuses to delete a model an `Agent` still references. That
  * check reads a **fresh** list at mutation time, not the query cache — a
@@ -87,6 +102,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
 
   const cluster = modelConfig?.cluster ?? '';
   const client = useAgentManagerClient(cluster);
+  const musterApi = useMusterPluginApi();
   const organizations = useOrganizationDirectory();
   const { directory, platformNamespaceOf } = organizations;
   const name = modelConfig?.getName();
@@ -112,6 +128,49 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
       })
     : undefined;
 
+  const sendDelete = async (
+    dryRun: boolean,
+  ): Promise<Pick<ResourceResult, 'deleted' | 'commit'>> => {
+    if (!client || !namespace || !name) {
+      throw new Error('agent-manager is not reachable on this installation.');
+    }
+    const options = {
+      ...(dryRun ? { dryRun } : {}),
+      ...place,
+      ...modeArgument(await contentMode(cluster, namespace)),
+    };
+    const tool = MODEL_MANAGER_TOOLS.deleteAgentModel;
+    if (
+      musterApi &&
+      (await canWriteThroughModelManager(musterApi, cluster, {
+        tool,
+        inputs: Object.keys(options),
+        namespace,
+        place,
+        name,
+        opensPages: !dryRun,
+      }))
+    ) {
+      if (dryRun) {
+        const allowed = await mayDeleteAgentModel(musterApi, cluster, {
+          name,
+          ...place,
+        });
+        if (allowed === false) {
+          throw new ModelManagerToolError(
+            'forbidden: you may not delete this model',
+            'forbidden',
+          );
+        }
+        if (allowed) {
+          return { deleted: false };
+        }
+      }
+      return deleteAgentModel(musterApi, cluster, { name, ...options });
+    }
+    return client.deleteModel(namespace, name, options);
+  };
+
   const deleteCheck = useQuery({
     queryKey: musterModelDeleteCheckQueryKey(
       cluster,
@@ -121,21 +180,25 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
     enabled: Boolean(client && modelConfig && namespace && name && !owner),
     queryFn: async () => {
       try {
-        await client!.deleteModel(namespace!, name!, {
-          dryRun: true,
-          ...place,
-          ...modeArgument(await contentMode(cluster, namespace!)),
-        });
+        await sendDelete(true);
       } catch (error) {
-        if (error instanceof AgentManagerError && error.code === 'forbidden') {
+        const code =
+          error instanceof AgentManagerError ||
+          error instanceof ModelManagerToolError
+            ? error.code
+            : undefined;
+        if (code === 'forbidden') {
           return false;
         }
         // How the model is applied stands in the way, not the person's
         // right: the delete stays offered, and its confirm shows
-        // agent-manager's sentence.
+        // the manager's sentence.
+        // A missing GitHub connection does not either: the confirmed delete
+        // asks for it.
         if (
-          error instanceof AgentManagerError &&
-          (error.code === 'conflict' || error.code === 'gitops_owned')
+          code === 'conflict' ||
+          code === 'gitops_owned' ||
+          needsGitHubConnection(error)
         ) {
           return true;
         }
@@ -263,19 +326,16 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
       }
 
       const gvk = modelConfig.getResolvedGVK();
-      if (!client || !namespace) {
-        throw new Error('agent-manager is not reachable on this installation.');
-      }
-      const result = await client.deleteModel(namespace, name, {
-        ...place,
-        ...modeArgument(await contentMode(cluster, namespace)),
-      });
+      const result = await sendDelete(false);
       await Promise.all([
         invalidateReads([gvk]),
         // The organization page lists the namespace's models through
         // agent-manager: its row goes too.
         queryClient.invalidateQueries({
-          queryKey: musterAgentManagerModelConfigsQueryKey(cluster, namespace),
+          queryKey: musterAgentManagerModelConfigsQueryKey(
+            cluster,
+            namespace ?? '',
+          ),
         }),
       ]);
       // A pull request deletes nothing until it is merged.
@@ -303,7 +363,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
       /** Still establishing the above. Withhold the affordance rather than guess. */
       isCheckingDeletable: Boolean(modelConfig) && isCheckingPermission,
       /**
-       * Why agent-manager's dry run could not say whether this person may
+       * Why the manager's dry run could not say whether this person may
        * delete the model (not a refusal: that withholds the affordance).
        */
       // An undecided owner withholds it too, and says why once the

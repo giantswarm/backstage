@@ -288,7 +288,7 @@ function agentPlace(
  * member tools (`members`) refuse `public: true`: an organization's members
  * are those of its organization namespace.
  */
-function organizationPlace(
+export function organizationPlace(
   state: AgentManagerFixtureState,
   installation: string,
   args: Record<string, unknown>,

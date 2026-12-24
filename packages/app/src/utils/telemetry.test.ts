@@ -550,12 +550,17 @@ describe('getTelemetryPageViewPayload', () => {
       { page: 'Connector', view: 'usage' },
       '/customize/connectors/:installation/-/:namespace/:server/usage',
     ],
+    // Its edit: the same wizard's steps under its own address.
     [
       '/customize/connectors/acme-prod/-/org-acme/wiki/edit',
-      { page: 'Connector', view: 'redirect' },
-      '/customize/connectors/:installation/-/:namespace/:server/*',
+      { page: 'Connector registration', view: 'server' },
+      '/customize/connectors/:installation/-/:namespace/:server/edit',
     ],
-    // Its tool settings, the edit's one step it has.
+    [
+      '/customize/connectors/acme-prod/-/org-acme/wiki/edit/sign-in',
+      { page: 'Connector registration', view: 'auth' },
+      '/customize/connectors/:installation/-/:namespace/:server/edit/sign-in',
+    ],
     [
       '/customize/connectors/acme-prod/-/org-acme/wiki/edit/test',
       { page: 'Connector registration', view: 'verify' },
@@ -629,6 +634,31 @@ describe('getTelemetryPageViewPayload', () => {
       '/platform/clusters/new/*',
     ],
     [
+      '/software/apps/deploy',
+      { page: 'Software', view: 'apps/deploy' },
+      '/software/apps/deploy',
+    ],
+    [
+      '/software/apps/deploy/cluster',
+      { page: 'Software', view: 'apps/deploy/cluster' },
+      '/software/apps/deploy/cluster',
+    ],
+    [
+      '/software/apps/deploy/configuration',
+      { page: 'Software', view: 'apps/deploy/configuration' },
+      '/software/apps/deploy/configuration',
+    ],
+    [
+      '/software/apps/deploy/review',
+      { page: 'Software', view: 'apps/deploy/review' },
+      '/software/apps/deploy/review',
+    ],
+    [
+      '/software/apps/deploy/helmrelease/x/y',
+      { page: 'Software', view: 'redirect' },
+      '/software/apps/deploy/*',
+    ],
+    [
       '/platform/clusters/meadow/org-fern/alder-birch',
       { page: 'Platform cluster' },
       '/platform/clusters/:installation/:namespace/:name',
@@ -692,6 +722,16 @@ describe('getTelemetryPageViewPayload', () => {
       '/software/apps/:installation/helmrelease/:namespace/:name',
     ],
     [
+      '/software/apps/meadow/helmrelease/monitoring/grafana-agent/routes',
+      { page: 'Software app', view: 'routes' },
+      '/software/apps/:installation/helmrelease/:namespace/:name/routes',
+    ],
+    [
+      '/software/apps/meadow/deployment/thyme-juniper/shop/checkout/routes',
+      { page: 'Software app', view: 'routes' },
+      '/software/apps/:installation/deployment/:cluster/:namespace/:name/routes',
+    ],
+    [
       '/software/apps/meadow/helmrelease/monitoring/grafana-agent/x',
       { page: 'Software app', view: 'redirect' },
       '/software/apps/:installation/helmrelease/:namespace/:name/*',
@@ -708,6 +748,36 @@ describe('getTelemetryPageViewPayload', () => {
     ],
     [
       '/software/apps/meadow/secret/a/b',
+      { page: 'Software', view: 'redirect' },
+      '/software/*',
+    ],
+    [
+      '/software/catalog/component/default/payments-api',
+      { page: 'Software catalog entity' },
+      '/software/catalog/component/:namespace/:name',
+    ],
+    [
+      '/software/catalog/component/default/ingress-chart/deployments',
+      { page: 'Software catalog entity', view: 'deployments' },
+      '/software/catalog/component/:namespace/:name/deployments',
+    ],
+    [
+      '/software/catalog/api/default/payments-openapi/definition',
+      { page: 'Software catalog entity', view: 'definition' },
+      '/software/catalog/api/:namespace/:name/definition',
+    ],
+    [
+      '/software/catalog/system/default/checkout/x',
+      { page: 'Software catalog entity', view: 'redirect' },
+      '/software/catalog/system/:namespace/:name/*',
+    ],
+    [
+      '/software/catalog/customkind/default/thing',
+      { page: 'Software catalog entity' },
+      '/software/catalog/:kind/:namespace/:name',
+    ],
+    [
+      '/software/catalog/component',
       { page: 'Software', view: 'redirect' },
       '/software/*',
     ],
@@ -1068,9 +1138,16 @@ describe('getTelemetryPageViewPayload', () => {
       '/platform/clusters/meadow/org-fern/alder-birch/ssh-access',
       '/software',
       '/software/apps',
+      '/software/apps/deploy',
+      '/software/apps/deploy/cluster',
+      '/software/apps/deploy/configuration',
+      '/software/apps/deploy/review',
       '/software/apps/meadow/app/giantswarm/kyverno',
+      '/software/apps/meadow/app/giantswarm/kyverno/routes',
       '/software/apps/meadow/deployment/thyme-juniper/payments/payments-api',
       '/software/catalog',
+      '/software/catalog/component/default/payments-api',
+      '/software/catalog/component/default/payments-api/dependencies',
       '/customize/agents',
       '/customize/skills',
       '/customize/connectors',

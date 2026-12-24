@@ -21,9 +21,154 @@ export type FixtureCatalogEntity = {
   owner?: string;
   lifecycle?: string;
   tags: string[];
+  /**
+   * The references its spec names, resolved like the owner (the name alone
+   * is in the entity's namespace, of the kind the field implies): the
+   * fixture catalog API makes the relations of them the catalog backend
+   * would add, both ways. A reference may name an entity the catalog does
+   * not hold, as a YAML file may.
+   */
+  /** `spec.system` of a Component, an API or a Resource. */
+  system?: string;
+  /** `spec.domain` of a System. */
+  domain?: string;
+  /** `spec.subdomainOf` of a Domain. */
+  subdomainOf?: string;
+  /** `spec.subcomponentOf` of a Component. */
+  subcomponentOf?: string;
+  /** `spec.providesApis` of a Component. */
+  providesApis?: string[];
+  /** `spec.consumesApis` of a Component. */
+  consumesApis?: string[];
+  /** `spec.dependsOn` of a Component or a Resource: `kind:name` each. */
+  dependsOn?: string[];
+  /** `spec.parent` of a Group. */
+  parent?: string;
+  /** `spec.memberOf` of a User. */
+  memberOf?: string[];
+  /** `spec.profile.email` of a Group or a User. */
+  email?: string;
+  /** `metadata.links`. */
+  links?: { url: string; title: string; icon?: string }[];
+  /** `metadata.annotations`. */
+  annotations?: Record<string, string>;
+  /** `spec.definition` of an API. */
+  definition?: string;
+  /** The titles of a Template's `spec.parameters` steps. */
+  steps?: string[];
+  /** Errors the catalog reports for it (`status.items`). */
+  errors?: string[];
   /** One sentence, for the fixtures index, on the entities that show a state. */
   shows?: string;
+  /**
+   * One sentence, for the fixtures index, on the state an entity's own page
+   * shows.
+   */
+  pageShows?: string;
+  /**
+   * One sentence, for the fixtures index, on the state the Deployments tab
+   * of an entity tagged `helmchart` shows.
+   */
+  deploymentsShows?: string;
 };
+
+/**
+ * The tag that gives an entity its Deployments tab, as the classic page's
+ * filter (`isEntityHelmChartTagged`): kept as it is where long names make
+ * the other tags long, so the tab stays.
+ */
+const HELM_CHART_TAG = 'helmchart';
+
+/**
+ * The tag that offers Deploy on an entity's page in the Software section,
+ * kept as it is where long names make the other tags long, as the classic
+ * catalog's Deploy card keys on it.
+ */
+const DEPLOYABLE_TAG = 'helmchart-deployable';
+
+/**
+ * The name of a resource some entities depend on that the fixture catalog
+ * API refuses to read: a read of related entities that names it fails, so
+ * an entity's page shows its relations without them (a partial read).
+ */
+export const UNREADABLE_CATALOG_ENTITY = 'ledger-archive';
+
+/** A template's annotations, less the Helm charts it is of. */
+function withoutHelmCharts(
+  template: Template,
+): Record<string, string> | undefined {
+  if (!template.annotations) {
+    return undefined;
+  }
+  const { 'giantswarm.io/helmcharts': _charts, ...rest } = template.annotations;
+  return rest;
+}
+
+/** A source repository's annotations, for the entities that have one. */
+function repositoryAnnotations(repository: string): Record<string, string> {
+  return {
+    'github.com/project-slug': `example/${repository}`,
+    'backstage.io/source-location': `url:https://github.com/example/${repository}/tree/main/`,
+    'backstage.io/edit-url': `https://github.com/example/${repository}/edit/main/catalog-info.yaml`,
+  };
+}
+
+const PAYMENTS_OPENAPI = `openapi: 3.0.0
+info:
+  title: Payments REST API
+  version: 1.4.0
+paths:
+  /payments:
+    post:
+      summary: Take a card payment
+      responses:
+        '201':
+          description: The payment was taken.
+  /payments/{id}/refunds:
+    post:
+      summary: Refund a payment
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: The refund was made.
+`;
+
+const ORDERS_ASYNCAPI = `asyncapi: 2.6.0
+info:
+  title: Orders events
+  version: 2.0.0
+channels:
+  orders.placed:
+    subscribe:
+      message:
+        payload:
+          type: object
+          properties:
+            orderId:
+              type: string
+`;
+
+const RECOMMENDATIONS_PROTO = `syntax = "proto3";
+
+package recommendations.v1;
+
+service Recommendations {
+  rpc Suggest (SuggestRequest) returns (SuggestResponse);
+}
+
+message SuggestRequest {
+  string customer_id = 1;
+}
+
+message SuggestResponse {
+  repeated string product_ids = 1;
+}
+`;
 
 export type FixtureCatalogSettings = {
   /**
@@ -44,6 +189,8 @@ const OWNERS: Template[] = [
     name: 'team-alder',
     title: 'Team Alder',
     type: 'team',
+    parent: 'platform',
+    email: 'team-alder@example.com',
     tags: [],
   },
   {
@@ -51,6 +198,8 @@ const OWNERS: Template[] = [
     name: 'team-birch',
     title: 'Team Birch',
     type: 'team',
+    parent: 'platform',
+    email: 'team-birch@example.com',
     tags: [],
   },
   {
@@ -58,6 +207,8 @@ const OWNERS: Template[] = [
     name: 'team-cedar',
     title: 'Team Cedar',
     type: 'team',
+    parent: 'platform',
+    email: 'team-cedar@example.com',
     tags: [],
   },
   {
@@ -65,6 +216,8 @@ const OWNERS: Template[] = [
     name: 'team-hazel',
     title: 'Team Hazel',
     type: 'team',
+    parent: 'platform',
+    email: 'team-hazel@example.com',
     tags: [],
   },
   {
@@ -73,11 +226,32 @@ const OWNERS: Template[] = [
     title: 'Platform',
     description: 'Every team that runs the platform.',
     type: 'department',
+    email: 'platform@example.com',
+    links: [
+      { url: 'https://chat.example.com/platform', title: 'Chat channel' },
+    ],
     tags: [],
     shows: 'A group, an owner the Owner filter offers.',
+    pageShows:
+      'A department: its subgroups, no members of its own, and what it owns.',
   },
-  { kind: 'User', name: 'fern', title: 'Fern', tags: [] },
-  { kind: 'User', name: 'sorrel', title: 'Sorrel', tags: [] },
+  {
+    kind: 'User',
+    name: 'fern',
+    title: 'Fern',
+    memberOf: ['team-alder', 'team-birch'],
+    email: 'fern@example.com',
+    tags: [],
+    pageShows: 'A person in two teams who owns a component and an API.',
+  },
+  {
+    kind: 'User',
+    name: 'sorrel',
+    title: 'Sorrel',
+    memberOf: ['team-hazel'],
+    email: 'sorrel@example.com',
+    tags: [],
+  },
 ];
 
 /** The structure the components and APIs belong to. */
@@ -89,12 +263,14 @@ const STRUCTURE: Template[] = [
     description: 'Taking and refunding payments.',
     owner: 'team-alder',
     tags: [],
+    pageShows: 'A domain: its system and its subdomain.',
   },
   {
     kind: 'Domain',
     name: 'observability',
     description: 'Metrics, logs and traces of every environment.',
     owner: 'platform',
+    subdomainOf: 'payments',
     tags: [],
   },
   {
@@ -103,13 +279,17 @@ const STRUCTURE: Template[] = [
     title: 'Checkout',
     description: 'The shop’s checkout, from cart to receipt.',
     owner: 'team-alder',
+    domain: 'payments',
     tags: [],
+    pageShows:
+      'A system: its components, resources and APIs, and the Graph tab.',
   },
   {
     kind: 'System',
     name: 'monitoring',
     description: 'Collects and alerts on the platform’s metrics.',
     owner: 'team-hazel',
+    domain: 'observability',
     tags: ['observability'],
   },
   {
@@ -119,7 +299,16 @@ const STRUCTURE: Template[] = [
     type: 'database',
     owner: 'team-alder',
     lifecycle: 'production',
+    system: 'checkout',
+    links: [
+      {
+        url: 'https://grafana.example.com/d/orders-db',
+        title: 'Dashboard',
+        icon: 'dashboard',
+      },
+    ],
     tags: ['postgres'],
+    pageShows: 'A resource: its system and the components that depend on it.',
   },
   {
     kind: 'Resource',
@@ -136,6 +325,7 @@ const STRUCTURE: Template[] = [
     type: 'kafka-topic',
     owner: 'team-birch',
     lifecycle: 'experimental',
+    system: 'checkout',
     tags: ['kafka'],
   },
   {
@@ -145,7 +335,10 @@ const STRUCTURE: Template[] = [
     description: 'A Go service with its Helm chart and CI.',
     type: 'service',
     owner: 'platform',
+    steps: ['Name and owner', 'Repository', 'Helm chart'],
+    annotations: repositoryAnnotations('templates'),
     tags: ['go', 'helm'],
+    pageShows: 'A template: the steps it asks for, and Use template.',
   },
   {
     kind: 'Template',
@@ -154,6 +347,7 @@ const STRUCTURE: Template[] = [
     description: 'A website served from a bucket.',
     type: 'website',
     owner: 'platform',
+    steps: ['Name and owner', 'Bucket'],
     tags: ['frontend'],
   },
 ];
@@ -171,8 +365,32 @@ const TEMPLATES: Template[] = [
     type: 'service',
     owner: 'team-alder',
     lifecycle: 'production',
-    tags: ['go', 'grpc'],
+    system: 'checkout',
+    providesApis: ['payments-openapi'],
+    dependsOn: ['resource:orders-db', 'resource:payments-cache'],
+    links: [
+      {
+        url: 'https://runbooks.example.com/payments-api',
+        title: 'Runbook',
+        icon: 'docs',
+      },
+      {
+        url: 'https://grafana.example.com/d/payments-api',
+        title: 'Dashboard',
+        icon: 'dashboard',
+      },
+    ],
+    annotations: {
+      ...repositoryAnnotations('payments-api'),
+      // The Software app payments-api, a workload Mimir reports, is of it.
+      'giantswarm.io/helmcharts': 'gsoci.azurecr.io/charts/payments-api',
+    },
+    tags: ['go', 'grpc', HELM_CHART_TAG],
     shows: 'A component with a title, its name under it.',
+    pageShows:
+      'A component with a system, an API it provides, links, a source repository, and a dependency the catalog does not hold (payments-cache).',
+    deploymentsShows:
+      'One chart deployed only as workloads Mimir reports, matched by their name: a row per environment.',
   },
   {
     kind: 'Component',
@@ -182,6 +400,10 @@ const TEMPLATES: Template[] = [
     type: 'website',
     owner: 'team-alder',
     lifecycle: 'production',
+    system: 'checkout',
+    consumesApis: ['payments-openapi'],
+    dependsOn: ['component:payments-api'],
+    annotations: repositoryAnnotations('checkout-web'),
     tags: ['typescript', 'frontend'],
   },
   {
@@ -192,8 +414,17 @@ const TEMPLATES: Template[] = [
     type: 'service',
     owner: 'team-birch',
     lifecycle: 'production',
+    system: 'checkout',
+    providesApis: ['orders-events'],
+    dependsOn: [
+      'resource:orders-db',
+      'resource:events-topic',
+      `resource:${UNREADABLE_CATALOG_ENTITY}`,
+    ],
     tags: ['go', 'kafka', 'postgres'],
     shows: 'A component with a description too long for its cell.',
+    pageShows:
+      'A partial read: one of the entities it depends on cannot be read, so its relations show without links and a warning says why.',
   },
   {
     kind: 'Component',
@@ -203,7 +434,12 @@ const TEMPLATES: Template[] = [
     owner: 'team-birch',
     lifecycle: 'deprecated',
     tags: ['java'],
+    errors: [
+      'Policy check failed for component:default/legacy-billing; caused by Error: "spec.owner" is required in catalog-info.yaml',
+    ],
     shows: 'A deprecated component.',
+    pageShows:
+      'A deprecated component the catalog reports an error for: Troubleshoot with AI.',
   },
   {
     kind: 'Component',
@@ -231,6 +467,8 @@ const TEMPLATES: Template[] = [
     type: 'service',
     owner: 'user:fern',
     lifecycle: 'experimental',
+    providesApis: ['recommendations-grpc'],
+    consumesApis: ['orders-events'],
     tags: ['python'],
     shows: 'An experimental component a user owns.',
   },
@@ -244,8 +482,18 @@ const TEMPLATES: Template[] = [
     owner: 'default/team-hazel',
     lifecycle: 'production',
     namespace: 'platform',
-    tags: ['go', 'observability'],
+    system: 'default/monitoring',
+    // A chart no fixture app installs: its Deployments tab has no row.
+    annotations: {
+      'giantswarm.io/helmcharts':
+        'gsoci.azurecr.io/charts/giantswarm/metrics-exporter',
+    },
+    tags: ['go', 'observability', HELM_CHART_TAG, DEPLOYABLE_TAG],
     shows: 'A component in a namespace other than default.',
+    deploymentsShows:
+      'A chart no environment runs: Not deployed, with the chart named.',
+    pageShows:
+      'Deploy in the header: one chart with a values schema, pre-releases to include, meadow and tarragon to deploy to (fennel’s cluster-manager deploys no apps).',
   },
   {
     kind: 'Component',
@@ -256,17 +504,119 @@ const TEMPLATES: Template[] = [
     owner: 'default/team-hazel',
     lifecycle: 'production',
     namespace: 'platform',
+    subcomponentOf: 'metrics-exporter',
     tags: ['observability'],
     shows: 'A component without a description.',
+    pageShows: 'A subcomponent, in a namespace other than default.',
   },
   {
     kind: 'Component',
     name: 'ingress-chart',
     description: 'The Helm chart of the ingress controller.',
     type: 'helm-chart',
+    // The chart the App thyme-juniper-ingress-nginx installs.
+    annotations: {
+      'giantswarm.io/helmcharts':
+        'gsoci.azurecr.io/charts/giantswarm/ingress-nginx',
+    },
     owner: 'team-cedar',
     lifecycle: 'production',
-    tags: ['helm'],
+    tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
+    pageShows:
+      'Deploy of a chart that ships no values schema: the review says the values were checked as YAML only.',
+    deploymentsShows:
+      'One chart an App installs on a workload cluster of each environment, its upgrade pending: a row each, which opens the app’s page.',
+  },
+  {
+    kind: 'Component',
+    name: 'observability-charts',
+    title: 'Observability charts',
+    description: 'The Helm charts of the platform’s logs, metrics and probes.',
+    type: 'helm-chart',
+    // The charts of the HelmReleases loki, grafana-agent and
+    // blackbox-exporter: one stalled, one reconciled, one rolled back.
+    annotations: {
+      'giantswarm.io/helmcharts': [
+        'gsoci.azurecr.io/charts/giantswarm/loki',
+        'gsoci.azurecr.io/charts/giantswarm/grafana-agent',
+        'gsoci.azurecr.io/charts/giantswarm/prometheus-blackbox-exporter',
+      ].join(','),
+    },
+    owner: 'team-hazel',
+    lifecycle: 'production',
+    tags: ['helm', 'observability', HELM_CHART_TAG, DEPLOYABLE_TAG],
+    pageShows:
+      'Deploy of an entity that names three charts: the Version step offers a Chart picker. On the Configuration step, loki’s schema has a rule only the review checks, grafana-agent’s defaults and schema fail their first read (Try again reads them), and prometheus-blackbox-exporter’s schema refers to a file outside the chart, so it cannot be used.',
+    deploymentsShows:
+      'Three charts, deployed in every environment: the Chart column and the Chart filter, failing releases first when sorted by status.',
+  },
+  {
+    kind: 'Component',
+    name: 'private-dashboard',
+    description: 'A dashboard whose chart lives in a private registry.',
+    type: 'helm-chart',
+    annotations: {
+      'giantswarm.io/helmcharts': 'registry.example/charts/private-dashboard',
+    },
+    owner: 'team-cedar',
+    lifecycle: 'production',
+    tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
+    pageShows:
+      'Deploy of a chart from a private registry: the review refuses it until the Cluster step’s Registry credentials are filled in.',
+    deploymentsShows: 'A private chart no environment runs: Not deployed.',
+  },
+  {
+    kind: 'Component',
+    name: 'unlisted-tool',
+    description:
+      'A tool whose chart lives in a registry cluster-manager does not allow.',
+    type: 'helm-chart',
+    annotations: {
+      'giantswarm.io/helmcharts': 'charts.example.org/tools/unlisted-tool',
+    },
+    owner: 'team-cedar',
+    lifecycle: 'experimental',
+    tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
+    pageShows:
+      'Deploy of a chart no environment that answers allows: it stays because tarragon cannot be read, and /software/apps/deploy?entity=component:default/unlisted-tool names tarragon on its Version step, with Try again.',
+    deploymentsShows: 'A chart no environment runs: Not deployed.',
+  },
+  {
+    kind: 'Component',
+    name: 'toolbox-charts',
+    title: 'Toolbox charts',
+    description:
+      'Two charts: one from a registry cluster-manager does not allow, one it does.',
+    type: 'helm-chart',
+    // The first chart cannot be deployed anywhere, the second can.
+    annotations: {
+      'giantswarm.io/helmcharts': [
+        'charts.example.org/tools/toolbox',
+        'gsoci.azurecr.io/charts/giantswarm/toolbox-agent',
+      ].join(','),
+    },
+    owner: 'team-cedar',
+    lifecycle: 'experimental',
+    tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
+    pageShows:
+      'Deploy of an entity whose first chart no environment deploys: the flow preselects the second, and the Chart picker says of the first that not every environment could be read. The second ships no values.yaml: Defaults on the Configuration step says so.',
+    deploymentsShows: 'Two charts no environment runs: Not deployed.',
+  },
+  {
+    kind: 'Component',
+    name: 'preview-tool',
+    description: 'A tool without a stable release yet.',
+    type: 'helm-chart',
+    annotations: {
+      'giantswarm.io/helmcharts':
+        'gsoci.azurecr.io/charts/giantswarm/preview-tool',
+    },
+    owner: 'team-cedar',
+    lifecycle: 'experimental',
+    tags: ['helm', HELM_CHART_TAG, DEPLOYABLE_TAG],
+    pageShows:
+      'Deploy of a chart with pre-releases only: the Version step lists none until they are included. With a version range (Advanced) and no version, the Configuration step says that no version is known, so there are no defaults and no schema to show.',
+    deploymentsShows: 'A chart no environment runs: Not deployed.',
   },
   {
     kind: 'Component',
@@ -286,8 +636,12 @@ const TEMPLATES: Template[] = [
     type: 'openapi',
     owner: 'team-alder',
     lifecycle: 'production',
+    system: 'checkout',
+    definition: PAYMENTS_OPENAPI,
     tags: ['rest'],
     shows: 'An API.',
+    pageShows:
+      'An OpenAPI API: its provider and consumer, and the Definition tab.',
   },
   {
     kind: 'API',
@@ -296,6 +650,8 @@ const TEMPLATES: Template[] = [
     type: 'asyncapi',
     owner: 'team-birch',
     lifecycle: 'production',
+    system: 'checkout',
+    definition: ORDERS_ASYNCAPI,
     tags: ['kafka'],
   },
   {
@@ -305,9 +661,45 @@ const TEMPLATES: Template[] = [
     type: 'grpc',
     owner: 'user:fern',
     lifecycle: 'experimental',
+    definition: RECOMMENDATIONS_PROTO,
     tags: ['grpc'],
   },
 ];
+
+/** The fields of an entity that name other entities. */
+const SINGLE_REF_FIELDS = [
+  'system',
+  'domain',
+  'subdomainOf',
+  'subcomponentOf',
+  'parent',
+] as const;
+const LIST_REF_FIELDS = [
+  'providesApis',
+  'consumesApis',
+  'dependsOn',
+  'memberOf',
+] as const;
+
+/** Its references to other entities, each through `rename`. */
+function renamedRefs(
+  template: Template,
+  rename: (ref: string | undefined) => string | undefined,
+): Partial<FixtureCatalogEntity> {
+  const result: Partial<FixtureCatalogEntity> = {};
+  for (const field of SINGLE_REF_FIELDS) {
+    if (template[field]) {
+      result[field] = rename(template[field]);
+    }
+  }
+  for (const field of LIST_REF_FIELDS) {
+    const refs = template[field];
+    if (refs) {
+      result[field] = refs.map(ref => rename(ref)!);
+    }
+  }
+  return result;
+}
 
 /** A name made longer, to `length`, from the words of the name itself. */
 function longName(name: string, length: number): string {
@@ -365,11 +757,24 @@ export function buildCatalogEntities(
       namespace: template.namespace ?? 'default',
       name: rename(base),
       owner: ownerRef(template.owner),
+      ...renamedRefs(template, ownerRef),
       // Long names make long tags too: a tag may be as long as a name.
-      tags: nameLength ? template.tags.map(rename) : template.tags,
+      tags: nameLength
+        ? template.tags.map(tag =>
+            tag === HELM_CHART_TAG || tag === DEPLOYABLE_TAG
+              ? tag
+              : rename(tag),
+          )
+        : template.tags,
       title: title && nameLength ? longTitle(title, nameLength) : title,
+      // Only the first of each template is of a chart, so a larger catalog
+      // does not move an app's Component to a copy.
+      annotations:
+        round === 0 ? template.annotations : withoutHelmCharts(template),
       // Only the first of each template is the one the index names.
       shows: round === 0 ? template.shows : undefined,
+      pageShows: round === 0 ? template.pageShows : undefined,
+      deploymentsShows: round === 0 ? template.deploymentsShows : undefined,
     };
   };
   const repeated: FixtureCatalogEntity[] = [];

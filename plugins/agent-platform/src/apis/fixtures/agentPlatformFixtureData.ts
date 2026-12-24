@@ -589,6 +589,8 @@ export type FixtureModel = {
   location?: string;
   /** OpenAI, Anthropic: the base URL; Ollama: the host. */
   endpoint?: string;
+  /** The manager that wrote the model; absent is agent-manager. */
+  managedBy?: 'model-manager';
   /** The Helm release that renders the model, which a portal write must not fight. */
   helmRelease?: string;
   /** The token limit of an answer; absent is the provider's default. */
@@ -648,7 +650,7 @@ export function providerBlockOf(
 /**
  * A model as the `ModelConfig` object the pages list, accepted and resolved
  * (but for a missing key Secret, `keyMissing`), the namespace's default
- * annotated as agent-manager marks it. agent-manager labels what it writes as
+ * annotated as agent-manager marks it. Each manager labels what it writes as
  * its own (`app.kubernetes.io/managed-by`), as Helm labels the models it
  * renders: the model page saves agent-manager's model of an organization, or
  * of its public namespace, through agent-manager.
@@ -678,7 +680,7 @@ export function modelConfigObjectOf(
       labels: {
         'app.kubernetes.io/managed-by': model.helmRelease
           ? 'Helm'
-          : 'agent-manager',
+          : (model.managedBy ?? 'agent-manager'),
       },
     },
     spec: {

@@ -9,3 +9,4 @@ export {
   useSignedInConfig,
   type UseSignedInConfigResult,
 } from './useSignedInConfig';
+export { credentialPagesOf, useCredentialPages } from './useCredentialPages';

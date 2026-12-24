@@ -258,6 +258,21 @@ const failedApps = {
   },
 };
 
+/**
+ * Waits for an entity's Deployments tab to have its answer: where an
+ * environment fails (`kubernetes-partial`, `kubernetes-error`), the reads
+ * are tried again for a few seconds, longer than the check's quiet window.
+ * Not in `loading`, where no answer comes.
+ */
+const deploymentsRead = async ({ page, scenario }) => {
+  if (scenario === 'loading') return;
+  await page
+    .getByText('Reading deployments…')
+    .first()
+    .waitFor({ state: 'hidden', timeout: 15000 })
+    .catch(() => undefined);
+};
+
 /** A wizard footer's button, by its exact name. */
 const footerButton = (page, name) =>
   page.locator('footer').getByRole('button', { name, exact: true }).first();
@@ -1004,6 +1019,42 @@ export default [
     path: indexedPath('CrashLoopBackOff'),
   },
   {
+    // The Routes tab: hostnames that link out, their certificates, the
+    // route beside them; narrower the route under the hostname, then stacked.
+    name: 'Software app · Routes',
+    path: indexedPath('Only its own route, matched by its backend Service'),
+  },
+  {
+    // Every route of the namespace, where the cluster names no backends.
+    name: 'Software app · Routes · by namespace',
+    path: indexedPath('whose metrics name no route backends'),
+  },
+  {
+    // The Overview's Status panel with the routes line.
+    name: 'Software app · routes line',
+    path: indexedPath("The Overview's Status panel: Routes"),
+  },
+  {
+    // A certificate that expires soon: the warning above the table and in
+    // its rows.
+    name: 'Software app · Routes · expiring certificate',
+    path: indexedPath('whose certificate expires in 5 days'),
+  },
+  {
+    // The routes read failed: the copyable warning in the table's place.
+    name: 'Software app · Routes · read failed',
+    path: indexedPath('The routes could not be read'),
+  },
+  {
+    // The certificates could not be read: the warning above the hostnames.
+    name: 'Software app · Routes · certificates not read',
+    path: indexedPath('but not their certificates'),
+  },
+  {
+    name: 'Software app · Routes · none',
+    path: indexedPath('No routes in its namespace'),
+  },
+  {
     name: 'Software app · not found',
     path: indexedPath('An address that names no App'),
   },
@@ -1014,6 +1065,91 @@ export default [
     path: '/software/catalog?kind=all',
     widths: [375, 768, 1024, 1160, 1280, 1600, 1920],
     states: [everyColumn('entities')],
+  },
+  {
+    // A component with every part: links, the facts column, a provided
+    // API, then the technical details open.
+    name: 'Catalog entity · component',
+    path: indexedPath('A component with a system, an API it provides'),
+    states: [openTechnicalDetails],
+  },
+  {
+    // Its dependencies, one the catalog does not hold.
+    name: 'Catalog entity · dependencies',
+    path: `${indexedPath('A component with a system, an API it provides')}/dependencies`,
+  },
+  {
+    // A partial read: each panel's warning, the references without links.
+    name: 'Catalog entity · partial read',
+    path: indexedPath('A partial read'),
+  },
+  {
+    // The catalog's error above the tabs, Troubleshoot with AI.
+    name: 'Catalog entity · processing error',
+    path: indexedPath('the catalog reports an error for'),
+  },
+  {
+    // The Deployments tab of an entity of several charts: the Apps list's
+    // table with its Chart column, then every column the picker offers. In
+    // `kubernetes-partial` the warning naming tarragon above the rows; in
+    // `kubernetes-error` the danger card in the table's place.
+    name: 'Catalog entity · deployments',
+    setup: deploymentsRead,
+    path: indexedPath('Three charts, deployed in every environment'),
+    states: [everyColumn('deployments')],
+  },
+  {
+    // One chart an App installs: no Chart column, the rows linking to
+    // their apps.
+    name: 'Catalog entity · deployments · one chart',
+    setup: deploymentsRead,
+    path: indexedPath('One chart an App installs'),
+  },
+  {
+    // A chart nothing runs: the empty card under the tabs; in
+    // `kubernetes-partial` under the warning.
+    name: 'Catalog entity · deployments · not deployed',
+    setup: deploymentsRead,
+    path: indexedPath('A chart no environment runs'),
+  },
+  {
+    // api-docs draws an OpenAPI definition with swagger-ui, whose own
+    // controls (an operation's collapse arrow) the portal does not style.
+    name: 'Catalog entity · API definition',
+    path: `${indexedPath('An OpenAPI API')}/definition`,
+    ignore: ['.swagger-ui'],
+  },
+  {
+    name: 'Catalog entity · system',
+    path: indexedPath('A system: its components'),
+  },
+  {
+    name: 'Catalog entity · system graph',
+    path: `${indexedPath('A system: its components')}/graph`,
+  },
+  {
+    name: 'Catalog entity · domain',
+    path: indexedPath('A domain: its system'),
+  },
+  {
+    name: 'Catalog entity · resource',
+    path: indexedPath('A resource: its system'),
+  },
+  {
+    name: 'Catalog entity · group',
+    path: indexedPath('A department: its subgroups'),
+  },
+  {
+    name: 'Catalog entity · user',
+    path: indexedPath('A person in two teams'),
+  },
+  {
+    name: 'Catalog entity · template',
+    path: indexedPath('A template: the steps'),
+  },
+  {
+    name: 'Catalog entity · not found',
+    path: indexedPath('An address that names no entity'),
   },
   {
     // A reachable environment with every field; `tarragon` names no region
@@ -1080,6 +1216,254 @@ export default [
         },
       },
     ],
+  },
+  {
+    // Deploying a catalog app: each step filled in, the review, the inline
+    // approval of the write, and the pull request after a Commit. The
+    // footer's buttons are pressed with Enter, as New cluster's.
+    name: 'Deploy app',
+    path: '/software/apps/deploy?entity=component%3Aplatform%2Fmetrics-exporter',
+    setup: async ({ scenario, skip }) => {
+      if (scenario !== 'base') {
+        skip("the clusters are the base data set's");
+      }
+    },
+    states: [
+      {
+        name: 'version: advanced open',
+        // SimpleAccordion pads its trigger's bottom while open, on purpose.
+        shift: false,
+        run: async ({ page }) => {
+          await page
+            .getByRole('button', { name: /^Advanced: version range/ })
+            .click();
+        },
+      },
+      {
+        name: 'cluster filled in',
+        shift: false,
+        run: async ({ page }) => {
+          await footerButton(page, 'Next').press('Enter');
+          await page
+            .getByRole('button', { name: /Workload cluster/ })
+            .click();
+          await page.getByRole('option').first().click();
+          await page.getByRole('listbox').waitFor({ state: 'hidden' });
+          await page
+            .getByRole('button', { name: 'Registry credentials' })
+            .click();
+        },
+      },
+      {
+        name: 'configuration: defaults',
+        shift: false,
+        run: async ({ page }) => {
+          await footerButton(page, 'Next').press('Enter');
+          await page.getByText(/^Valid against the schema/).waitFor();
+          await page.getByRole('tab', { name: 'Defaults' }).click();
+          await page.getByText('values.yaml', { exact: true }).waitFor();
+        },
+      },
+      {
+        name: 'configuration: schema',
+        shift: false,
+        run: async ({ page }) => {
+          await page.getByRole('tab', { name: 'Schema' }).click();
+          await page.getByText('schemas/resources.json').first().waitFor();
+        },
+      },
+      {
+        name: 'configuration: values not YAML',
+        shift: false,
+        run: async ({ page }) => {
+          await page.getByRole('tab', { name: 'Values' }).click();
+          // One input event, not a key each: Review then sends the whole
+          // text. Leaving the editor shows its error.
+          await page.locator('.cm-content').fill('replicaCount: 2: 3');
+          await page.locator('.cm-content').blur();
+          await page.locator('#deploy-values-error').waitFor();
+          await footerButton(page, 'Review').press('Enter');
+        },
+      },
+      {
+        name: 'configuration: values against the schema, secret values open',
+        shift: false,
+        run: async ({ page }) => {
+          await page
+            .locator('.cm-content')
+            .fill('replicaCount: two\nfail: true\nservice: { type: Public }');
+          await page.getByText(/^The values do not match/).waitFor();
+          await page.getByRole('button', { name: /^Secret values/ }).click();
+          await page
+            .getByRole('textbox', { name: 'Secret values' })
+            .fill('auth: { password: made-up }');
+        },
+      },
+      {
+        name: 'review',
+        shift: false,
+        run: async ({ page }) => {
+          await page
+            .getByRole('textbox', { name: 'Values', exact: true })
+            .fill('replicaCount: 2');
+          await page.getByText(/^Valid against the schema/).waitFor();
+          await footerButton(page, 'Review').press('Enter');
+          await page.getByTestId('app-review').waitFor();
+        },
+      },
+      {
+        name: 'configuration: secret values not shown again',
+        shift: false,
+        run: async ({ page }) => {
+          await footerButton(page, 'Back').press('Enter');
+          await page.getByText(/They are not shown again/).waitFor();
+          await page.getByText(/^Valid against the schema/).waitFor();
+        },
+      },
+      {
+        name: 'review: approval',
+        shift: false,
+        run: async ({ page }) => {
+          await footerButton(page, 'Review').press('Enter');
+          await page.getByTestId('app-review').waitFor();
+          await footerButton(page, 'Commit').press('Enter');
+          await page.getByText('Approve this action').waitFor();
+        },
+      },
+      {
+        name: 'review: pull request',
+        shift: false,
+        run: async ({ page }) => {
+          await page.getByRole('button', { name: 'Approve' }).click();
+          await page.getByText(/Pull request #\d+ opened/).waitFor();
+        },
+      },
+    ],
+  },
+  ...[
+    {
+      name: 'no schema',
+      entity: 'ingress-chart',
+      said: /ships no values schema/,
+    },
+    {
+      name: 'no values.yaml',
+      entity: 'toolbox-charts',
+      tab: 'Defaults',
+      said: /ships no values\.yaml/,
+    },
+    {
+      name: 'schema checked in part',
+      entity: 'observability-charts',
+      chart: /giantswarm\/loki/,
+      said: /only checked by the review/,
+    },
+    {
+      name: 'no version known',
+      entity: 'preview-tool',
+      range: '>=2.5.0-0',
+      said: /No version of this chart is known/,
+    },
+    {
+      name: 'schema out of the chart',
+      entity: 'observability-charts',
+      chart: /prometheus-blackbox-exporter/,
+      said: /cannot be used/,
+    },
+    {
+      name: 'chart files not read',
+      entity: 'observability-charts',
+      chart: /grafana-agent/,
+      said: /Could not read the chart's schema/,
+    },
+  ].map(({ name, entity, chart, range, tab, said }) => ({
+    // The Configuration step where the chart's files are not the usual ones.
+    name: `Deploy app · ${name}`,
+    path: `/software/apps/deploy?entity=component%3Adefault%2F${entity}`,
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') {
+        skip("the clusters are the base data set's");
+      }
+      if (chart) {
+        await page.locator('.bui-SelectTrigger').first().click();
+        await page.getByRole('option', { name: chart }).click();
+        await page.getByRole('listbox').waitFor({ state: 'hidden' });
+      }
+      if (range) {
+        await page.getByRole('button', { name: /^Advanced/ }).click();
+        await page.getByRole('textbox', { name: /Version range/ }).fill(range);
+        // Next takes the range a render after the field does.
+        await page.getByText(/^The version range under Advanced decides/).waitFor();
+        await page.waitForTimeout(200);
+      }
+      await footerButton(page, 'Next').press('Enter');
+      await page.getByRole('button', { name: /Workload cluster/ }).click();
+      await page.getByRole('option').first().click();
+      await page.getByRole('listbox').waitFor({ state: 'hidden' });
+      await footerButton(page, 'Next').press('Enter');
+      if (tab) {
+        await page.getByRole('tab', { name: tab }).click();
+      }
+      await page.getByText(said).waitFor();
+    },
+  })),
+  {
+    // A chart from a private registry, without credentials: both modes
+    // refused, with cluster-manager's reason.
+    name: 'Deploy app · refused',
+    path: '/software/apps/deploy?entity=component%3Adefault%2Fprivate-dashboard',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') {
+        skip("the clusters are the base data set's");
+      }
+      await footerButton(page, 'Next').press('Enter');
+      await page.getByRole('button', { name: /Workload cluster/ }).click();
+      await page.getByRole('option').first().click();
+      await page.getByRole('listbox').waitFor({ state: 'hidden' });
+      await footerButton(page, 'Next').press('Enter');
+      await footerButton(page, 'Review').press('Enter');
+      await page.getByText('Could not deploy the app as configured').waitFor();
+    },
+  },
+  {
+    // No environment that answers allows the chart's registry, and tarragon
+    // cannot be read: Version names it, with Try again.
+    name: 'Deploy app · unreadable environment',
+    path: '/software/apps/deploy?entity=component%3Adefault%2Funlisted-tool',
+  },
+  {
+    // The first chart no environment is known to deploy: the second
+    // preselected, the reason under the first in the picker.
+    name: 'Deploy app · two charts',
+    path: '/software/apps/deploy?entity=component%3Adefault%2Ftoolbox-charts',
+    setup: async ({ scenario, skip }) => {
+      if (scenario && scenario !== 'base') {
+        skip("the charts' offers are the base data set's");
+      }
+    },
+    states: [
+      {
+        name: 'chart picker open',
+        run: async ({ page }) => {
+          await page.locator('.bui-SelectTrigger').first().click();
+          await page.getByRole('listbox').waitFor();
+        },
+      },
+    ],
+  },
+  {
+    // Not signed in to cluster-manager on meadow: its sign-in on Version.
+    name: 'Deploy app · sign-in needed',
+    path: '/software/apps/deploy?entity=component%3Aplatform%2Fmetrics-exporter',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario && scenario !== 'base') {
+        skip('the state is the sign-in-needed scenario, from base');
+      }
+      const url = new URL(page.url());
+      url.searchParams.set('fixtures', 'sign-in-needed');
+      await page.goto(url.toString());
+      await page.getByText(/You have not signed in to it on meadow/).waitFor();
+    },
   },
   {
     name: 'Platform cluster',

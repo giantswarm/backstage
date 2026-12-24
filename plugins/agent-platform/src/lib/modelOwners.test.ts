@@ -1,5 +1,9 @@
 import { modelOwnerChoices } from './modelOwners';
-import { namespaceOfOwner, visibilitiesOf, visibilityOf } from './owners';
+import {
+  namespaceOfOwner,
+  visibilitiesOf,
+  visibilityOf,
+} from '@giantswarm/backstage-plugin-ui-react';
 import {
   organizationDirectory,
   type OrganizationListing,

@@ -10,7 +10,6 @@ import type { ServedModel } from '../../lib/serving';
 import type { PullJob, PullJobs } from '../../hooks/usePullJobs';
 import {
   groupOfBackend,
-  NO_MODELS_ON_BACKEND,
   NO_SERVED_MODELS,
   type ServedModelDownloadRow,
   type ServedModelGroup,
@@ -1022,7 +1021,7 @@ describe('ServingPage', () => {
 
     expect(
       within(screen.getByTestId('served-models-group-inst-1/ollama')).getByText(
-        NO_MODELS_ON_BACKEND,
+        'This backend serves no model yet. Serve or pull one.',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(NO_SERVED_MODELS)).not.toBeInTheDocument();

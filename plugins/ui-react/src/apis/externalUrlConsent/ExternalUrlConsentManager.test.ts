@@ -51,21 +51,33 @@ describe('ExternalUrlConsentManager', () => {
     expect(openUrl).not.toHaveBeenCalled();
   });
 
-  it('asks once for an address already waiting, then the next in order', async () => {
-    const manager = new ExternalUrlConsentManager(jest.fn());
-    const listener = jest.fn();
-    manager.subscribe(listener);
+  it.each([
+    ['the same requester', 'first server'],
+    ['another requester', 'second server'],
+  ])(
+    'asks separately, in order, when %s opens the same address',
+    async (_, requester) => {
+      const openUrl = jest.fn();
+      const manager = new ExternalUrlConsentManager(openUrl);
+      const url = 'https://a.example';
+      const secondAnswered = jest.fn();
 
-    const first = manager.open({ url: 'https://a.example', requester: 'a' });
-    const again = manager.open({ url: 'https://a.example', requester: 'a' });
-    manager.open({ url: 'https://b.example', requester: 'b' });
+      const first = manager.open({ url, requester: 'first server' });
+      const second = manager.open({ url, requester });
+      second.then(secondAnswered);
 
-    expect(listener).toHaveBeenCalledTimes(2);
-    manager.answer(manager.current()!.id, 'decline');
-    await expect(first).resolves.toBe('decline');
-    await expect(again).resolves.toBe('decline');
-    expect(manager.current()?.url).toBe('https://b.example');
-  });
+      expect(manager.current()?.requester).toBe('first server');
+      manager.answer(manager.current()!.id, 'accept');
+      await expect(first).resolves.toBe('accept');
+      expect(secondAnswered).not.toHaveBeenCalled();
+      expect(manager.current()).toMatchObject({ url, requester });
+
+      manager.answer(manager.current()!.id, 'decline');
+      await expect(second).resolves.toBe('decline');
+      expect(openUrl).toHaveBeenCalledTimes(1);
+      expect(manager.current()).toBeUndefined();
+    },
+  );
 
   it('answers retry on a waiting request with accept, opening nothing', async () => {
     const openUrl = jest.fn();

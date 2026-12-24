@@ -31,7 +31,7 @@ import {
   type BackendKind,
 } from '../../lib/modelManagerBackends';
 import { CommitOutcome } from '../CommitOutcome';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import { HOSTING_FLOW_CONTEXT } from '../ModelHostingActions';
 
 export type AddModelBackendPageProps = {
@@ -637,7 +637,7 @@ export function AddModelBackendPage({
           />
         )}
         {notConnected && installation && (
-          <ConnectAgentManagerAlert
+          <ConnectManagerAlert
             installation={installation}
             message={write.failure!.message}
             signInRequired={write.failure!.signInRequired}

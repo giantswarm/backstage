@@ -46,7 +46,7 @@ import {
 } from '../../lib/sendKey';
 import { SendKeyHint } from '../SendKeyHint';
 import { AgentAvatar } from '../AgentAvatar';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import { AgentManagerNotConnectedError } from '../../lib/agentManager';
 import { STABLE_CLASS_NAMES } from '../../lib/stableClassNames';
 import {
@@ -1370,7 +1370,7 @@ export function NewSessionComposer({
         {workspaceNotice}
         {error instanceof AgentManagerNotConnectedError && selectedAgent
           ? error !== signedInPast && (
-              <ConnectAgentManagerAlert
+              <ConnectManagerAlert
                 installation={selectedAgent.installation}
                 message={error.message}
                 signInRequired={error.signInRequired}

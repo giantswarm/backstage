@@ -150,6 +150,14 @@ describe('validateModelConfigForm', () => {
     );
   });
 
+  it('takes the name of an existing model as it is', () => {
+    expect(
+      validateModelConfigForm(values({ name: 'sonnet.prod' }), {
+        isEdit: true,
+      }),
+    ).toEqual([]);
+  });
+
   it('requires the model id', () => {
     expect(validateModelConfigForm(values({ model: ' ' }))).toContainEqual(
       expect.stringContaining('Enter the model id.'),
@@ -160,6 +168,39 @@ describe('validateModelConfigForm', () => {
     expect(
       validateModelConfigForm(values({ endpoint: 'vllm.example.test' })),
     ).toContainEqual(expect.stringContaining('http://'));
+  });
+
+  it('takes a new http:// endpoint only for a model without a key', () => {
+    const endpoint = 'http://vllm.models:8000/v1';
+    expect(modelConfigFieldErrors(values({ endpoint })).endpoint).toMatch(
+      /^Enter an https:/,
+    );
+    expect(
+      modelConfigFieldErrors(values({ endpoint, noCredential: true })).endpoint,
+    ).toBeUndefined();
+    expect(
+      modelConfigFieldErrors(values({ endpoint }), {
+        isEdit: true,
+        original: values({ endpoint }),
+      }).endpoint,
+    ).toBeUndefined();
+  });
+
+  it('requires an endpoint for an OpenAI model without a key', () => {
+    expect(
+      modelConfigFieldErrors(values({ noCredential: true, endpoint: '' }))
+        .endpoint,
+    ).toMatch(/^Enter the endpoint/);
+  });
+
+  it('saves a ChatGPT subscription model, which has no key and no endpoint', () => {
+    const original = values({ noCredential: true, endpoint: '' });
+    expect(
+      modelConfigFieldErrors(
+        { ...original, displayName: 'Renamed' },
+        { isEdit: true, original },
+      ).endpoint,
+    ).toBeUndefined();
   });
 
   it('requires the display name on create only', () => {
@@ -327,6 +368,26 @@ describe("an Organization's model", () => {
         platform: 'kagent',
       }),
     ).toBe(undefined);
+  });
+
+  it('is edited through model-manager when it wrote it, unless a serving backend owns it', () => {
+    const editOwner = (labels: Record<string, string>) =>
+      modelConfigEditOwner(
+        makeModelConfig({
+          metadata: {
+            namespace: 'kagent',
+            labels: {
+              'app.kubernetes.io/managed-by': 'model-manager',
+              ...labels,
+            },
+          },
+        }),
+        { directory, listing: undefined, platform: 'kagent' },
+      );
+    expect(editOwner({})).toBeUndefined();
+    expect(editOwner({ 'model-manager.giantswarm.io/backend': 'kserve' })).toBe(
+      'model-manager',
+    );
   });
 
   // The installation's models are in the platform's namespace its
@@ -598,6 +659,17 @@ describe('Vertex AI', () => {
         );
       },
     );
+
+    it('does not check the project an edit keeps', () => {
+      const original = vertex({ projectID: 'example.com:models' });
+      expect(modelConfigFieldErrors(original).projectID).toBeDefined();
+      expect(
+        modelConfigFieldErrors(
+          { ...original, location: 'global' },
+          { isEdit: true, original },
+        ),
+      ).toEqual({});
+    });
 
     it('keeps the stored key on an edit of the same project', () => {
       const original = vertex({});

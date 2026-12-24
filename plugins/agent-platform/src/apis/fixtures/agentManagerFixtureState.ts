@@ -614,6 +614,14 @@ function organizationPullRequest(
   };
 }
 
+/** The pull request a model-manager write opens in mode commit. */
+function modelManagerPullRequest(action: string, name: string) {
+  return {
+    ...organizationPullRequest('update', name),
+    branch: `model-manager/${action}-${name}`,
+  };
+}
+
 /**
  * The answer of a key replacement in mode commit: the pull request that
  * carries the encrypted value, never merged, so nothing live changes.
@@ -1987,6 +1995,129 @@ export class AgentManagerFixtureState {
       request.requestId,
       () => this.writeModel(installation, organization, request),
     );
+  }
+
+  /**
+   * model-manager's `create_model` and `update_model`. Unlike agent-manager's
+   * write, a first model does not become the default, and mode commit changes
+   * nothing live.
+   */
+  writeAgentModel(installation: string, request: OrganizationModelRequest) {
+    const { namespace, name } = request;
+    const organization = this.modelTarget(installation, namespace);
+    const before = this.modelsIn(installation, namespace).find(
+      model => model.default,
+    )?.name;
+    const commits = request.mode === 'commit';
+    this.writeModel(installation, organization, {
+      ...request,
+      dryRun: request.dryRun || commits,
+    });
+    const written = this.modelsIn(installation, namespace).find(
+      model => model.name === name,
+    );
+    if (written && request.create) {
+      written.managedBy = 'model-manager';
+      if (before === undefined) written.default = false;
+    }
+    return {
+      model: { name, default: written?.default === true },
+      ...(commits && {
+        commit: modelManagerPullRequest(
+          request.create ? 'create' : 'update',
+          name,
+        ),
+      }),
+    };
+  }
+
+  /**
+   * model-manager's `replace_model_key`: a new Secret this model alone reads,
+   * and its new endpoint in the same write.
+   */
+  replaceModelKey(
+    installation: string,
+    request: {
+      namespace: string;
+      name: string;
+      requestId: string;
+      baseUrl?: string;
+      mode: 'apply' | 'commit';
+    },
+  ): { mode: 'apply' | 'commit'; commit?: OrganizationCommit } {
+    const { namespace, name, requestId, baseUrl, mode } = request;
+    this.modelTarget(installation, namespace);
+    const model = this.modelsIn(installation, namespace).find(
+      candidate => candidate.name === name,
+    );
+    if (!model?.secret) {
+      throw refusal(
+        'invalid_request',
+        'this model has no API key reference to replace',
+      );
+    }
+    this.mustNotBeHelms(model);
+    if (baseUrl?.toLowerCase().startsWith('http:')) {
+      throw refusal(
+        'invalid_request',
+        'a model with a key needs an https baseUrl, or the key is sent unencrypted',
+      );
+    }
+    if (mode === 'commit') {
+      return { mode, commit: modelManagerPullRequest('replace-key', name) };
+    }
+    return this.once(installation, 'replace_model_key', requestId, () => {
+      if (baseUrl !== undefined) {
+        this.configureModel(model, {
+          namespace,
+          name,
+          endpoint: baseUrl,
+        } as OrganizationModelRequest);
+      }
+      model.secret = `tenant-credential-model-${requestId.slice(0, 5)}`;
+      delete model.keyMissing;
+      this.changed();
+      return { mode };
+    });
+  }
+
+  setDefaultModel(
+    installation: string,
+    namespace: string,
+    name: string,
+    mode: 'apply' | 'commit',
+    dryRun: boolean,
+  ) {
+    this.modelTarget(installation, namespace);
+    const models = this.modelsIn(installation, namespace);
+    const model = models.find(candidate => candidate.name === name);
+    if (!model) {
+      throw refusal('not_found', `ModelConfig ${namespace}/${name}`);
+    }
+    const previous = models.filter(
+      candidate => candidate !== model && candidate.default,
+    );
+    const result = { name, namespace, mode, dryRun };
+    if (model.default && previous.length === 0) {
+      return result;
+    }
+    for (const candidate of [model, ...previous]) {
+      this.mustNotBeHelms(candidate);
+    }
+    if (mode === 'commit') {
+      return {
+        ...result,
+        commit: {
+          ...modelManagerPullRequest('set-default', name),
+          ...(dryRun && { pullRequest: undefined, number: undefined }),
+        },
+      };
+    }
+    if (!dryRun) {
+      this.markDefault(installation, model);
+      this.changed();
+    }
+    return result;
   }
 
   /** `delete_organization_object` for a model: the ModelConfig and its key. */
@@ -3834,6 +3965,7 @@ function fixtureModelOf(model: FixtureModelConfig): FixtureModel {
         key: keyNameOf('GeminiVertexAI'),
         projectID: 'fixture-models',
         location: 'europe-west1',
+        managedBy: 'model-manager',
       };
     case 'incomplete':
     case 'organizationIncomplete':

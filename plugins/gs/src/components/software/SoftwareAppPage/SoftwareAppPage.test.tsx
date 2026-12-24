@@ -21,10 +21,15 @@ let mockInstallations: {
 let mockDisabled: string[];
 let mockRead: SoftwareAppRead;
 const mockReread = jest.fn();
+let mockMimirAvailable: boolean | undefined;
 
 jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-kubernetes-react'),
   useClustersInfo: () => ({ ...mockInstallations, retry: jest.fn() }),
+}));
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
+  useMimirAvailable: () => mockMimirAvailable,
 }));
 jest.mock('../../hooks/useDisabledInstallations', () => ({
   useDisabledInstallations: () => ({
@@ -53,6 +58,9 @@ jest.mock('../useSoftwareAppWorkloads', () => ({
 // here they only mark where they render.
 jest.mock('../SoftwareAppOverview', () => ({
   SoftwareAppOverview: () => <p>Overview panels</p>,
+}));
+jest.mock('../SoftwareAppRoutes', () => ({
+  SoftwareAppRoutes: () => <p>Routes table</p>,
 }));
 jest.mock('./SoftwareAppFacts', () => ({
   SoftwareAppFacts: () => <p>App facts</p>,
@@ -162,6 +170,7 @@ describe('SoftwareAppPage', () => {
     mockInstallations = { clusters: ['meadow'], isLoading: false, error: null };
     mockDisabled = [];
     mockRead = { state: 'read', resource: kyverno, refreshError: null };
+    mockMimirAvailable = true;
     jest.clearAllMocks();
   });
 
@@ -246,9 +255,56 @@ describe('SoftwareAppPage', () => {
   });
 
   it('lands an unknown tab on Overview', async () => {
-    await renderPage('/software/apps/meadow/app/giantswarm/kyverno/routes');
+    await renderPage('/software/apps/meadow/app/giantswarm/kyverno/x');
     expect(screen.getByRole('status', { name: 'Path' })).toHaveTextContent(
-      '/software/apps/meadow/app/giantswarm/kyverno',
+      /^\/software\/apps\/meadow\/app\/giantswarm\/kyverno$/,
+    );
+  });
+
+  it('has a Routes tab for a workload alone too', async () => {
+    mockRead = {
+      state: 'read',
+      workload: paymentsApi,
+      refreshError: null,
+    } as SoftwareAppRead;
+    await renderPage(
+      '/software/apps/meadow/deployment/thyme-juniper/payments/payments-api/routes',
+    );
+    expect(screen.getByRole('tab', { name: 'Routes' })).toBeInTheDocument();
+    expect(screen.getByText('Routes table')).toBeInTheDocument();
+  });
+
+  it('shows the Routes tab of an App', async () => {
+    await renderPage('/software/apps/meadow/app/giantswarm/kyverno/routes');
+    expect(screen.getByRole('tab', { name: 'Overview' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Routes' })).toBeInTheDocument();
+    expect(screen.getByText('Routes table')).toBeInTheDocument();
+    expect(screen.queryByText('Overview panels')).not.toBeInTheDocument();
+    // The facts column belongs to Overview.
+    expect(screen.queryByText('App facts')).not.toBeInTheDocument();
+  });
+
+  it('has no Routes tab without Mimir, and its address opens Overview', async () => {
+    mockMimirAvailable = false;
+    await renderPage('/software/apps/meadow/app/giantswarm/kyverno/routes');
+    expect(
+      screen.queryByRole('tab', { name: 'Routes' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Overview panels')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Path' })).toHaveTextContent(
+      /^\/software\/apps\/meadow\/app\/giantswarm\/kyverno$/,
+    );
+  });
+
+  it('keeps the Routes address while it is not known whether there is Mimir', async () => {
+    mockMimirAvailable = undefined;
+    await renderPage('/software/apps/meadow/app/giantswarm/kyverno/routes');
+    expect(
+      screen.queryByRole('tab', { name: 'Routes' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Routes table')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Path' })).toHaveTextContent(
+      '/software/apps/meadow/app/giantswarm/kyverno/routes',
     );
   });
 

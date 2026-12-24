@@ -33,8 +33,8 @@ jest.mock('../OrganizationDirectoryProvider', () => ({
 
 // The alert's own sign-in is the muster plugin's: what it calls once the
 // sign-in lands is what matters here.
-jest.mock('../ConnectAgentManagerAlert', () => ({
-  ConnectAgentManagerAlert: ({
+jest.mock('../ConnectManagerAlert', () => ({
+  ConnectManagerAlert: ({
     installation,
     message,
     onSignedIn,
@@ -99,8 +99,8 @@ type MockModel = {
 };
 const mockOrganizationSave = jest.fn();
 let mockOrganizationError: Error | null = null;
-jest.mock('../../hooks/useSaveOrganizationModel', () => ({
-  useSaveOrganizationModel: () => ({
+jest.mock('../../hooks/useSaveModel', () => ({
+  useSaveModel: () => ({
     save: (input: { organization?: unknown }) =>
       input.organization ? mockOrganizationSave(input) : mockSave(input),
     isSaving: false,
@@ -589,6 +589,31 @@ describe('NewModelPage · editing a model', () => {
     });
     expect(await screen.findByText("The model's page")).toBeInTheDocument();
   });
+
+  it('asks for the key again when the endpoint of a model with a key changes', async () => {
+    mockSave.mockResolvedValue({
+      isDefault: false,
+      changed: true,
+      keyReplaced: true,
+    });
+    await renderPage(editOf());
+
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /^Base URL/ }),
+      'https://llm.example.com',
+    );
+    const newKey = screen.getByRole('switch', {
+      name: 'Enter a new key',
+    });
+    expect(newKey).toBeChecked();
+    expect(newKey).toBeDisabled();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Save and enter key' }),
+    );
+    expect(mockSave).toHaveBeenCalledWith(
+      expect.objectContaining({ replaceKey: true }),
+    );
+  });
 });
 
 describe("NewModelPage · editing an organization's model", () => {
@@ -629,7 +654,7 @@ describe("NewModelPage · editing an organization's model", () => {
     const save = screen.getByRole('button', { name: 'Save changes' });
     expect(save).toBeDisabled();
     await userEvent.click(
-      screen.getByRole('switch', { name: 'Enter a new key after saving' }),
+      screen.getByRole('switch', { name: 'Enter a new key' }),
     );
     await userEvent.click(
       screen.getByRole('button', { name: 'Save and enter key' }),
@@ -826,6 +851,36 @@ describe("NewModelPage · an organization's model settings", () => {
         cacheTTL: '5m',
       },
     });
+  });
+
+  it("drops an organization's settings when the installation becomes the Owner", async () => {
+    await renderPage();
+    await chooseAcme();
+    await chooseProvider('OpenAI (or compatible)');
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /Token limit/ }),
+      '4000',
+    );
+    await userEvent.click(screen.getByRole('button', { name: /Owner/ }));
+    await userEvent.click(
+      (await screen.findAllByRole('option')).find(
+        option => !option.textContent?.includes('acme'),
+      )!,
+    );
+    expect(screen.queryByRole('textbox', { name: /Token limit/ })).toBeNull();
+    await userEvent.type(screen.getByLabelText(/^Name/), 'GPT');
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /^Model/ }),
+      'gpt-5',
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Save and enter key' }),
+    );
+
+    await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
+    const [{ organization, values }] = mockSave.mock.calls[0];
+    expect(organization).toBeUndefined();
+    expect(values.maxTokens).toBeUndefined();
   });
 
   it('hides the cache time while prompt caching is off', async () => {

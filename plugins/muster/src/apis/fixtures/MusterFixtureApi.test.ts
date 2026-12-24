@@ -2,6 +2,7 @@ import {
   baseDataSet,
   CONNECTOR_STATES,
   inInstallation,
+  setFixtureScenarioForTests,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import {
   MusterUnauthorizedError,
@@ -66,6 +67,41 @@ describe('MusterFixtureApi', () => {
     await expect(
       granting.callTool('x_workspace-manager_list_providers', {}, 'meadow'),
     ).resolves.toEqual({ providers: [] });
+  });
+
+  it('asks for the sign-in to cluster-manager on meadow in sign-in-needed, until the person signs in', async () => {
+    setFixtureScenarioForTests('sign-in-needed');
+    try {
+      const cm = new MusterFixtureApi([
+        { server: 'cluster-manager', tools: { get_info: () => ({ v: 1 }) } },
+      ]);
+      const error = await cm
+        .callTool('x_cluster-manager_get_info', {}, 'meadow')
+        .catch(e => e);
+      expect(musterUnauthorizedInfoOf(error)).toEqual(
+        expect.objectContaining({
+          reason: 'server_sign_in_required',
+          server: 'cluster-manager',
+          installation: 'meadow',
+        }),
+      );
+      // Another installation answers.
+      await expect(
+        cm.callTool('x_cluster-manager_get_info', {}, 'fennel'),
+      ).resolves.toEqual({ v: 1 });
+      const status = await cm.getAuthStatus('meadow');
+      expect(
+        status.servers.find(server => server.name === 'cluster-manager')
+          ?.status,
+      ).toBe('auth_required');
+
+      await cm.signInServer('cluster-manager', 'meadow');
+      await expect(
+        cm.callTool('x_cluster-manager_get_info', {}, 'meadow'),
+      ).resolves.toEqual({ v: 1 });
+    } finally {
+      setFixtureScenarioForTests(undefined);
+    }
   });
 
   it('refuses the unreachable installation’s reads, as muster-backend does', async () => {
@@ -179,6 +215,11 @@ describe('MusterFixtureApi', () => {
       'x_connector-manager_replace_connector_credential',
       'x_connector-manager_get_connector',
       'x_connector-manager_set_connector_approval',
+      'x_connector-manager_create_connector',
+      'x_connector-manager_update_connector',
+      'x_connector-manager_delete_connector',
+      'x_connector-manager_suspend_connector',
+      'x_connector-manager_restart_connector',
       'x_agent-manager_get_info',
       'core_mcpserver_detect',
       'core_mcpserver_validate',

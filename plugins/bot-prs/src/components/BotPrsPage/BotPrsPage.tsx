@@ -32,6 +32,7 @@ import {
   MargeAnswerLostError,
   MargeNotConnectedError,
   MargeRateLimitError,
+  missingRepositoryListOf,
   rateLimitResetOf,
   rowsOf,
   type BotPrRow,
@@ -55,6 +56,7 @@ import { SweepProgress } from '../SweepProgress';
 import { ConnectMargeAlert } from '../ConnectMargeAlert';
 import { MarkBlockedDialog } from '../MarkBlockedDialog';
 import { MergeGreenDialog } from '../MergeGreenDialog';
+import { NoRepositoryListAlert } from '../NoRepositoryListAlert';
 import { QueueStats } from '../QueueStats';
 import { SweepDialog } from '../SweepDialog';
 
@@ -149,6 +151,7 @@ function Queue({
   installation,
   teams,
   allTeams,
+  ownTeams,
   filters,
   setFilter,
   isResolvedFromAll,
@@ -158,6 +161,8 @@ function Queue({
   teams: string[];
   /** The scope's teams, for the team filter's options. */
   allTeams: string[];
+  /** The teams the person is a member of. */
+  ownTeams: string[];
   filters: QueueFilters;
   setFilter: (name: keyof QueueFilters, value: string | undefined) => void;
   isResolvedFromAll: boolean;
@@ -226,11 +231,15 @@ function Queue({
     [],
   );
   const answered = queue.queues.filter(entry => entry.result);
-  // Teams the catalog names and giantswarm/github does not: one gap, listed
-  // once. Anything else marge refused is a real failure per team.
-  const unknownTeams = queue.queues
+  // Teams the catalog names and giantswarm/github lists no repositories
+  // for: one gap, listed once, with the file marge looked for. Anything else
+  // marge refused is a real failure per team.
+  const withoutRepositoryList = queue.queues
     .filter(entry => looksUnknownTeam(entry.error))
-    .map(entry => entry.team);
+    .map(entry => ({
+      team: entry.team,
+      path: missingRepositoryListOf(entry.team, entry.error),
+    }));
   // A read whose answer never arrived failed for every team at once, and
   // marge refused nothing: it is reported once, as the connection's.
   const isReadLost = queue.queues.some(
@@ -455,16 +464,12 @@ function Queue({
           />
         </Box>
       ) : null}
-      {unknownTeams.length > 0 ? (
+      {withoutRepositoryList.length > 0 ? (
         <Box pt={2}>
-          <Alert
-            status="warning"
-            title={`marge has no team file for ${unknownTeams.join(', ')}`}
-            description={`A team is swept under its own file in giantswarm/github, and ${
-              unknownTeams.length === 1 ? 'this one has' : 'these have'
-            } none. Add the file to put ${
-              unknownTeams.length === 1 ? 'the team' : 'them'
-            } in the queue; the other teams in view are unaffected.`}
+          <NoRepositoryListAlert
+            missing={withoutRepositoryList}
+            ownTeams={ownTeams}
+            answeredTeams={answered.map(entry => entry.team)}
           />
         </Box>
       ) : null}
@@ -693,6 +698,7 @@ export function BotPrsPage() {
         installation={marge.installation}
         teams={inScope}
         allTeams={scopeTeams}
+        ownTeams={teams.ownTeams}
         filters={filters}
         setFilter={setFilter}
         isResolvedFromAll={marge.isResolvedFromAll}

@@ -23,7 +23,7 @@ import {
   callManagerTool,
   providerAppGrantsOf,
   type ManagerErrors,
-} from '../lib/managerToolCall';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 const TOOLCHAIN_MANAGER_ERRORS: ManagerErrors = {
   classify: classifyToolchainManagerError,

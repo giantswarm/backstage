@@ -28,18 +28,37 @@ describe('writeConnectorEdit', () => {
   const queryClient = () =>
     new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-  it("saves the JSON edit of a stored connector through muster's split writes", async () => {
+  it("saves the JSON edit of a stored connector through connector-manager's update_connector under its owner, with the version it was opened at", async () => {
     const api = musterFixtureApi([]);
+    const ref = { name: storedConnector().getName() };
+    const { etag } = (await api.callTool(
+      'x_connector-manager_get_connector',
+      ref,
+      INSTALLATION,
+    )) as { etag: string };
+    const calls = jest.spyOn(api, 'callTool');
     const edited = {
       ...toMcpServerDefinition(storedConnector()),
       url: 'https://json.example.com/mcp',
       description: 'Edited as JSON.',
     };
 
-    await writeConnectorEdit(queryClient(), api, edited, INSTALLATION);
+    await writeConnectorEdit(queryClient(), api, edited, INSTALLATION, {
+      ref,
+      etag,
+    });
+    expect(calls).toHaveBeenCalledWith(
+      'x_connector-manager_update_connector',
+      expect.objectContaining({ ...ref, etag }),
+      INSTALLATION,
+      { urlElicitation: true },
+    );
 
     expect(storedConnector().getUrl()).toBe('https://json.example.com/mcp');
     expect(storedConnector().getDescription()).toBe('Edited as JSON.');
+    const tools = calls.mock.calls.map(([tool]) => tool);
+    expect(tools).toContain('x_connector-manager_update_connector');
+    expect(tools.filter(tool => tool.startsWith('core_'))).toEqual([]);
   });
 
   it('says which part was saved when the second write fails', async () => {

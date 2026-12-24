@@ -10,6 +10,7 @@ import {
   MargeNotConnectedError,
   MargeRateLimitError,
   margeToolName,
+  missingRepositoryListOf,
   rateLimitOf,
   rateLimitResetOf,
   rowsOf,
@@ -301,7 +302,7 @@ describe('looksUnknownTeam', () => {
     expect(
       looksUnknownTeam(
         new Error(
-          'no team file for "planeteers": giantswarm/github@main has no team/planeteers.yaml, or it cannot be read',
+          'no team file for "planeteers": giantswarm/github@main has no repositories/team-planeteers.yaml, or it cannot be read',
         ),
       ),
     ).toBe(true);
@@ -314,6 +315,28 @@ describe('looksUnknownTeam', () => {
     undefined,
   ])('reads %s as something else', error => {
     expect(looksUnknownTeam(error)).toBe(false);
+  });
+});
+
+describe('missingRepositoryListOf', () => {
+  it('takes the path marge names', () => {
+    expect(
+      missingRepositoryListOf(
+        'solutions',
+        new Error(
+          'no team file for "solutions": giantswarm/github@main has no repositories/team-solutions.yaml, or it cannot be read',
+        ),
+      ),
+    ).toBe('repositories/team-solutions.yaml');
+  });
+
+  it('falls back to the path marge reads when the message names none', () => {
+    expect(
+      missingRepositoryListOf('solutions', new Error('no team file for x')),
+    ).toBe('repositories/team-solutions.yaml');
+    expect(missingRepositoryListOf('solutions', undefined)).toBe(
+      'repositories/team-solutions.yaml',
+    );
   });
 });
 

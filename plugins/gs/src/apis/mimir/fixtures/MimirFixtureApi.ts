@@ -6,6 +6,7 @@ import {
   clusterNodeSeries,
   egressRefusalSeries,
   fixtureDataSet,
+  fixtureMimirQueryFailure,
   gatewayApiSeries,
   gatewaySeries,
   labelKey,
@@ -31,6 +32,17 @@ import {
   type PromqlNode,
 } from './promql';
 
+/**
+ * Fails the queries the data set fails (`fixtureMimirQueryFailure` in
+ * gs-common), with the 422 Mimir answers a query that timed out.
+ */
+function failIfFixtureFails(query: string) {
+  const failure = fixtureMimirQueryFailure(query);
+  if (failure) {
+    throw new MimirQueryError(failure, { status: 422 });
+  }
+}
+
 /** The most points a range query answers, as Mimir limits them. */
 const MAX_POINTS = 11000;
 
@@ -49,7 +61,8 @@ const PARSED_LIMIT = 500;
  * people and model the rest of the portal shows. The queries are evaluated
  * (`promql.ts`), and need no token. A metric the data set has no series of
  * answers no series, as Mimir does; so does a query the evaluator does not
- * read, with a console warning naming what it could not read.
+ * read, with a console warning naming what it could not read. A few
+ * HTTPRoute reads fail, as a query that timed out (`fixtureMimirQueryFailure`).
  */
 export class MimirFixtureApi implements MimirApi {
   private readonly parsed = new Map<string, PromqlNode>();
@@ -78,6 +91,7 @@ export class MimirFixtureApi implements MimirApi {
     query: string;
   }): Promise<MimirQueryResponse> {
     const series = this.seriesOf(params.installationName);
+    failIfFixtureFails(params.query);
     const time = this.now() / 1000;
     const [samples = []] = this.run(params.query, series, [time]);
     return {
@@ -100,6 +114,7 @@ export class MimirFixtureApi implements MimirApi {
     step: string;
   }): Promise<MimirRangeQueryResponse> {
     const series = this.seriesOf(params.installationName);
+    failIfFixtureFails(params.query);
     const start = Number(params.start);
     const end = Number(params.end);
     const step = parseDuration(params.step);

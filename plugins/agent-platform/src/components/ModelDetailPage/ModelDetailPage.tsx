@@ -57,7 +57,8 @@ import { areChangesOff } from '../OrganizationPage/OrganizationStatusAlert';
 import { useReplaceOrganizationCredential } from '../../hooks/useReplaceOrganizationCredential';
 import { modelProblem } from '../../lib/modelProblem';
 import { AgentManagerNotConnectedError } from '../../lib/agentManager';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ModelManagerNotConnectedError } from '../../lib/modelManagerBackends';
+import { ManagerAccessAlert } from '../ManagerAccessAlert';
 import { OrganizationWriteError } from '../OrganizationWriteError';
 import { PullRequestOutcome } from '../PullRequestOutcome';
 import {
@@ -255,13 +256,15 @@ function DeleteCheckError({
       />
     );
   }
-  if (error instanceof AgentManagerNotConnectedError) {
+  if (
+    error instanceof AgentManagerNotConnectedError ||
+    error instanceof ModelManagerNotConnectedError
+  ) {
     return (
-      <ConnectAgentManagerAlert
+      <ManagerAccessAlert
+        error={error}
         installation={installation}
-        message={error.message}
         action="Models are deleted"
-        signInRequired={error.signInRequired}
         onSignedIn={onRetry}
       />
     );
@@ -271,7 +274,7 @@ function DeleteCheckError({
       status="warning"
       icon
       title="Could not check whether you can delete this model"
-      description={`Delete is hidden until agent-manager answers. agent-manager answered: ${error.message}`}
+      description={`Delete is hidden until the check succeeds. It failed with: ${error.message}`}
       customActions={
         <Button size="small" variant="secondary" onPress={onRetry}>
           Check again

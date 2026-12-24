@@ -1,6 +1,6 @@
 import { fixturePublicAgentsOf } from './builders';
 import { WITHOUT_EGRESS_POLICIES } from './networkPolicyBuilders';
-import { fixtureAppPath } from './appBuilders';
+import { fixtureAppPath, onClusterName } from './appBuilders';
 import { fixtureClusterNamespaceOf } from './clusterBuilders';
 import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
 import { PLATFORM_OWNER_KEY } from '../organizationNamespace';
@@ -110,6 +110,66 @@ function hostedModelName(data: FixtureDataSet, model: FixtureHostedModel) {
     model.name
   );
 }
+
+/**
+ * The states of a Software app's Routes tab, by the app (its name before a
+ * workload cluster's prefix) whose namespace has them, in the first
+ * installation unless another is named; `overview` for the line on its
+ * Overview.
+ */
+const SOFTWARE_ROUTE_STATES: ReadonlyArray<{
+  app: string;
+  shows: string;
+  installation?: string;
+  overview?: boolean;
+}> = [
+  {
+    app: 'checkout',
+    shows:
+      "Only its own route, matched by its backend Service: two hostnames, each a link that opens in a new tab, with its certificate; not checkout-worker's route in the same namespace.",
+  },
+  {
+    app: 'checkout-worker',
+    shows:
+      "Only its own routes (hooks.…, callbacks.legacy.…), not checkout's, though both run in shop; callbacks' certificate is being issued (neutral, no alert).",
+  },
+  {
+    app: 'checkout',
+    installation: FIXTURE_INSTALLATIONS[1],
+    shows:
+      'A cluster whose metrics name no route backends: every route of shop, with the line above the table saying so; the one on a plain HTTP listener has no certificate.',
+  },
+  {
+    app: 'shop-frontend',
+    shows:
+      'A chart that names its Deployment storefront, not after the release: the routes to the Services storefront, storefront-next and storefront-legacy.',
+  },
+  {
+    app: 'payments-api',
+    shows:
+      'Two hostnames whose certificate expires in 5 days: a warning in their rows and above the table.',
+  },
+  {
+    app: 'payments-api',
+    overview: true,
+    shows:
+      "The Overview's Status panel: Routes, 2 hostnames (a link to the Routes tab) · 1 certificate expires in 5 days.",
+  },
+  {
+    app: 'orders-db',
+    shows: 'No routes in its namespace: a one-line empty state.',
+  },
+  {
+    app: 'redis',
+    shows:
+      'The routes could not be read: a warning with the error and Copy error.',
+  },
+  {
+    app: 'shipping-label-renderer-batch-processor-primary-eu',
+    shows:
+      'The routes were read but not their certificates: a warning with Copy error, the hostnames listed with a dash for the certificate.',
+  },
+];
 
 /**
  * The pages of the index. An area whose items carry notes adds its page
@@ -442,8 +502,39 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
     ],
   },
   {
-    // Rows do not open a page yet: each state is a row of the list, found
-    // by its kind and its name in the search, both kept in the address.
+    // Each state is an app's Routes tab: the HTTPRoutes of the namespace it
+    // runs in on its cluster (`gatewayApiSeries` in gs-common), the
+    // environment's first.
+    title: 'Software app routes',
+    route:
+      '/software/apps/:installation/:kind/[:cluster/]:namespace/:name/routes',
+    rows: data =>
+      SOFTWARE_ROUTE_STATES.flatMap(
+        ({ app: name, shows, installation, overview }) => {
+          const app = data.apps.find(
+            candidate =>
+              candidate.installation ===
+                (installation ?? FIXTURE_INSTALLATIONS[0]) &&
+              (candidate.name === name ||
+                candidate.name === onClusterName(candidate.cluster, name)),
+          );
+          return app
+            ? [
+                {
+                  name: app.name,
+                  shows,
+                  path: overview
+                    ? fixtureAppPath(app)
+                    : `${fixtureAppPath(app)}/routes`,
+                },
+              ]
+            : [];
+        },
+      ),
+  },
+  {
+    // Each state is a row of the list, found by its kind and its name in
+    // the search, both kept in the address.
     title: 'Software catalog',
     route: '/software/catalog',
     rows: data =>
@@ -456,6 +547,79 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
           path: `/software/catalog?kind=${entity.kind.toLowerCase()}&q=${entity.name}`,
         }),
       ),
+  },
+  {
+    // An entity's page, kind first, the namespace always.
+    title: 'Software catalog entity',
+    route: '/software/catalog/:kind/:namespace/:name',
+    rows: data => [
+      ...data.catalogEntities.flatMap(entity =>
+        entity.pageShows
+          ? [
+              {
+                name: entity.name,
+                shows: entity.pageShows,
+                path: `/software/catalog/${entity.kind.toLowerCase()}/${entity.namespace}/${entity.name}`,
+              },
+            ]
+          : [],
+      ),
+      {
+        name: 'gone',
+        shows:
+          'An address that names no entity: No component gone in namespace default, with Back to catalog.',
+        path: '/software/catalog/component/default/gone',
+      },
+      {
+        name: 'error',
+        shows:
+          'The read of the entity fails: Could not read payments-api, with Try again and Back to catalog.',
+        path: '/software/catalog/component/default/payments-api?fixtures=error',
+      },
+      {
+        name: 'sign-in-needed',
+        shows:
+          'Not signed in to cluster-manager on meadow: Deploy shows all the same; the flow’s Version step offers the sign-in, then lists the versions.',
+        path: '/software/catalog/component/platform/metrics-exporter?fixtures=sign-in-needed',
+      },
+    ],
+  },
+  {
+    // The Deployments tab of an entity tagged `helmchart`: the rows of the
+    // Software Apps list that deploy one of its charts.
+    title: 'Software catalog entity: Deployments',
+    route: '/software/catalog/:kind/:namespace/:name/deployments',
+    rows: data => [
+      ...data.catalogEntities.flatMap(entity =>
+        entity.deploymentsShows
+          ? [
+              {
+                name: entity.name,
+                shows: entity.deploymentsShows,
+                path: `/software/catalog/${entity.kind.toLowerCase()}/${entity.namespace}/${entity.name}/deployments`,
+              },
+            ]
+          : [],
+      ),
+      {
+        name: 'kubernetes-partial',
+        shows:
+          'Partly read: tarragon’s apps cannot be read, so a warning names it above the rows meadow and fennel have.',
+        path: '/software/catalog/component/default/observability-charts/deployments?fixtures=kubernetes-partial',
+      },
+      {
+        name: 'kubernetes-partial',
+        shows:
+          'Nothing found, but tarragon did not answer: the warning naming it, then Not found in what could be read, and no count on the tab.',
+        path: '/software/catalog/component/platform/metrics-exporter/deployments?fixtures=kubernetes-partial',
+      },
+      {
+        name: 'kubernetes-error',
+        shows:
+          'No environment’s apps can be read: Could not read your apps, naming every environment, with Try again.',
+        path: '/software/catalog/component/default/ingress-chart/deployments?fixtures=kubernetes-error',
+      },
+    ],
   },
   {
     // What the person may do on the list, by scenario: Create organization

@@ -33,7 +33,7 @@ import {
 import { SkillRefreshSkeletonRow } from './SkillRefreshSkeletonRow';
 import { AgentWritesWithdrawnAlert } from './AgentWritesWithdrawnAlert';
 import { CommitOutcome } from '../CommitOutcome';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { ConnectManagerAlert } from '../ConnectManagerAlert';
 import { MissingReleaseFileAlert } from '../MissingReleaseFileAlert';
 
 /**
@@ -482,7 +482,7 @@ export function AgentUpdateSkillsDialog({
             the write's refusal is cleared and the dry run re-reads by
             itself, with every muster query; the person confirms again. */}
         {notConnected && (
-          <ConnectAgentManagerAlert
+          <ConnectManagerAlert
             installation={installation}
             message={notConnectedFailure!.message}
             signInRequired={notConnectedFailure!.signInRequired}

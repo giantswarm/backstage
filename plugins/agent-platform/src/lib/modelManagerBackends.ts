@@ -39,6 +39,13 @@ export const MODEL_MANAGER_TOOLS = {
   getBackend: 'get_serving_backend',
   listBackends: 'list_serving_backends',
   listModels: 'list_downloaded_models',
+  listAgentModels: 'list_models',
+  getAgentModel: 'get_model',
+  createModel: 'create_model',
+  updateModel: 'update_model',
+  setDefaultModel: 'set_default_model',
+  deleteAgentModel: 'delete_model',
+  replaceModelKey: 'replace_model_key',
   getModel: 'get_downloaded_model',
   listLoadedModels: 'list_served_models',
   pullModel: 'download_model',
@@ -124,7 +131,7 @@ export type BackendSource = 'static' | 'person' | 'cluster-manager';
 /**
  * The registered backends that have no group on the Serving page — nothing
  * served yet (a KServe without a pool, an Ollama before its first pull) — so
- * the page can list them with their source and Remove backend all the same.
+ * the page can list them all the same.
  * `present` is what the table shows: one (installation, backend) per group.
  */
 export function backendsWithoutModels<
@@ -337,6 +344,7 @@ export const MODEL_MANAGER_ERROR_NAMES: Readonly<
   forbidden: 'ForbiddenError',
   unsupported: 'ForbiddenError',
   conflict: 'ConflictError',
+  already_exists: 'ConflictError',
   does_not_fit: 'PreconditionFailedError',
   backend_error: 'ServiceUnavailableError',
   no_backend: 'ServiceUnavailableError',
@@ -379,7 +387,8 @@ export class ModelManagerNotConnectedError extends Error {
 }
 
 /**
- * Classifies what a tool call threw: muster's "not connected" answers become
+ * Classifies what a tool call threw: muster's 401 asking for the person's
+ * sign-in, whatever its words, and its "not connected" answers become
  * {@link ModelManagerNotConnectedError}; everything else is model-manager's
  * refusal (or the apiserver's answer through it), kept verbatim as
  * {@link ModelManagerToolError}.
@@ -392,7 +401,7 @@ export function classifyModelManagerToolError(error: unknown): Error {
     return error;
   }
   const message = error instanceof Error ? error.message : String(error);
-  if (looksNotConnected(message)) {
+  if (musterSignInRequiredOf(error) || looksNotConnected(message)) {
     return new ModelManagerNotConnectedError(message, { cause: error });
   }
   return new ModelManagerToolError(message, parseToolErrorCode(message)?.code, {

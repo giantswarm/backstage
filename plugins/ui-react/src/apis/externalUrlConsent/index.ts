@@ -9,10 +9,13 @@ export type {
 export { ExternalUrlConsentManager } from './ExternalUrlConsentManager';
 export type { OpenExternalUrl } from './ExternalUrlConsentManager';
 export {
+  credentialPageFor,
+  credentialPageText,
   describeExternalUrl,
   externalUrlWarningText,
 } from './describeExternalUrl';
 export type {
+  CredentialPage,
   DescribedExternalUrl,
   ExternalUrlWarning,
 } from './describeExternalUrl';

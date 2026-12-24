@@ -59,6 +59,7 @@ jest.mock('../SoftwareAppsProvider', () => ({
   useSoftwareAppsState: () => ({
     status: mockStatus,
     installationsError: new Error('the backend answered 500'),
+    installations: ['meadow', 'fennel'],
     retryInstallations: mockRetryInstallations,
     visibleColumns: mockVisible,
     setVisibleColumns: mockSetVisible,
@@ -347,6 +348,34 @@ describe('SoftwareAppsPanel', () => {
     expect(mockSetVisible).toHaveBeenLastCalledWith(
       expect.arrayContaining(['status', 'replicas', 'source']),
     );
+  });
+
+  it('offers every column in the picker, Component and Chart among them', async () => {
+    await renderInTestApp(<SoftwareAppsPanel />);
+    await userEvent.click(screen.getByRole('button', { name: 'Columns' }));
+    const picker = await screen.findByRole('group', { name: 'Columns' });
+    expect(
+      within(picker)
+        .getAllByRole('checkbox')
+        .map(
+          box =>
+            box.getAttribute('aria-label') ?? box.closest('label')?.textContent,
+        ),
+    ).toEqual([
+      'Name',
+      'Status',
+      'Environment',
+      'Cluster',
+      'Cluster type',
+      'Namespace',
+      'Kind',
+      'Component',
+      'Chart',
+      'Source',
+      'Version',
+      'Replicas',
+      'Updated',
+    ]);
   });
 
   it('names the environments it could not read above the list', async () => {

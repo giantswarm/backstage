@@ -1,7 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 
+import type { AgentManagerClient } from '../apis/AgentManagerClient';
 import type { AgentManagerModelConfig } from '../lib/agentManager';
+import {
+  ModelManagerNotConnectedError,
+  ModelManagerToolError,
+} from '../lib/modelManagerBackends';
 import { musterAgentManagerModelConfigsQueryKey } from '../lib/queryKeys';
 import { useAgentManagerClient } from './useAgentManager';
 import {
@@ -11,38 +16,62 @@ import {
 
 export type AgentManagerModelConfigsState = {
   modelConfigs: AgentManagerModelConfig[];
+  fromModelManager?: boolean;
+  modelManagerSignInRequired?: boolean;
+  refetch: () => Promise<unknown>;
   isLoading: boolean;
   failure?: AgentManagerReadFailure;
 };
 
-/**
- * `list_model_configs`: the ModelConfigs of the agent's namespace — the values
- * `modelConfig` may take in an update. Read through agent-manager rather than
- * the fleet-wide ModelConfigs list, which is admin-only: an author who may edit
- * an agent may not be allowed to list ModelConfigs across every namespace.
- */
-export function useAgentManagerModelConfigs(
-  installation: string | undefined,
+export function modelConfigsQuery(
+  client: AgentManagerClient | undefined,
+  installation: string,
   namespace: string,
-): AgentManagerModelConfigsState {
-  const client = useAgentManagerClient(installation);
-  const enabled = Boolean(client) && Boolean(namespace);
-
-  const { data, error, isPending, fetchStatus } = useQuery({
-    queryKey: musterAgentManagerModelConfigsQueryKey(
-      installation ?? '',
-      namespace,
-    ),
-    enabled,
-    queryFn: () => client!.listModelConfigs(namespace),
+  preferModelManager: boolean,
+) {
+  return queryOptions({
+    queryKey: [
+      ...musterAgentManagerModelConfigsQueryKey(installation, namespace),
+      ...(preferModelManager ? ['for-agents'] : []),
+    ],
+    enabled: Boolean(client && namespace),
+    queryFn: async () =>
+      preferModelManager
+        ? client!.listModelsForAgents(namespace)
+        : {
+            modelConfigs: await client!.listModelConfigs(namespace),
+            fromModelManager: false,
+          },
     retry: false,
     staleTime: 60_000,
   });
+}
+
+export function useAgentManagerModelConfigs(
+  installation: string | undefined,
+  namespace: string,
+  preferModelManager = false,
+): AgentManagerModelConfigsState {
+  const client = useAgentManagerClient(installation);
+  const options = modelConfigsQuery(
+    client,
+    installation ?? '',
+    namespace,
+    preferModelManager,
+  );
+  const { data, error, isPending, fetchStatus, refetch } = useQuery(options);
   const isLoading = isAwaitingData({ isPending, fetchStatus });
 
   return {
-    modelConfigs: data ?? [],
-    isLoading: enabled && isLoading,
+    modelConfigs: data?.modelConfigs ?? [],
+    fromModelManager:
+      data?.fromModelManager ||
+      error instanceof ModelManagerToolError ||
+      error instanceof ModelManagerNotConnectedError,
+    modelManagerSignInRequired:
+      error instanceof ModelManagerNotConnectedError && error.signInRequired,
+    refetch,
+    isLoading: options.enabled === true && isLoading,
     failure: error ? classifyReadFailure(error) : undefined,
   };
 }

@@ -19,13 +19,15 @@ jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
   useServerSignIn: () => ({ isConnected: true }),
 }));
 
+const bumblebeeOnly = {
+  teams: ['bumblebee'],
+  ownTeams: ['bumblebee'],
+  defaultTeam: 'bumblebee' as string | undefined,
+  isLoading: false,
+};
+let mockTeams = bumblebeeOnly;
 jest.mock('../../hooks/useTeams', () => ({
-  useTeams: () => ({
-    teams: ['bumblebee'],
-    ownTeams: ['bumblebee'],
-    defaultTeam: 'bumblebee',
-    isLoading: false,
-  }),
+  useTeams: () => mockTeams,
 }));
 
 const reachableMarge = {
@@ -125,6 +127,7 @@ const sweepCalls = () =>
 
 beforeEach(() => {
   mockMarge = reachableMarge;
+  mockTeams = bumblebeeOnly;
   callTool.mockReset();
   listServers.mockReset();
   callTool.mockImplementation(
@@ -252,6 +255,69 @@ describe('BotPrsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 
     await waitFor(() => expect(listCalls()).toBeGreaterThan(before));
+  });
+});
+
+describe('BotPrsPage with a team giantswarm/github lists no repositories for', () => {
+  const noRepositoryList = (team: string) => ({
+    team,
+    error: `no team file for "${team}": giantswarm/github@main has no repositories/team-${team}.yaml, or it cannot be read`,
+  });
+
+  it("notes the gap, and classifies the person's other team", async () => {
+    mockTeams = {
+      teams: ['bumblebee', 'solutions'],
+      ownTeams: ['bumblebee', 'solutions'],
+      defaultTeam: 'bumblebee',
+      isLoading: false,
+    };
+    callTool.mockImplementation((tool: string) =>
+      tool === 'x_marge_list'
+        ? Promise.resolve({
+            teams: [
+              { team: 'bumblebee', result: queue },
+              noRepositoryList('solutions'),
+            ],
+          })
+        : Promise.resolve(previewOf(undefined)),
+    );
+    await renderPage();
+
+    const alert = (
+      await screen.findByText('No repository list for solutions')
+    ).closest('[data-status]');
+    expect(alert).toHaveAttribute('data-status', 'info');
+    expect(alert).toHaveTextContent(
+      "You're in the GitHub team team-solutions, but giantswarm/github has no repositories/team-solutions.yaml, or marge can't read it, so marge doesn't sweep the team. Your other teams are not affected",
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Classify now' }));
+    await waitFor(() => expect(sweepCalls()).toHaveLength(1));
+    expect(sweepCalls()[0][1]).toMatchObject({
+      team: 'bumblebee',
+      dry_run: false,
+    });
+  });
+
+  it('warns when no team in view answered', async () => {
+    mockTeams = {
+      teams: ['solutions'],
+      ownTeams: ['solutions'],
+      defaultTeam: 'solutions',
+      isLoading: false,
+    };
+    callTool.mockImplementation((tool: string) =>
+      tool === 'x_marge_list'
+        ? Promise.resolve({ teams: [noRepositoryList('solutions')] })
+        : Promise.resolve(previewOf(undefined)),
+    );
+    await renderPage();
+
+    const alert = (
+      await screen.findByText('No repository list for solutions')
+    ).closest('[data-status]');
+    expect(alert).toHaveAttribute('data-status', 'warning');
+    expect(alert).not.toHaveTextContent('not affected');
   });
 });
 

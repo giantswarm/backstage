@@ -9,38 +9,28 @@ import {
   Flex,
   Text,
 } from '@backstage/ui';
-import { makeStyles } from '@material-ui/core/styles';
 import { BusyDialog } from '../BusyDialog';
+import { ExternalUrlDescription } from '../ExternalUrlDescription';
 import {
   type ExternalUrlConsentChoice,
   type PendingExternalUrlConsent,
   externalUrlConsentApiRef,
 } from '../../apis/externalUrlConsent';
 import {
+  type CredentialPage,
+  credentialPageFor,
+  credentialPageText,
   describeExternalUrl,
-  externalUrlWarningText,
 } from '../../apis/externalUrlConsent/describeExternalUrl';
-
-const useStyles = makeStyles({
-  address: {
-    fontFamily: 'monospace',
-    fontSize: '0.875rem',
-    overflowWrap: 'anywhere',
-    padding: 'var(--bui-space-2)',
-    borderRadius: 'var(--bui-radius-2)',
-    backgroundColor: 'var(--bui-bg-neutral-1)',
-    color: 'var(--bui-fg-primary)',
-  },
-  domain: {
-    fontWeight: 700,
-    color: 'inherit',
-    backgroundColor: 'var(--bui-warning-bg-subdued)',
-  },
-});
 
 export type ExternalUrlConsentDialogProps = {
   request: PendingExternalUrlConsent;
   onAnswer: (answer: ExternalUrlConsentChoice) => void;
+  /**
+   * The installations' credential pages. An address on one of them is named
+   * as that installation's credential page, in the dialog's own words.
+   */
+  credentialPages?: readonly CredentialPage[];
 };
 
 const OPENS_IN = { tab: ' in a new tab', popup: ' in a new window', page: '' };
@@ -54,6 +44,7 @@ const OPEN_LABEL = {
  * Asks before opening an address a server provided: its full host, the full
  * address as text with its registrable domain highlighted, warnings for a punycode domain, plain
  * http and user info, and an explicit Open. The address is never a link.
+ * An address on an installation's credential page is named as such.
  * Escape, a click outside and the close button answer `cancel`; "Don't open"
  * answers `decline`. A waiting request (the page was opened and is not done
  * yet) asks the person to finish there and continue (`retry`), or to open
@@ -62,13 +53,15 @@ const OPEN_LABEL = {
 export function ExternalUrlConsentDialog({
   request,
   onAnswer,
+  credentialPages = [],
 }: ExternalUrlConsentDialogProps) {
-  const classes = useStyles();
   const described = describeExternalUrl(request.url);
   const target = request.target ?? 'tab';
   const waiting = Boolean(request.waiting && described);
-  const isCredential = request.purpose === 'credential';
-  const openingMessage = isCredential
+  const credentialPage = described
+    ? credentialPageFor(described.href, credentialPages)
+    : undefined;
+  const openingMessage = credentialPage
     ? `This opens${OPENS_IN[target]}. You may be asked to sign in.`
     : `${request.requester} asks you to open this page${OPENS_IN[target]}.`;
 
@@ -92,6 +85,12 @@ export function ExternalUrlConsentDialog({
         <Flex direction="column" gap="3">
           {described ? (
             <>
+              {credentialPage ? (
+                <Alert
+                  status="success"
+                  title={credentialPageText(credentialPage)}
+                />
+              ) : null}
               <Text variant="body-medium">
                 {waiting
                   ? `${request.requester} has not received what it asked for on this page yet. Finish there, then continue.`
@@ -102,38 +101,7 @@ export function ExternalUrlConsentDialog({
                   “{request.message}”
                 </Text>
               ) : null}
-              {/* The full host, as the browser's address bar will show it:
-                  the registrable domain alone hides the name that tells
-                  services apart on a shared or wildcard-DNS domain
-                  (muster.127.0.0.1.nip.io is not nip.io). The address below
-                  keeps the registrable domain highlighted, against
-                  look-alikes such as login.github.com.evil.example. */}
-              <Text variant="body-medium">
-                Host:{' '}
-                <Text
-                  as="span"
-                  variant="body-medium"
-                  weight="bold"
-                  data-testid="external-url-host"
-                >
-                  {described.hostname}
-                </Text>
-              </Text>
-              <div className={classes.address} data-testid="external-url">
-                {described.before}
-                <mark className={classes.domain}>{described.domain}</mark>
-                {described.after}
-              </div>
-              {described.warnings.map(warning => (
-                <Alert
-                  key={warning}
-                  status="warning"
-                  description={externalUrlWarningText(
-                    warning,
-                    described.domain,
-                  )}
-                />
-              ))}
+              <ExternalUrlDescription url={request.url} />
             </>
           ) : (
             <Alert
@@ -164,7 +132,7 @@ export function ExternalUrlConsentDialog({
                 Don't open page
               </Button>
               <Button variant="primary" onPress={() => onAnswer('accept')}>
-                {isCredential ? 'Open credential page' : OPEN_LABEL[target]}
+                {credentialPage ? 'Open credential page' : OPEN_LABEL[target]}
               </Button>
             </>
           ) : (
@@ -181,7 +149,11 @@ export function ExternalUrlConsentDialog({
  * Presents the {@link externalUrlConsentApiRef} requests, one at a time.
  * Mounted once at the app root, like Backstage's `OAuthRequestDialog`.
  */
-export function ExternalUrlConsentDialogHost() {
+export function ExternalUrlConsentDialogHost({
+  credentialPages,
+}: {
+  credentialPages?: readonly CredentialPage[];
+} = {}) {
   const api = useApi(externalUrlConsentApiRef);
   const subscribe = useCallback(
     (listener: () => void) => api.subscribe(listener),
@@ -196,6 +168,7 @@ export function ExternalUrlConsentDialogHost() {
       key={request.id}
       request={request}
       onAnswer={answer => api.answer(request.id, answer)}
+      credentialPages={credentialPages}
     />
   );
 }

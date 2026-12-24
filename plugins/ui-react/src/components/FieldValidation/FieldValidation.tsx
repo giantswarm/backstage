@@ -37,12 +37,15 @@ import { makeStyles } from '@material-ui/core';
 
 /** Where the focus may land on a field: the control itself, never a wrapper. */
 const FOCUSABLE =
-  'input:not([type="hidden"]), textarea, select, button, [tabindex]';
+  'input:not([type="hidden"]), textarea, select, button, [tabindex], [contenteditable="true"]';
 
 function canTakeFocus(element: HTMLElement): boolean {
   return (
     element.matches(FOCUSABLE) &&
-    element.tabIndex >= 0 &&
+    // A code editor's text is in the tab order without a tabindex.
+    (element.tabIndex >= 0 ||
+      (!element.hasAttribute('tabindex') &&
+        element.matches('[contenteditable="true"]'))) &&
     !element.hasAttribute('disabled') &&
     // react-aria's hidden native <select> mirrors the visible trigger.
     !element.closest('[aria-hidden="true"], [hidden], [inert]')

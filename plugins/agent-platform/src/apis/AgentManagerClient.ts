@@ -45,6 +45,13 @@ import { credentialPagePurpose, isToolNotFound } from '../lib/musterTools';
 import { modelEndpointProblem } from '../lib/modelEndpoint';
 import { isPlatformNamespace } from '../lib/tenants';
 import {
+  MODEL_MANAGER_TOOLS,
+  ModelManagerToolError,
+  classifyModelManagerToolError,
+  modelManagerToolName,
+} from '../lib/modelManagerBackends';
+import { callModelManagerTool } from './ModelManagerToolsClient';
+import {
   agentPlaceOf,
   modeArgument,
   modelNamespaceRefused,
@@ -353,7 +360,6 @@ export class AgentManagerClient {
           ? [
               {
                 urlElicitation: true,
-                waitForPage: true,
                 pagePurpose: credentialPagePurpose,
               },
             ]
@@ -467,6 +473,67 @@ export class AgentManagerClient {
       await this.agentPlace(namespace),
     );
     return result.modelConfigs ?? [];
+  }
+
+  async listModelsForAgents(namespace: string): Promise<{
+    modelConfigs: AgentManagerModelConfig[];
+    fromModelManager: boolean;
+  }> {
+    const readLegacyModels = async () => ({
+      modelConfigs: await this.listModelConfigs(namespace),
+      fromModelManager: false,
+    });
+    const tool = MODEL_MANAGER_TOOLS.listAgentModels;
+    const detail = await this.musterApi
+      .describeTool?.(modelManagerToolName(tool), this.installation)
+      .catch(error => {
+        if (!isToolNotFound(error)) throw classifyModelManagerToolError(error);
+        return undefined;
+      });
+    const fields = detail?.inputSchema?.properties;
+    // Older model-manager releases expose the same tool name for downloads.
+    if (!fields?.organization || !fields.public || fields.backend) {
+      return readLegacyModels();
+    }
+
+    const { place } = await this.findPlace(namespace);
+    if (
+      'namespace' in place &&
+      !isPlatformNamespace(
+        namespace,
+        (await this.reads.info()).namespaces?.default,
+      )
+    ) {
+      return readLegacyModels();
+    }
+    const result = await callModelManagerTool<{
+      namespace: string;
+      models: (AgentManagerModelConfig & { keyState: string })[];
+    }>(
+      this.musterApi,
+      this.installation,
+      tool,
+      'organization' in place ? place : {},
+    );
+    if (
+      result?.namespace !== namespace ||
+      !Array.isArray(result.models) ||
+      result.models.some(model => model.namespace !== namespace)
+    ) {
+      throw new ModelManagerToolError(
+        `Model Manager returned an invalid model list for ${namespace}.`,
+      );
+    }
+    return {
+      fromModelManager: true,
+      modelConfigs: result.models.map(model => ({
+        ...model,
+        resolvedRefs:
+          model.keyState === 'resolved' || model.keyState === 'unresolved'
+            ? model.keyState === 'resolved'
+            : null,
+      })),
+    };
   }
 
   /**
