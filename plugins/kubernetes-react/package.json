@@ -56,7 +56,7 @@
     "@backstage/cli": "backstage:^",
     "@backstage/frontend-test-utils": "backstage:^",
     "@tanstack/react-query-persist-client": "^5.86.0",
-    "@testing-library/jest-dom": "^7.0.0",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.0.0",
     "@types/qs": "^6",
     "react": "^16.13.1 || ^17.0.0 || ^18.0.0"
