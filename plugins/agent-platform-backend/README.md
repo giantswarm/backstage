@@ -168,16 +168,17 @@ and refreshed in the background; the route never waits for a probe.
 The distinction matters because the frontend **silences** one and **surfaces** the
 other, and getting it wrong makes a broken kagent look like an empty account.
 
-| Connect outcome                                                  | Error                             | HTTP | Frontend treats as                        |
-| ---------------------------------------------------------------- | --------------------------------- | ---- | ----------------------------------------- |
-| socket-level cause: DNS, refused, reset, TLS                     | `NotFoundError`                   | 404  | not deployed here — **silent**            |
-| `NotFound` (gone, or somebody else's); `Unimplemented`           | `NotFoundError`                   | 404  | not deployed here — **silent**            |
-| `Unauthenticated`                                                | `InstallationAuthenticationError` | 401  | read failure — reported, in its own words |
-| `PermissionDenied`                                               | `NotAllowedError`                 | 403  | read failure — reported                   |
-| `InvalidArgument`                                                | `InputError`                      | 400  | rejected request — reported               |
-| `AlreadyExists`, `FailedPrecondition`, `Aborted`, an active task | `ConflictError`                   | 409  | conflict — reported                       |
-| `DeadlineExceeded` on a send                                     | 202 `pending`                     | 202  | still running — poll                      |
-| `Unavailable` without a socket cause, `Internal`, `Unknown`      | `UpstreamError`                   | 500  | read failure — reported                   |
+| Connect outcome                                             | Error                             | HTTP | Frontend treats as                        |
+| ----------------------------------------------------------- | --------------------------------- | ---- | ----------------------------------------- |
+| socket-level cause: DNS, refused, reset, TLS                | `NotFoundError`                   | 404  | not deployed here — **silent**            |
+| `NotFound` (gone, or somebody else's); `Unimplemented`      | `NotFoundError`                   | 404  | not deployed here — **silent**            |
+| `Unauthenticated`                                           | `InstallationAuthenticationError` | 401  | read failure — reported, in its own words |
+| `PermissionDenied`                                          | `NotAllowedError`                 | 403  | read failure — reported                   |
+| `InvalidArgument`                                           | `InputError`                      | 400  | rejected request — reported               |
+| `FailedPrecondition` on a send, reason `KAGENT_TURN_ACTIVE` | `TurnActiveError`                 | 409  | still working — offers to stop the turn   |
+| any other `FailedPrecondition`; `AlreadyExists`, `Aborted`  | `ConflictError`                   | 409  | conflict — reported                       |
+| `DeadlineExceeded` on a send                                | 202 `pending`                     | 202  | still running — poll                      |
+| `Unavailable` without a socket cause, `Internal`, `Unknown` | `UpstreamError`                   | 500  | read failure — reported                   |
 
 `InstallationAuthenticationError` is not Backstage's `AuthenticationError`: the
 portal's backend answers that name when it refuses the person's session token

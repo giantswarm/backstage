@@ -52,6 +52,15 @@ buf generate --template <this dir>/buf.gen.yaml -o <this dir> \
   --path a2a.proto
 ```
 
+`google/rpc/error_details_pb.ts` holds the `google.rpc.ErrorInfo` that A2A
+errors carry (A2A 1.0, section 10.6). No kagent proto imports it, so it is
+generated on its own:
+
+```bash
+buf generate buf.build/googleapis/googleapis --template <this dir>/buf.gen.yaml \
+  -o <this dir> --path google/rpc/error_details.proto
+```
+
 `system.proto` imports Substrate's `api/ateapi/v1/ateapi.proto`, which is why
 `api/ateapi/v1/ateapi_pb.ts` is generated too.
 

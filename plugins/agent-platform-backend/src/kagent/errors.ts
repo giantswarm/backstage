@@ -7,13 +7,16 @@ import {
   NotFoundError,
 } from '@backstage/errors';
 import type { DescMethod } from '@bufbuild/protobuf';
-import { BinaryReader, BinaryWriter, WireType } from '@bufbuild/protobuf/wire';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { errorCode } from '@giantswarm/backstage-plugin-gs-node';
 import {
   INSTALLATION_AUTHENTICATION_ERROR_NAME,
   InstallationAuthenticationError,
 } from '../installationAuthenticationError';
+import {
+  ErrorInfoSchema,
+  type ErrorInfo,
+} from './gen/google/rpc/error_details_pb';
 
 /**
  * kagent answered (or was reachable) and then failed: an `Internal`, an
@@ -503,34 +506,9 @@ export function retryAfterMsOf(error: unknown): number | undefined {
   return typeof value === 'number' ? value : undefined;
 }
 
-/** The type of the `google.rpc.ErrorInfo` detail, as Connect reads it. */
-const ERROR_INFO_TYPE = 'google.rpc.ErrorInfo';
-
-/** A decoded `google.rpc.ErrorInfo`: `reason` = 1, `domain` = 2, `metadata` = 3. */
-interface ErrorInfo {
-  reason: string;
-  domain: string;
-  metadata: Record<string, string>;
-}
-
-/**
- * The `google.rpc.ErrorInfo` details of a Connect failure. Decoded by hand:
- * three fields, against generating the googleapis protos for one message.
- * A detail that does not decode is skipped.
- */
+/** The `google.rpc.ErrorInfo` details of a Connect failure. */
 export function errorInfosOf(error: ConnectError): ErrorInfo[] {
-  const infos: ErrorInfo[] = [];
-  for (const detail of error.details) {
-    if (!('type' in detail) || detail.type !== ERROR_INFO_TYPE) {
-      continue;
-    }
-    try {
-      infos.push(decodeErrorInfo(detail.value));
-    } catch {
-      // Not an ErrorInfo after all; nothing to read from it.
-    }
-  }
-  return infos;
+  return error.findDetails(ErrorInfoSchema);
 }
 
 /**
@@ -543,52 +521,10 @@ export function errorInfoDetail(info: {
   domain?: string;
   metadata?: Record<string, string>;
 }) {
-  const writer = new BinaryWriter();
-  writer.tag(1, WireType.LengthDelimited).string(info.reason);
-  writer
-    .tag(2, WireType.LengthDelimited)
-    .string(info.domain ?? A2A_ERROR_DOMAIN);
-  for (const [key, value] of Object.entries(info.metadata ?? {})) {
-    writer.tag(3, WireType.LengthDelimited).fork();
-    writer.tag(1, WireType.LengthDelimited).string(key);
-    writer.tag(2, WireType.LengthDelimited).string(value);
-    writer.join();
-  }
-  return { type: ERROR_INFO_TYPE, value: writer.finish() };
-}
-
-function decodeErrorInfo(bytes: Uint8Array): ErrorInfo {
-  const info: ErrorInfo = { reason: '', domain: '', metadata: {} };
-  const reader = new BinaryReader(bytes);
-  while (reader.pos < reader.len) {
-    const [field, wireType] = reader.tag();
-    if (field === 1 && wireType === WireType.LengthDelimited) {
-      info.reason = reader.string();
-    } else if (field === 2 && wireType === WireType.LengthDelimited) {
-      info.domain = reader.string();
-    } else if (field === 3 && wireType === WireType.LengthDelimited) {
-      const entry = new BinaryReader(reader.bytes());
-      let key = '';
-      let value = '';
-      while (entry.pos < entry.len) {
-        const [entryField, entryWireType] = entry.tag();
-        if (entryField === 1 && entryWireType === WireType.LengthDelimited) {
-          key = entry.string();
-        } else if (
-          entryField === 2 &&
-          entryWireType === WireType.LengthDelimited
-        ) {
-          value = entry.string();
-        } else {
-          entry.skip(entryWireType);
-        }
-      }
-      info.metadata[key] = value;
-    } else {
-      reader.skip(wireType);
-    }
-  }
-  return info;
+  return {
+    desc: ErrorInfoSchema,
+    value: { ...info, domain: info.domain ?? A2A_ERROR_DOMAIN },
+  };
 }
 
 /**

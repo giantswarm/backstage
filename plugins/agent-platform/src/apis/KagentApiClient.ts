@@ -333,13 +333,6 @@ export function isTurnActiveError(error: unknown): boolean {
   return (error as Error | undefined)?.name === TURN_ACTIVE_ERROR_NAME;
 }
 
-/** The backend's other 409s, as {@link KagentApiClient.throwIfNotOk} names them. */
-export const CONFLICT_ERROR_NAME = 'ConflictError';
-
-export function isConflictError(error: unknown): boolean {
-  return (error as Error | undefined)?.name === CONFLICT_ERROR_NAME;
-}
-
 /**
  * A request refused for the person's installation token: the backend's 401,
  * as {@link KagentApiClient.throwIfNotOk} names it, when kagent (or its
@@ -1187,7 +1180,7 @@ export class KagentApiClient implements KagentApi {
         error.name =
           name === TURN_ACTIVE_ERROR_NAME
             ? TURN_ACTIVE_ERROR_NAME
-            : CONFLICT_ERROR_NAME;
+            : 'ConflictError';
       }
       if (response.status === 503) {
         error.name = 'ServiceUnavailableError';

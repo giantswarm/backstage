@@ -1,7 +1,6 @@
 export {
   KagentApiClient,
   kagentApiRef,
-  isConflictError,
   isTurnActiveError,
   isFirstEventTimeout,
   isSendNotAcceptedError,
@@ -14,7 +13,6 @@ export {
   isStreamTransportError,
   isUnauthorizedError,
   isUpstreamError,
-  CONFLICT_ERROR_NAME,
   TURN_ACTIVE_ERROR_NAME,
   STREAM_TRANSPORT_ERROR_NAME,
   UNAUTHORIZED_ERROR_NAME,

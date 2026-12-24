@@ -11,7 +11,6 @@ import {
   tasksV099 as tasksV0_9_9,
 } from '@giantswarm/backstage-plugin-agent-platform-common/testFixtures';
 import {
-  isConflictError,
   isResubscribeRetryable,
   isSendNotAcceptedError,
   isStreamTransportError,
@@ -1632,7 +1631,6 @@ describe('KagentApiClient', () => {
         status: 503,
       });
       expect(isSendNotAcceptedError(error)).toBe(true);
-      expect(isConflictError(error)).toBe(false);
       expect(isStreamTransportError(error)).toBe(false);
     });
 
