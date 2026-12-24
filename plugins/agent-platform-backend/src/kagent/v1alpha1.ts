@@ -34,8 +34,9 @@ import { createKagentTransport } from './transport';
  * several installations, and each moves to kagent 2 on its own.
  *
  * Everything else in the backend speaks v1. This transport finds out which
- * version an installation serves and translates for a 1.x one, so dropping
- * kagent 1.x is deleting this file and `gen/kagent/api/v1alpha1`.
+ * version an installation serves and translates for a 1.x one. Dropping kagent
+ * 1.x is deleting this file and `gen/kagent/api/v1alpha1`, with its callers
+ * back on `createKagentTransport` and `toJson`.
  */
 type ApiVersion = 'v1' | 'v1alpha1';
 
@@ -62,7 +63,7 @@ const NOT_SERVED_CODES: ReadonlySet<Code> = new Set([
 const CONFLICT_MESSAGE = /\bresource conflict$/;
 
 /** The transport toward an installation on kagent 2 or 1.x. */
-export function createKagentApiTransport(
+export function createVersionAwareKagentTransport(
   installation: KagentInstallationConfig,
   options?: Parameters<typeof createKagentTransport>[1],
 ): Transport {
@@ -311,9 +312,8 @@ function sessionsOf(response: object): unknown[] {
 function rememberProviders(message: object, json: JsonObject) {
   const older = sessionsOf(json) as (JsonObject | undefined)[];
   sessionsOf(message).forEach((session, index) => {
-    const providers = older[index]?.providers;
-    if (isMessage(session) && providers) {
-      sessionProviders.set(session, providers);
+    if (isMessage(session)) {
+      sessionProviders.set(session, older[index]?.providers ?? []);
     }
   });
 }

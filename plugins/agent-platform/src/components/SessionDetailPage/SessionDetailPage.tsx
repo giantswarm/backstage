@@ -1889,6 +1889,7 @@ function SessionDetail() {
     <SessionWorkspaceChip
       sessionId={row.sessionId}
       installation={row.installation}
+      agent={agent}
       workspace={row.workspace}
       name={workspaceName}
     />

@@ -184,6 +184,17 @@ describe('Session records as sessions (kagent API v2, recorded on kagent-a8353a0
       fetched: ['giantswarm/devctl'],
       providers: ['github', 'gitlab'],
     });
+    // kagent 2 names no providers on the Session.
+    expect(
+      normalizeSessionList(
+        {
+          sessions: [
+            { id: 'v1', volumeSource: { volume: { volumeHandle: 'v' } } },
+          ],
+        },
+        'lab',
+      ).sessions[0].workspace,
+    ).toEqual({ volumeHandle: 'v', fetched: [] });
     // A session started without a workspace has none.
     expect(rows[1].workspace).toBeUndefined();
     expect('workspace' in rows[1]).toBe(false);

@@ -44,7 +44,7 @@ import { createAvatarRouter } from './avatarRouter';
 import { createTryRouter } from './tryRouter';
 import { kagentErrorHandler } from './kagentErrorHandler';
 import { createKagentCallHistogram } from './kagent/metrics';
-import { createKagentApiTransport } from './kagent/v1alpha1';
+import { createVersionAwareKagentTransport } from './kagent/v1alpha1';
 import {
   KAGENT_PING_INTERVAL_MS,
   KAGENT_PING_TIMEOUT_MS,
@@ -525,7 +525,7 @@ export async function createRouter(
         new KagentClient(
           installation,
           logger,
-          createKagentApiTransport(installation, { callDuration }),
+          createVersionAwareKagentTransport(installation, { callDuration }),
           timeoutMs,
           turnTimeoutMs,
         ),

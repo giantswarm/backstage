@@ -179,14 +179,14 @@ function readSessionWorkspace(
   if (!volume?.volumeHandle) {
     return undefined;
   }
-  const providers = (wire.providers ?? [])
-    .map(entry => entry.provider ?? entry.audience)
+  const providers = wire.providers
+    ?.map(entry => entry.provider ?? entry.audience)
     .filter((name): name is string => name !== undefined);
   return {
     volumeHandle: volume.volumeHandle,
     ...(volume.csiDriver && { csiDriver: volume.csiDriver }),
     fetched: wire.changed,
-    providers: Array.from(new Set(providers)).sort(),
+    ...(providers && { providers: Array.from(new Set(providers)).sort() }),
   };
 }
 

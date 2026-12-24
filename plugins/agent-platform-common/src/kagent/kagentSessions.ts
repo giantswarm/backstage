@@ -91,10 +91,10 @@ export type KagentSessionWorkspace = {
    */
   fetched: string[];
   /**
-   * The provider instances the session acts as the person on, sorted. Empty on
-   * kagent 2, whose Session does not name them.
+   * The provider instances the session acts as the person on, sorted. Absent
+   * on kagent 2, where the agent's EgressPolicies name them instead.
    */
-  providers: string[];
+  providers?: string[];
 };
 
 /** Map one parsed wire session onto the domain type. */

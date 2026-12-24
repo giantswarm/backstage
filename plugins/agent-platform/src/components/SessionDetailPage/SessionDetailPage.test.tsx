@@ -201,6 +201,12 @@ function setChatGpt(value: unknown) {
   mockUseChatGptConnection.mockReturnValue(value);
   act(() => mockChatGptListeners.forEach(listener => listener()));
 }
+const mockUseAgentProviderApps = jest.fn();
+jest.mock('../../hooks/useAgentProviderApps', () => ({
+  useAgentProviderApps: (...args: unknown[]) =>
+    mockUseAgentProviderApps(...args),
+}));
+
 jest.mock('../../hooks/useChatGptConnection', () => {
   const { useSyncExternalStore } = jest.requireActual('react');
   return {
@@ -4585,7 +4591,9 @@ describe('SessionDetailPage', () => {
       ],
     });
 
-    function withWorkspace() {
+    function withWorkspace(
+      names: { providers?: string[] } = { providers: ['github'] },
+    ) {
       mockUseSessionDetail.mockReturnValue({
         ...loadedView,
         detail: {
@@ -4595,7 +4603,7 @@ describe('SessionDetailPage', () => {
             workspace: {
               volumeHandle: 'fs-1::docs',
               fetched: ['giantswarm/devctl'],
-              providers: ['github'],
+              ...names,
             },
           },
         },
@@ -4613,6 +4621,7 @@ describe('SessionDetailPage', () => {
     }
 
     beforeEach(() => {
+      mockUseAgentProviderApps.mockReturnValue({ apps: [], isLoading: false });
       mockWorkspaceInstallations.mockClear();
       mockUseWorkspaceDetail.mockReset();
       mockUseWorkspaceDetail.mockReturnValue({
@@ -4672,6 +4681,56 @@ describe('SessionDetailPage', () => {
       ).toBeVisible();
       expect(within(drawer).getByText('Acting as you on')).toBeVisible();
       expect(within(drawer).getByText('github')).toBeVisible();
+    });
+
+    describe('on kagent 2, whose Session names no provider', () => {
+      async function openDrawer() {
+        withWorkspace({});
+        await renderWithWorkspaces();
+        await userEvent.click(
+          screen.getByRole('button', { name: /^Workspace/ }),
+        );
+        return within(screen.getByRole('dialog'));
+      }
+
+      it('lists what the agent reaches with the person’s login, and what is not connected', async () => {
+        mockUseAgentProviderApps.mockReturnValue({
+          apps: [
+            { name: 'github', status: 'connected' },
+            { name: 'gitlab', status: 'auth_required' },
+          ],
+          isLoading: false,
+        });
+        const drawer = await openDrawer();
+
+        expect(drawer.getByText('Acting as you on')).toBeVisible();
+        expect(
+          drawer.getByText('github, gitlab (not connected)'),
+        ).toBeVisible();
+        expect(mockUseAgentProviderApps).toHaveBeenLastCalledWith('gazelle', {
+          namespace: 'kagent',
+          name: 'issue-tracker',
+        });
+      });
+
+      it('says why when it could not be read', async () => {
+        mockUseAgentProviderApps.mockReturnValue({
+          apps: [],
+          isLoading: false,
+          failure: 'agent not found',
+        });
+        const drawer = await openDrawer();
+
+        expect(
+          drawer.getByText('This could not be read: agent not found'),
+        ).toBeVisible();
+      });
+
+      it('shows no section for an agent that uses none', async () => {
+        const drawer = await openDrawer();
+
+        expect(drawer.queryByText('Acting as you on')).not.toBeInTheDocument();
+      });
     });
 
     it('tells the workspace’s last sync and fetched repositories in a tooltip on hover, gone once the drawer opens', async () => {
