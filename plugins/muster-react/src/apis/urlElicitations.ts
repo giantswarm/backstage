@@ -88,9 +88,8 @@ export function notAcceptedAction(
  * opens the page in a window of its own). A page asked for again is not done
  * yet (MCP 2026-07-28: the server answers the retry with another input
  * request until the person is done there): they are asked to finish there
- * and continue (`accept`), open it again, or cancel. Concurrent actions
- * asking for the same page share one dialog
- * ({@link ExternalUrlConsentApi.open}).
+ * and continue (`accept`), open it again, or cancel. Every elicitation is
+ * answered on its own, also when concurrent actions ask for the same page.
  */
 export class UrlElicitationAnswers {
   private readonly asked = new Set<string>();

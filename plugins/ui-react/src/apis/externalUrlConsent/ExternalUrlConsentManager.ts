@@ -32,7 +32,6 @@ export const openExternalUrl: OpenExternalUrl = (href, target) => {
 
 type Waiting = {
   request: PendingExternalUrlConsent;
-  answered: Promise<ExternalUrlConsentAnswer>;
   resolve: (answer: ExternalUrlConsentAnswer) => void;
 };
 
@@ -44,22 +43,12 @@ export class ExternalUrlConsentManager implements ExternalUrlConsentApi {
   constructor(private readonly openUrl: OpenExternalUrl = openExternalUrl) {}
 
   open(request: ExternalUrlConsentRequest): Promise<ExternalUrlConsentAnswer> {
-    const same = this.queue.find(
-      waiting =>
-        waiting.request.url === request.url &&
-        (waiting.request.target ?? 'tab') === (request.target ?? 'tab') &&
-        Boolean(waiting.request.waiting) === Boolean(request.waiting),
-    );
-    if (same) {
-      return same.answered;
-    }
     let resolve!: (answer: ExternalUrlConsentAnswer) => void;
     const answered = new Promise<ExternalUrlConsentAnswer>(r => {
       resolve = r;
     });
     this.queue.push({
       request: { ...request, id: this.nextId++ },
-      answered,
       resolve,
     });
     this.notify();
