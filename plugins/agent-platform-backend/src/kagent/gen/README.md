@@ -14,20 +14,19 @@ the protos.
 ## Source pin
 
 The protos are taken from the kagent line the platform consumes,
-`github.com/giantswarm/kagent-upstream`, at commit
+`github.com/giantswarm/kagent-upstream`, at its release tag `v2.0.0-rc.2`, commit
 
-    a76f7e3195963b5ca38d0aa0d61e570688399d96
+    fad53e18d61821c7a4f0f968c361a1ffeb761318
 
-(the head of giantswarm/kagent-upstream#1022, the 2.0 line that serves
-`kagent.api.v1`). Pin a release tag's commit SHA once the line is tagged, never
-a branch: the consumed branch of the line is rebased and force-pushed.
+(the 2.0 line, which serves `kagent.api.v1`). Pin a release tag's commit SHA,
+never a branch: the consumed branch of the line is rebased and force-pushed.
 Regenerate on every re-pin of the line and record the new tag and SHA here.
 
 ## Regenerate
 
 ```bash
 # Export the protos of the pinned commit into a scratch directory.
-git -C <kagent-upstream checkout> archive a76f7e3195963b5ca38d0aa0d61e570688399d96 proto \
+git -C <kagent-upstream checkout> archive fad53e18d61821c7a4f0f968c361a1ffeb761318 proto \
   | tar -x -C <scratch>
 
 # Generate into this directory (buf resolves the buf.build deps named in buf.yaml).

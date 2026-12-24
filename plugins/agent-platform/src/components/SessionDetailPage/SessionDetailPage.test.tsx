@@ -2267,7 +2267,7 @@ describe('SessionDetailPage', () => {
       const conflict = new Error(
         "The agent on installation 'gazelle' is still working on the previous message",
       );
-      conflict.name = 'ConflictError';
+      conflict.name = 'TurnActiveError';
 
       it('explains the 409 and offers to cancel that turn', async () => {
         mockUseSessionDetail.mockReturnValue({
@@ -2297,6 +2297,20 @@ describe('SessionDetailPage', () => {
           screen.getByText('Stop the turn', { selector: 'button, button *' }),
         );
         expect(mockCancelTask).toHaveBeenCalledWith('task-9');
+      });
+
+      it('reports another conflict in its own words, with no turn to stop', async () => {
+        const lost = new Error(
+          'Session runtime cannot be recovered; start another conversation',
+        );
+        lost.name = 'ConflictError';
+        mockUseSendMessage.mockReturnValue(idleSend({ error: lost }));
+        await render();
+
+        expect(screen.getByText('Message not sent')).toBeInTheDocument();
+        expect(
+          screen.queryByText(/still working on the previous turn/),
+        ).not.toBeInTheDocument();
       });
 
       it('still reports any other failure as a failed send', async () => {

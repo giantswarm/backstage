@@ -326,10 +326,14 @@ export function retryAfterMsOf(error: unknown): number | undefined {
   return typeof value === 'number' ? value : undefined;
 }
 
-/**
- * A send refused because the session is still working on the previous turn:
- * the backend's 409, as {@link KagentApiClient.throwIfNotOk} names it.
- */
+/** A send refused while an earlier turn is open, as the backend names it. */
+export const TURN_ACTIVE_ERROR_NAME = 'TurnActiveError';
+
+export function isTurnActiveError(error: unknown): boolean {
+  return (error as Error | undefined)?.name === TURN_ACTIVE_ERROR_NAME;
+}
+
+/** The backend's other 409s, as {@link KagentApiClient.throwIfNotOk} names them. */
 export const CONFLICT_ERROR_NAME = 'ConflictError';
 
 export function isConflictError(error: unknown): boolean {
@@ -1177,12 +1181,13 @@ export class KagentApiClient implements KagentApi {
       if (response.status === 404) {
         error.name = 'NotFoundError';
       }
-      // A send refused because the session is still working on the previous
-      // turn — kagent holds one active task per session. Named so the page can
-      // explain it and offer to cancel that turn, rather than showing a generic
-      // failure over a composer the next attempt will fail from again.
+      // kagent holds one open turn per session. A send it refuses for that is
+      // named apart, so the page can explain it and offer to stop the turn.
       if (response.status === 409) {
-        error.name = CONFLICT_ERROR_NAME;
+        error.name =
+          name === TURN_ACTIVE_ERROR_NAME
+            ? TURN_ACTIVE_ERROR_NAME
+            : CONFLICT_ERROR_NAME;
       }
       if (response.status === 503) {
         error.name = 'ServiceUnavailableError';

@@ -29,7 +29,7 @@ import {
 
 import { useTrackedView } from '@giantswarm/backstage-plugin-analytics-react';
 import {
-  isConflictError,
+  isTurnActiveError,
   isSendNotAcceptedError,
   isUnauthorizedError,
 } from '../../apis';
@@ -1282,7 +1282,7 @@ function SessionDetail() {
    * rather than as "Message not sent" over a composer the next attempt would
    * fail from just the same.
    */
-  const isConflict = isConflictError(send.error);
+  const isTurnActive = isTurnActiveError(send.error);
 
   /**
    * An answer kagent never took, its retries spent: the card offers to send
@@ -1297,7 +1297,7 @@ function SessionDetail() {
       confirmation.answer(failedAnswer).catch(() => {});
     };
   }, [confirmation, failedAnswer]);
-  const cancelConflictingTurn = useMemo(() => {
+  const cancelActiveTurn = useMemo(() => {
     const taskId = state?.isActive ? currentTaskId : undefined;
     if (!taskId) {
       return undefined;
@@ -1647,18 +1647,18 @@ function SessionDetail() {
             startError={creation.error?.message}
           />
         )}
-        {isConflict && (
+        {isTurnActive && (
           <Alert
             status="warning"
             title="This session is still working on the previous turn"
             description="kagent takes one message per session at a time. Wait for the turn to finish, or stop it and send again."
             customActions={
-              cancelConflictingTurn ? (
+              cancelActiveTurn ? (
                 <Button
                   size="small"
                   variant="secondary"
                   isPending={cancellation.isCancelling}
-                  onPress={cancelConflictingTurn}
+                  onPress={cancelActiveTurn}
                 >
                   Stop the turn
                 </Button>
@@ -1726,7 +1726,7 @@ function SessionDetail() {
             // report it as a generic failure. Nor must a lost runtime: the
             // notice carries the runtime's words as its evidence.
             error={
-              isConflict || runtimeLoss ? undefined : shownMessage(send.error)
+              isTurnActive || runtimeLoss ? undefined : shownMessage(send.error)
             }
             // kagent never took the message, and no turn runs: the notice
             // offers to send the box again, never to stop a turn.

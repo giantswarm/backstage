@@ -36,6 +36,7 @@ import {
   ANSWER_NOT_ACCEPTED_MESSAGE,
   SEND_NOT_ACCEPTED_MESSAGE,
   sendNotAcceptedError,
+  TURN_ACTIVE_ERROR_NAME,
 } from '../KagentApiClient';
 import { sessionRecordOf } from './agentPlatformFixtureData';
 import { FIXTURE_USER } from './fixtureIdentity';
@@ -836,9 +837,12 @@ export class KagentFixtureState {
         );
       });
     if (busy) {
-      throw kagentError(
-        409,
-        `The agent on installation '${installation}' is still working on the previous message: resource conflict`,
+      throw Object.assign(
+        kagentError(
+          409,
+          `The agent on installation '${installation}' is still working on the previous message: resource conflict`,
+        ),
+        { name: TURN_ACTIVE_ERROR_NAME },
       );
     }
   }

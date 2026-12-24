@@ -49,6 +49,7 @@ import {
   isTransportFailure,
   isSocketFailure,
   isTurnActive,
+  turnActiveError,
   isUnsupportedOperation,
   isUpstreamError,
   mapConnectError,
@@ -62,6 +63,7 @@ import {
   A2A_EXTENSIONS_HEADER,
   buildHitlResponse,
   HITL_EXTENSION_URI,
+  REQUESTED_A2A_EXTENSIONS,
   readHitlRequest,
   type HitlAnswer,
 } from './kagent/hitl';
@@ -858,8 +860,7 @@ export class KagentClient {
       }
       const connectError = ConnectError.from(error);
       const isDecision =
-        (SUBSCRIBE_DECISION_CODES.has(connectError.code) ||
-          isUnsupportedOperation(connectError.rawMessage)) &&
+        SUBSCRIBE_DECISION_CODES.has(connectError.code) &&
         !isSocketFailure(connectError);
       if (isDecision) {
         throw this.mapError(
@@ -873,9 +874,11 @@ export class KagentClient {
                 `kagent on installation '${this.installation.name}' did not accept the subscription: ${reason}`,
               ),
             // A task already over: there is nothing left to follow.
-            unsupportedOperation: reason =>
+            failedPrecondition: (reason, refusal) =>
               new ConflictError(
-                `That turn on installation '${this.installation.name}' cannot be followed any more: ${reason}`,
+                isUnsupportedOperation(refusal)
+                  ? `That turn on installation '${this.installation.name}' cannot be followed any more: ${reason}`
+                  : `The kagent API for installation '${this.installation.name}' reported a conflict: ${reason}`,
               ),
           },
           options,
@@ -1241,9 +1244,9 @@ export class KagentClient {
           new InputError(
             `kagent on installation '${this.installation.name}' did not accept the share: ${reason}`,
           ),
-        // kagent refuses to share a Session whose Agent's Harness runs code
-        // from each turn (claude, codex, BYO), or whose Agent is gone, with a
-        // reason written for the person: passed on as it is.
+        // kagent refuses a read-write share of a Session whose Agent's Harness
+        // runs code from each turn (claude, codex, BYO), or whose Agent is
+        // gone, with a reason written for the person: passed on as it is.
         failedPrecondition: reason => new ConflictError(reason),
       },
       options,
@@ -1470,7 +1473,7 @@ export class KagentClient {
    */
   private sendContext(rpc: DescMethod): ErrorContext {
     const busy = (reason: string) =>
-      new ConflictError(
+      turnActiveError(
         `The agent on installation '${this.installation.name}' is still working on the previous message: ${reason}`,
       );
     return {
@@ -1648,14 +1651,14 @@ export class KagentClient {
 
   /**
    * The metadata of an A2A call: the bearer, the A2A protocol version and the
-   * HITL extension requested so a confirmation on this turn arrives typed. The
+   * extensions this client reads ({@link REQUESTED_A2A_EXTENSIONS}). The
    * session is addressed in the request, not in metadata.
    */
   private turnHeaders(options: KagentRequestOptions): Record<string, string> {
     return {
       ...bearerHeaders(options),
       [A2A_VERSION_HEADER]: A2A_PROTOCOL_VERSION,
-      [A2A_EXTENSIONS_HEADER]: HITL_EXTENSION_URI,
+      [A2A_EXTENSIONS_HEADER]: REQUESTED_A2A_EXTENSIONS,
     };
   }
 

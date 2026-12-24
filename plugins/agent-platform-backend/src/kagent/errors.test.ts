@@ -7,6 +7,8 @@ import {
   kagentFailureOf,
   mapConnectError,
   isTurnActive,
+  turnActiveError,
+  isUnsupportedOperation,
   readSendNotAccepted,
   rpcName,
   sendNotAcceptedError,
@@ -254,7 +256,29 @@ describe('a send kagent did not take', () => {
   });
 });
 
+describe('an A2A unsupported operation', () => {
+  const refusal = (domain?: string) =>
+    withDetails(
+      new ConnectError(
+        'this operation is not supported',
+        Code.FailedPrecondition,
+      ),
+      errorInfoDetail({ reason: 'UNSUPPORTED_OPERATION', domain }),
+    );
+
+  it('is read from the ErrorInfo of the A2A domain', () => {
+    expect(isUnsupportedOperation(refusal())).toBe(true);
+    expect(isUnsupportedOperation(refusal('example.com'))).toBe(false);
+  });
+});
+
 describe('an open turn', () => {
+  it('is answered as a 409 under a name of its own', () => {
+    const error = turnActiveError('still working');
+    expect(error.name).toBe('TurnActiveError');
+    expect(httpStatusOf(error)).toBe(409);
+  });
+
   it('is read from the KAGENT_TURN_ACTIVE reason', () => {
     expect(isTurnActive(turnActive())).toBe(true);
   });

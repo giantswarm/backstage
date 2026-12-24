@@ -3,7 +3,7 @@ import { connectNodeAdapter } from '@connectrpc/connect-node';
 import http2 from 'http2';
 import { AddressInfo } from 'net';
 import { KagentClient } from './KagentClient';
-import { A2A_EXTENSIONS_HEADER, HITL_EXTENSION_URI } from './kagent/hitl';
+import { A2A_EXTENSIONS_HEADER } from './kagent/hitl';
 import { probeKagentGrpc } from './kagent/reachability';
 import { createFakeController } from './kagent/testing/fakeController';
 
@@ -125,7 +125,9 @@ describe('KagentClient over native gRPC (h2c)', () => {
     expect(a2a.length).toBeGreaterThanOrEqual(4);
     for (const headers of a2a) {
       expect(headers['x-kagent-agent-instance-id']).toBeUndefined();
-      expect(headers[A2A_EXTENSIONS_HEADER]).toBe(HITL_EXTENSION_URI);
+      expect(headers[A2A_EXTENSIONS_HEADER]).toBe(
+        'https://kagent.dev/extensions/hitl/v1, https://kagent.dev/extensions/usage/v1',
+      );
     }
   });
 

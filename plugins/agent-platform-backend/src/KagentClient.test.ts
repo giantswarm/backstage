@@ -9,8 +9,17 @@ import {
   TURN_PENDING_ERROR_NAME,
 } from './KagentClient';
 import { httpStatusOf, kagentFailureOf } from './kagent/errors';
-import { sendNotAccepted, turnActive } from './kagent/testing/errorInfo';
-import { A2A_EXTENSIONS_HEADER, HITL_EXTENSION_URI } from './kagent/hitl';
+import {
+  errorInfoDetail,
+  sendNotAccepted,
+  turnActive,
+  withDetails,
+} from './kagent/testing/errorInfo';
+import {
+  A2A_EXTENSIONS_HEADER,
+  HITL_EXTENSION_URI,
+  REQUESTED_A2A_EXTENSIONS,
+} from './kagent/hitl';
 import { A2A_PROTOCOL_VERSION, A2A_VERSION_HEADER } from './kagent/protocol';
 import {
   createFakeController,
@@ -726,7 +735,9 @@ describe('KagentClient against a fake controller', () => {
         call => call.method === 'SendStreamingMessage',
       )!;
       expect(stream.tenant).toBe('kagent/sre-agent');
-      expect(stream.headers[A2A_EXTENSIONS_HEADER]).toBe(HITL_EXTENSION_URI);
+      expect(stream.headers[A2A_EXTENSIONS_HEADER]).toBe(
+        REQUESTED_A2A_EXTENSIONS,
+      );
       expect(stream.headers[A2A_VERSION_HEADER]).toBe(A2A_PROTOCOL_VERSION);
     });
 
@@ -823,7 +834,7 @@ describe('KagentClient against a fake controller', () => {
       await expect(
         client.sendMessage(id, AGENT, { messageId: 'm2', text: 'again' }, USER),
       ).rejects.toMatchObject({
-        name: 'ConflictError',
+        name: 'TurnActiveError',
         message: expect.stringContaining('still working'),
       });
     });
@@ -989,7 +1000,7 @@ describe('KagentClient against a fake controller', () => {
           new AbortController().signal,
         ),
       ).rejects.toMatchObject({
-        name: 'ConflictError',
+        name: 'TurnActiveError',
         message: expect.stringContaining('still working'),
       });
     });
@@ -1017,7 +1028,7 @@ describe('KagentClient against a fake controller', () => {
     const SHARE_REFUSAL =
       "This Session cannot be shared: its agent runs code from each turn, which would then run with the next person's credentials. Ask the others to start a Session of their own.";
 
-    it('passes kagent’s refusal of a share on a claude or codex Session on as a 409', async () => {
+    it('passes on kagent’s refusal of a read-write share of a claude or codex Session as a 409', async () => {
       const { SessionService } =
         require('./kagent/gen/kagent/api/v1/sessions_pb') as typeof import('./kagent/gen/kagent/api/v1/sessions_pb');
       const client = new KagentClient(
@@ -1094,7 +1105,9 @@ describe('KagentClient against a fake controller', () => {
       const call = fake.calls.find(c => c.method === 'SubscribeToTask')!;
       expect(call.tenant).toBe('kagent/sre-agent');
       expect(call.headers.authorization).toBe('Bearer user-token');
-      expect(call.headers[A2A_EXTENSIONS_HEADER]).toBe(HITL_EXTENSION_URI);
+      expect(call.headers[A2A_EXTENSIONS_HEADER]).toBe(
+        REQUESTED_A2A_EXTENSIONS,
+      );
       expect(call.headers[A2A_VERSION_HEADER]).toBe(A2A_PROTOCOL_VERSION);
       await streaming;
     });
@@ -1228,9 +1241,12 @@ describe('KagentClient against a fake controller', () => {
 
     it('throws a turn kagent will not follow any more as a 409', async () => {
       const { client } = build({
-        subscribeError: new ConnectError(
-          'unsupported operation: task is in a terminal state',
-          Code.Unknown,
+        subscribeError: withDetails(
+          new ConnectError(
+            'task in a terminal state "TASK_STATE_COMPLETED": this operation is not supported',
+            Code.FailedPrecondition,
+          ),
+          errorInfoDetail({ reason: 'UNSUPPORTED_OPERATION' }),
         ),
       });
 
@@ -1242,7 +1258,10 @@ describe('KagentClient against a fake controller', () => {
           USER,
           new AbortController().signal,
         ),
-      ).rejects.toMatchObject({ name: 'ConflictError' });
+      ).rejects.toMatchObject({
+        name: 'ConflictError',
+        message: expect.stringContaining('cannot be followed any more'),
+      });
     });
   });
 
@@ -1362,7 +1381,9 @@ describe('KagentClient against a fake controller', () => {
         .filter(call => call.method === 'SendMessage')
         .at(-1)!;
       expect(send.tenant).toBe('kagent/sre-agent');
-      expect(send.headers[A2A_EXTENSIONS_HEADER]).toBe(HITL_EXTENSION_URI);
+      expect(send.headers[A2A_EXTENSIONS_HEADER]).toBe(
+        REQUESTED_A2A_EXTENSIONS,
+      );
       expect(send.headers[A2A_VERSION_HEADER]).toBe(A2A_PROTOCOL_VERSION);
     });
 
@@ -1412,7 +1433,9 @@ describe('KagentClient against a fake controller', () => {
         .filter(call => call.method === 'SendStreamingMessage')
         .at(-1)!;
       expect(stream.tenant).toBe('kagent/sre-agent');
-      expect(stream.headers[A2A_EXTENSIONS_HEADER]).toBe(HITL_EXTENSION_URI);
+      expect(stream.headers[A2A_EXTENSIONS_HEADER]).toBe(
+        REQUESTED_A2A_EXTENSIONS,
+      );
       expect(stream.headers[A2A_VERSION_HEADER]).toBe(A2A_PROTOCOL_VERSION);
 
       // The controller recorded the resume against the same task, with the

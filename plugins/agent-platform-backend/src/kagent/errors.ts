@@ -78,6 +78,9 @@ export type UpstreamReason = 'timeout' | 'unavailable' | 'server-error';
 /** Name of the error for a send kagent did not take and asks to retry. */
 export const SEND_NOT_ACCEPTED_ERROR_NAME = 'SendNotAcceptedError';
 
+/** Name of the error for a send refused while an earlier turn is open. */
+export const TURN_ACTIVE_ERROR_NAME = 'TurnActiveError';
+
 /** The HTTP status `MiddlewareFactory.error()` answers a mapped error with. */
 export function httpStatusOf(error: Error): number {
   switch (error.name) {
@@ -91,6 +94,7 @@ export function httpStatusOf(error: Error): number {
     case 'NotFoundError':
       return 404;
     case 'ConflictError':
+    case TURN_ACTIVE_ERROR_NAME:
       return 409;
     case 'ServiceUnavailableError':
     case SEND_NOT_ACCEPTED_ERROR_NAME:
@@ -250,11 +254,6 @@ export interface ErrorContext {
    * otherwise. The error is there for the details kagent attaches.
    */
   failedPrecondition?: (reason: string, error: ConnectError) => Error;
-  /**
-   * What an `Unimplemented`/`Unknown` failure carrying an A2A *unsupported
-   * operation* means for this call: a subscription to a task already over.
-   */
-  unsupportedOperation?: (reason: string) => Error;
 }
 
 /**
@@ -266,8 +265,7 @@ export interface ErrorContext {
  *   `AuthenticationError`, which means the portal refused the session token.
  * - `NotFound` is kagent saying the resource is gone (or somebody else's): 404
  *   with the endpoint's own wording. `Unimplemented` is a controller that
- *   predates the RPC — unless the message names an A2A unsupported operation,
- *   which a2a-go reports under that code.
+ *   predates the RPC.
  * - `InvalidArgument` is a rejected request; each caller says what that means.
  * - `AlreadyExists` / `FailedPrecondition` / `Aborted` are conflicts.
  * - `DeadlineExceeded` / `Canceled` is a timeout. A send verifies that its
@@ -338,9 +336,6 @@ export function mapConnectError(
     case Code.NotFound:
       return new NotFoundError(context.missingResource);
     case Code.Unimplemented:
-      if (context.unsupportedOperation && isUnsupportedOperation(reason)) {
-        return context.unsupportedOperation(reason);
-      }
       return new NotFoundError(
         `The kagent API for installation '${installationName}' has no ${context.endpoint} endpoint; it is probably running a version that predates it.`,
       );
@@ -383,9 +378,6 @@ export function mapConnectError(
         'unavailable',
       );
     default:
-      if (context.unsupportedOperation && isUnsupportedOperation(reason)) {
-        return context.unsupportedOperation(reason);
-      }
       logger.debug(
         `kagent API returned an error for installation '${installationName}'`,
         { code: Code[connectError.code], error: reason },
@@ -433,12 +425,21 @@ function logDenial(
   );
 }
 
+/** The `ErrorInfo` domain of an A2A error (A2A 1.0, section 10.6). */
+const A2A_ERROR_DOMAIN = 'a2a-protocol.org';
+
+function a2aErrorInfosOf(error: ConnectError): ErrorInfo[] {
+  return errorInfosOf(error).filter(info => info.domain === A2A_ERROR_DOMAIN);
+}
+
 /**
- * Whether an A2A failure message is an *unsupported operation*, as a2a-go
- * reports it: a subscription to a task already over.
+ * Whether A2A refused the call with its `UnsupportedOperationError`: gRPC
+ * `FailedPrecondition` with the `ErrorInfo` reason `UNSUPPORTED_OPERATION`.
  */
-export function isUnsupportedOperation(reason: string): boolean {
-  return /unsupported operation/i.test(reason);
+export function isUnsupportedOperation(error: ConnectError): boolean {
+  return a2aErrorInfosOf(error).some(
+    info => info.reason === 'UNSUPPORTED_OPERATION',
+  );
 }
 
 /** kagent's `ErrorInfo` metadata reason for a send refused during an open turn. */
@@ -451,9 +452,16 @@ const TURN_ACTIVE_REASON = 'KAGENT_TURN_ACTIVE';
  * message is a generic conflict.
  */
 export function isTurnActive(error: ConnectError): boolean {
-  return errorInfosOf(error).some(
+  return a2aErrorInfosOf(error).some(
     info => info.metadata.reason === TURN_ACTIVE_REASON,
   );
+}
+
+/** A send refused because an earlier turn of the session is open: a 409. */
+export function turnActiveError(message: string): Error {
+  const error = new Error(message);
+  error.name = TURN_ACTIVE_ERROR_NAME;
+  return error;
 }
 
 /** kagent's `ErrorInfo` metadata reason for a send it did not take. */
@@ -569,7 +577,7 @@ export function readSendNotAccepted(
   if (infos.length === 0) {
     return /input was not accepted/i.test(error.rawMessage) ? {} : undefined;
   }
-  const info = infos.find(
+  const info = a2aErrorInfosOf(error).find(
     candidate => candidate.metadata.reason === SEND_NOT_ACCEPTED_REASON,
   );
   if (!info) {

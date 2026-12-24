@@ -73,7 +73,7 @@ import { turnActive } from './errorInfo';
  * - **HITL is negotiated**: a turn scripted to pause carries the typed request
  *   on the paused task only when the call requested the extension.
  * - **One active task per session**: a second message during a turn is the
- *   gateway's *unsupported operation* refusal.
+ *   gateway's `KAGENT_TURN_ACTIVE` refusal.
  * - **Cancel** ends a long turn server-side and records the task canceled.
  *
  * Turns are scripted per test through {@link FakeControllerOptions.turn}; the
