@@ -49,7 +49,7 @@ import {
   isTransportFailure,
   isSocketFailure,
   isTurnActive,
-  turnActiveError,
+  TurnActiveError,
   isUnsupportedOperation,
   isUpstreamError,
   mapConnectError,
@@ -1473,7 +1473,7 @@ export class KagentClient {
    */
   private sendContext(rpc: DescMethod): ErrorContext {
     const busy = (reason: string) =>
-      turnActiveError(
+      new TurnActiveError(
         `The agent on installation '${this.installation.name}' is still working on the previous message: ${reason}`,
       );
     return {

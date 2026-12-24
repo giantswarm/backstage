@@ -7,7 +7,7 @@ import {
   kagentFailureOf,
   mapConnectError,
   isTurnActive,
-  turnActiveError,
+  TurnActiveError,
   isUnsupportedOperation,
   readSendNotAccepted,
   rpcName,
@@ -274,7 +274,7 @@ describe('an A2A unsupported operation', () => {
 
 describe('an open turn', () => {
   it('is answered as a 409 under a name of its own', () => {
-    const error = turnActiveError('still working');
+    const error = new TurnActiveError('still working');
     expect(error.name).toBe('TurnActiveError');
     expect(httpStatusOf(error)).toBe(409);
   });

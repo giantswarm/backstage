@@ -7,6 +7,7 @@ import request from 'supertest';
 import {
   KagentFailure,
   sendNotAcceptedError,
+  TurnActiveError,
   upstreamError,
   UpstreamReason,
   withKagentFailure,
@@ -58,6 +59,18 @@ function buildApp(error: () => unknown, handler = true) {
 const PATH = '/api/agent-platform/kagent/sessions?installation=gazelle';
 
 describe('kagentErrorHandler', () => {
+  it('answers a send refused during an open turn as a 409 of its own name', async () => {
+    const { app } = buildApp(() => new TurnActiveError('still working'));
+
+    const response = await request(app).get(PATH);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error).toMatchObject({
+      name: 'TurnActiveError',
+      message: 'still working',
+    });
+  });
+
   it('answers a kagent timeout exactly as the error middleware would', async () => {
     const before = await request(buildApp(timedOut, false).app).get(PATH);
     const { app } = buildApp(timedOut);

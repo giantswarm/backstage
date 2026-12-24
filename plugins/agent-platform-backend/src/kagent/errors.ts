@@ -1,6 +1,7 @@
 import { LoggerService } from '@backstage/backend-plugin-api';
 import {
   ConflictError,
+  CustomErrorBase,
   InputError,
   NotAllowedError,
   NotFoundError,
@@ -457,11 +458,14 @@ export function isTurnActive(error: ConnectError): boolean {
   );
 }
 
-/** A send refused because an earlier turn of the session is open: a 409. */
-export function turnActiveError(message: string): Error {
-  const error = new Error(message);
-  error.name = TURN_ACTIVE_ERROR_NAME;
-  return error;
+/**
+ * A send refused because an earlier turn of the session is open: a 409.
+ * `statusCode` is what `MiddlewareFactory.error()` answers with for a name it
+ * does not know.
+ */
+export class TurnActiveError extends CustomErrorBase {
+  override name = TURN_ACTIVE_ERROR_NAME;
+  readonly statusCode = 409;
 }
 
 /** kagent's `ErrorInfo` metadata reason for a send it did not take. */
