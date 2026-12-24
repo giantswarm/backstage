@@ -278,6 +278,17 @@ describe('readLoginRefusedTurn', () => {
     ).toBeUndefined();
   });
 
+  it('is undefined for a login never connected, as kagent 1.x marks it', () => {
+    expect(
+      readLoginRefusedTurn([
+        refused(
+          't1',
+          'Codex execution failed: credential provider muster.giantswarm.io denied: no grant',
+        ),
+      ]),
+    ).toBeUndefined();
+  });
+
   it('is undefined for a failure kagent did not mark, and for no turn', () => {
     expect(
       readLoginRefusedTurn([task('failed', textMessage(EXPIRED))]),

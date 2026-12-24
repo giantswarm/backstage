@@ -205,8 +205,12 @@ const FAILURE_REASON_KEY = 'kagent.dev/a2a/failure-reason';
 /** The provider or the egress gateway refused the model request's login. */
 const CONNECTION_REQUIRED = 'connection_required';
 
-/** The egress gateway's refusal, whatever its cause. */
-const GATEWAY_REFUSAL = /\bactor egress policy denied\b/i;
+/**
+ * The egress gateway's refusal, whatever its cause: kagent 2's words, and
+ * kagent 1.x's, which sets the reason for a login the person never connected.
+ */
+const GATEWAY_REFUSAL =
+  /\bactor egress policy denied\b|\bcredential provider \S+ denied:/i;
 
 /**
  * The id of the newest turn, when it failed because the model's provider

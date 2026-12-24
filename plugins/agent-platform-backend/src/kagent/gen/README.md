@@ -22,6 +22,16 @@ The protos are taken from the kagent line the platform consumes,
 never a branch: the consumed branch of the line is rebased and force-pushed.
 Regenerate on every re-pin of the line and record the new tag and SHA here.
 
+### kagent 1.x
+
+`kagent/api/v1alpha1` and `ateapi_pb.ts` are generated the same way from the
+release tag `v1.22.2`, commit
+
+    b9af385b6cb53f33bc0fff5a02a826d498922547
+
+for the installations still on kagent 1.x. Only `src/kagent/v1alpha1.ts` uses
+them; delete both with it once no installation runs kagent 1.x.
+
 ## Regenerate
 
 ```bash

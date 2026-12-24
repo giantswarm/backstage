@@ -1,10 +1,14 @@
 import { mockServices } from '@backstage/backend-test-utils';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { connectNodeAdapter } from '@connectrpc/connect-node';
 import http2 from 'http2';
 import { AddressInfo } from 'net';
 import { KagentClient } from './KagentClient';
+import { A2AService } from './kagent/gen/a2a_pb';
+import { SystemService as SystemServiceV1alpha1 } from './kagent/gen/kagent/api/v1alpha1/system_pb';
 import { A2A_EXTENSIONS_HEADER } from './kagent/hitl';
 import { probeKagentGrpc } from './kagent/reachability';
+import { errorInfoDetail, withDetails } from './kagent/testing/errorInfo';
 import { createFakeController } from './kagent/testing/fakeController';
 
 /**
@@ -210,5 +214,58 @@ describe('KagentClient over native gRPC (h2c)', () => {
         inconclusive: true,
       });
     });
+  });
+});
+
+describe('KagentClient toward kagent 1.x over native gRPC (h2c)', () => {
+  let server: http2.Http2Server;
+  let origin: string;
+  const connections = new Set<http2.ServerHttp2Session>();
+
+  beforeAll(async () => {
+    server = http2.createServer(
+      connectNodeAdapter({
+        routes: router => {
+          router.service(SystemServiceV1alpha1, { getVersion: () => ({}) });
+          router.service(A2AService, {
+            // eslint-disable-next-line require-yield
+            async *sendStreamingMessage() {
+              throw withDetails(
+                new ConnectError('resource conflict', Code.FailedPrecondition),
+                errorInfoDetail({ reason: 'UNSUPPORTED_OPERATION' }),
+              );
+            },
+          });
+        },
+      }),
+    );
+    server.on('session', connection => connections.add(connection));
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    connections.forEach(connection => connection.destroy());
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  });
+
+  it('names a streamed send during an open turn a TurnActiveError', async () => {
+    const client = new KagentClient(
+      { name: 'lab', apiBaseUrl: origin },
+      mockServices.logger.mock(),
+      undefined,
+      2_000,
+      2_000,
+    );
+
+    await expect(
+      client.streamMessage(
+        '01a2a5ca-bf7b-7ed9-af94-009eef6f2042',
+        { namespace: 'kagent', name: 'sre-agent' },
+        { messageId: 'm1', text: 'hi' },
+        { userToken: 'token' },
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({ name: 'TurnActiveError' });
   });
 });

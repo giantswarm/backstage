@@ -7,7 +7,7 @@ import {
   NotFoundError,
 } from '@backstage/errors';
 import type { DescMethod } from '@bufbuild/protobuf';
-import { BinaryReader, WireType } from '@bufbuild/protobuf/wire';
+import { BinaryReader, BinaryWriter, WireType } from '@bufbuild/protobuf/wire';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { errorCode } from '@giantswarm/backstage-plugin-gs-node';
 import {
@@ -444,7 +444,7 @@ export function isUnsupportedOperation(error: ConnectError): boolean {
 }
 
 /** kagent's `ErrorInfo` metadata reason for a send refused during an open turn. */
-const TURN_ACTIVE_REASON = 'KAGENT_TURN_ACTIVE';
+export const TURN_ACTIVE_REASON = 'KAGENT_TURN_ACTIVE';
 
 /**
  * Whether kagent refused a send because an earlier turn of the session is
@@ -531,6 +531,30 @@ export function errorInfosOf(error: ConnectError): ErrorInfo[] {
     }
   }
   return infos;
+}
+
+/**
+ * A `google.rpc.ErrorInfo` detail as kagent's A2A gateway attaches it to a
+ * gRPC status (a2a-go's `ToGRPCError`): the A2A reason, the A2A domain, and
+ * kagent's own reason and hints in `metadata`.
+ */
+export function errorInfoDetail(info: {
+  reason: string;
+  domain?: string;
+  metadata?: Record<string, string>;
+}) {
+  const writer = new BinaryWriter();
+  writer.tag(1, WireType.LengthDelimited).string(info.reason);
+  writer
+    .tag(2, WireType.LengthDelimited)
+    .string(info.domain ?? A2A_ERROR_DOMAIN);
+  for (const [key, value] of Object.entries(info.metadata ?? {})) {
+    writer.tag(3, WireType.LengthDelimited).fork();
+    writer.tag(1, WireType.LengthDelimited).string(key);
+    writer.tag(2, WireType.LengthDelimited).string(value);
+    writer.join();
+  }
+  return { type: ERROR_INFO_TYPE, value: writer.finish() };
 }
 
 function decodeErrorInfo(bytes: Uint8Array): ErrorInfo {

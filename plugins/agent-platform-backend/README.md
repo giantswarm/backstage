@@ -14,7 +14,8 @@ client lives here.
 
 On the kagent API v2 line a chat session is a **`Session`** — one
 conversation of one person with one `Agent` (which names its `Harness`) — held
-in the controller's database and served over gRPC (`kagent.api.v1.*`), with
+in the controller's database and served over gRPC (`kagent.api.v1.*`, or
+`kagent.api.v1alpha1.*` on kagent 1.x, see `src/kagent/v1alpha1.ts`), with
 the turns on the A2A v1 service (`lf.a2a.v1.A2AService`). None of that is a
 Kubernetes resource, so the Kubernetes proxy the rest of the plugin uses cannot
 reach it, and:

@@ -1,29 +1,7 @@
-import { BinaryWriter, WireType } from '@bufbuild/protobuf/wire';
 import { Code, ConnectError } from '@connectrpc/connect';
+import { errorInfoDetail } from '../errors';
 
-/**
- * A `google.rpc.ErrorInfo` detail as kagent's A2A gateway attaches it to a
- * gRPC status (a2a-go's `ToGRPCError`): the A2A reason, the A2A domain, and
- * kagent's own reason and hints in `metadata`.
- */
-export function errorInfoDetail(info: {
-  reason: string;
-  domain?: string;
-  metadata?: Record<string, string>;
-}) {
-  const writer = new BinaryWriter();
-  writer.tag(1, WireType.LengthDelimited).string(info.reason);
-  writer
-    .tag(2, WireType.LengthDelimited)
-    .string(info.domain ?? 'a2a-protocol.org');
-  for (const [key, value] of Object.entries(info.metadata ?? {})) {
-    writer.tag(3, WireType.LengthDelimited).fork();
-    writer.tag(1, WireType.LengthDelimited).string(key);
-    writer.tag(2, WireType.LengthDelimited).string(value);
-    writer.join();
-  }
-  return { type: 'google.rpc.ErrorInfo', value: writer.finish() };
-}
+export { errorInfoDetail };
 
 /** kagent's message for a send it did not take (`ErrSendNotAccepted`). */
 export const SEND_NOT_ACCEPTED_MESSAGE =

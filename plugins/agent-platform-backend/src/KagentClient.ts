@@ -68,7 +68,7 @@ import {
   type HitlAnswer,
 } from './kagent/hitl';
 import { A2A_PROTOCOL_VERSION, A2A_VERSION_HEADER } from './kagent/protocol';
-import { createKagentTransport } from './kagent/transport';
+import { createKagentApiTransport } from './kagent/v1alpha1';
 
 export {
   isTransportFailure,
@@ -405,7 +405,7 @@ export class KagentClient {
     /** Overridable for tests; see {@link DELETE_SETTLE_RETRY_DELAYS_MS}. */
     private readonly deleteRetryDelaysMs: readonly number[] = DELETE_SETTLE_RETRY_DELAYS_MS,
   ) {
-    this.transport = transport ?? createKagentTransport(installation);
+    this.transport = transport ?? createKagentApiTransport(installation);
   }
 
   private get sessionService() {
