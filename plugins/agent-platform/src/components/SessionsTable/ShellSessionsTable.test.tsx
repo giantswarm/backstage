@@ -255,7 +255,7 @@ describe('SessionsTable in the shell layout', () => {
       volumeHandle: string,
     ): SessionRow => ({
       ...row,
-      workspace: { volumeHandle, fetched: [] },
+      workspace: { volumeHandle, fetched: [], providers: [] },
     });
 
     beforeEach(() => mockWorkspaceInstallations.mockClear());
@@ -1159,6 +1159,7 @@ describe('SessionsTable in the shell layout', () => {
               workspace: {
                 volumeHandle: 'fs-1::docs',
                 fetched: [],
+                providers: [],
               },
             }
           : row,

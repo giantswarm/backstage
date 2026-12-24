@@ -1,6 +1,7 @@
 import {
   create,
   fromJson,
+  isMessage,
   toJson,
   type DescMessage,
   type DescMethodUnary,
@@ -8,6 +9,7 @@ import {
   type JsonObject,
   type JsonValue,
   type MessageInitShape,
+  type MessageShape,
 } from '@bufbuild/protobuf';
 import {
   Code,
@@ -256,19 +258,21 @@ async function unaryV1alpha1<I extends DescMessage, O extends DescMessage>(
     ),
   );
   const json = toJson(olderMethod.output, response.message) as JsonObject;
+  const message = fromJson(
+    method.output,
+    method.parent.typeName === SessionService.typeName
+      ? withAgentProvenance(json)
+      : json,
+    { ignoreUnknownFields: true },
+  );
+  rememberProviders(message, json);
   return {
     stream: false,
     service: method.parent,
     method,
     header: response.header,
     trailer: response.trailer,
-    message: fromJson(
-      method.output,
-      method.parent.typeName === SessionService.typeName
-        ? withAgentProvenance(json)
-        : json,
-      { ignoreUnknownFields: true },
-    ),
+    message,
   };
 }
 
@@ -288,6 +292,52 @@ function withAgentProvenance(response: JsonObject): JsonObject {
       sessions: response.sessions.map(convert),
     }),
   };
+}
+
+/**
+ * What each v1 Session made from a v1alpha1 one acts as the person on. The v1
+ * Session has no field for it.
+ */
+const sessionProviders = new WeakMap<object, JsonValue>();
+
+function sessionsOf(response: object): unknown[] {
+  const { session, sessions } = response as {
+    session?: unknown;
+    sessions?: unknown;
+  };
+  return Array.isArray(sessions) ? sessions : [session];
+}
+
+function rememberProviders(message: object, json: JsonObject) {
+  const older = sessionsOf(json) as (JsonObject | undefined)[];
+  sessionsOf(message).forEach((session, index) => {
+    const providers = older[index]?.providers;
+    if (isMessage(session) && providers) {
+      sessionProviders.set(session, providers);
+    }
+  });
+}
+
+/**
+ * A SessionService answer as JSON, each Session with the `providers` kagent
+ * 1.x named for it.
+ */
+export function sessionResponseToJson<Desc extends DescMessage>(
+  schema: Desc,
+  response: MessageShape<Desc>,
+): JsonObject {
+  const json = toJson(schema, response) as JsonObject;
+  const sessions = sessionsOf(json) as (JsonObject | undefined)[];
+  sessionsOf(response).forEach((session, index) => {
+    const providers = isMessage(session)
+      ? sessionProviders.get(session)
+      : undefined;
+    const target = sessions[index];
+    if (providers && target) {
+      target.providers = providers;
+    }
+  });
+  return json;
 }
 
 function isObject(value: JsonValue): value is JsonObject {

@@ -171,11 +171,15 @@ describe('an installation on kagent 1.x', () => {
           state: 'RUNTIME_STATE_READY',
           operation: 'RUNTIME_OPERATION_NONE',
           changed: ['acme/app'],
+          providers: [{ provider: 'github.com' }],
         },
       ],
     });
     await expect(client.getSession(ID, USER)).resolves.toMatchObject({
-      session: { agent: { ref: AGENT } },
+      session: {
+        agent: { ref: AGENT },
+        providers: [{ provider: 'github.com' }],
+      },
     });
   });
 

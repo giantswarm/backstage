@@ -157,6 +157,20 @@ describe('Session records as sessions (kagent API v2, recorded on kagent-a8353a0
                 { subPath: 'sessions/${SESSION_ID}', mountPath: '/workspace' },
               ],
             },
+            providers: [
+              { hostname: 'github.com', scheme: 'Basic', provider: 'github' },
+              {
+                hostname: 'api.github.com',
+                scheme: 'Bearer',
+                provider: 'github',
+              },
+              // Stored before `provider` existed.
+              {
+                hostname: 'gitlab.example',
+                scheme: 'Basic',
+                audience: 'gitlab',
+              },
+            ],
             changed: ['giantswarm/devctl', 7],
           },
           sessions.sessions[0],
@@ -168,6 +182,7 @@ describe('Session records as sessions (kagent API v2, recorded on kagent-a8353a0
       volumeHandle: 'nfs-server#share#ws-docs',
       csiDriver: 'nfs.csi.k8s.io',
       fetched: ['giantswarm/devctl'],
+      providers: ['github', 'gitlab'],
     });
     // A session started without a workspace has none.
     expect(rows[1].workspace).toBeUndefined();

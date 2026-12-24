@@ -4595,6 +4595,7 @@ describe('SessionDetailPage', () => {
             workspace: {
               volumeHandle: 'fs-1::docs',
               fetched: ['giantswarm/devctl'],
+              providers: ['github'],
             },
           },
         },
@@ -4669,6 +4670,8 @@ describe('SessionDetailPage', () => {
       expect(
         within(drawer).getByText(formatBytes(3 * 1024 * 1024)),
       ).toBeVisible();
+      expect(within(drawer).getByText('Acting as you on')).toBeVisible();
+      expect(within(drawer).getByText('github')).toBeVisible();
     });
 
     it('tells the workspace’s last sync and fetched repositories in a tooltip on hover, gone once the drawer opens', async () => {

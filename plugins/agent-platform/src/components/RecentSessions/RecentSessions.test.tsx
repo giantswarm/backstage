@@ -264,7 +264,7 @@ describe('RecentSessions', () => {
     listSessions.mockResolvedValue([
       {
         ...session('new', '2026-07-23T10:00:00Z', 'Newest'),
-        workspace: { volumeHandle: 'fs-1::docs', fetched: [] },
+        workspace: { volumeHandle: 'fs-1::docs', fetched: [], providers: [] },
       },
       session('mid', '2026-07-22T10:00:00Z', 'Middle'),
     ]);
@@ -305,7 +305,7 @@ describe('RecentSessions', () => {
     listSessions.mockResolvedValue([
       {
         ...session('new', '2026-07-23T10:00:00Z', 'Newest'),
-        workspace: { volumeHandle: 'fs-1::docs', fetched: [] },
+        workspace: { volumeHandle: 'fs-1::docs', fetched: [], providers: [] },
       },
     ]);
     await renderRecent();

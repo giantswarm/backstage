@@ -68,7 +68,10 @@ import {
   type HitlAnswer,
 } from './kagent/hitl';
 import { A2A_PROTOCOL_VERSION, A2A_VERSION_HEADER } from './kagent/protocol';
-import { createKagentApiTransport } from './kagent/v1alpha1';
+import {
+  createKagentApiTransport,
+  sessionResponseToJson,
+} from './kagent/v1alpha1';
 
 export {
   isTransportFailure,
@@ -479,10 +482,10 @@ export class KagentClient {
         break;
       }
     }
-    const listing = toJson(
+    const listing = sessionResponseToJson(
       ListSessionsResponseSchema,
       create(ListSessionsResponseSchema, { sessions }),
-    ) as Record<string, unknown>;
+    );
     return pageToken ? { ...listing, truncated: true } : listing;
   }
 
@@ -573,7 +576,7 @@ export class KagentClient {
       options,
     );
     this.remember(response.session);
-    return toJson(GetSessionResponseSchema, response);
+    return sessionResponseToJson(GetSessionResponseSchema, response);
   }
 
   /**
@@ -1196,7 +1199,7 @@ export class KagentClient {
       },
       options,
     );
-    return toJson(UpdateSessionNameResponseSchema, response);
+    return sessionResponseToJson(UpdateSessionNameResponseSchema, response);
   }
 
   /**
