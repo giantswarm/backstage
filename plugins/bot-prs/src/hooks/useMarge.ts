@@ -49,6 +49,45 @@ export function useMargeClient(
   );
 }
 
+export type ConnectMargeGitHubState = {
+  isPending: boolean;
+  error: Error | null;
+  connect: () => void;
+};
+
+/**
+ * The person's authorization of marge's GitHub App, asked for on their click.
+ * The queue is read again once they gave it.
+ */
+export function useConnectMargeGitHub(
+  installation: string,
+  onConnected?: () => void,
+): ConnectMargeGitHubState {
+  const client = useMargeClient(installation);
+  const queryClient = useQueryClient();
+  const mutation = useTrackedMutation({
+    event: null,
+    untrackedReason: 'Internal bot PR tooling, not a customer portal action.',
+    mutationFn: async () => {
+      if (!client) {
+        throw new Error('marge is not reachable on this installation');
+      }
+      await client.connectGitHub();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: musterMargeListScopeKey(installation),
+      });
+      onConnected?.();
+    },
+  });
+  return {
+    isPending: mutation.isPending,
+    error: (mutation.error as Error | null) ?? null,
+    connect: () => mutation.mutate(undefined),
+  };
+}
+
 /** The installations whose muster registers marge. */
 export function useMargeAvailability(
   installations: string[],
@@ -264,6 +303,7 @@ export function useBotPrs(
                 dry_run: false,
               },
               {
+                urlElicitation: named.length === 1,
                 onProgress: message =>
                   setClassifyProgress(current => ({
                     ...current,
@@ -473,6 +513,7 @@ export function useMargeTeamSweeps(
               dry_run: args.dryRun,
             },
             {
+              urlElicitation: teams.length === 1,
               onProgress: message =>
                 setProgress(current => ({ ...current, [team]: message })),
             },

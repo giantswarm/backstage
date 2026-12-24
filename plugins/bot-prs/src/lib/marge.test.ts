@@ -1,5 +1,6 @@
 import {
   MusterAnswerCutError,
+  MusterInputNotAcceptedError,
   MusterUnauthorizedError,
 } from '@giantswarm/backstage-plugin-muster-react';
 import {
@@ -196,6 +197,31 @@ describe('statusIntentOf', () => {
 });
 
 describe('classifyMargeError', () => {
+  it("reads marge's request for its GitHub App as one the page can ask for", () => {
+    const refused = classifyMargeError(
+      new Error(
+        "Authorize marge's GitHub App to read and write pull requests as you. Retry from an MCP client that supports URL mode elicitation.",
+      ),
+    );
+    expect(refused).toBeInstanceOf(MargeNotConnectedError);
+    expect(
+      (refused as MargeNotConnectedError).githubAuthorizationRequired,
+    ).toBe(true);
+
+    const cancelled = classifyMargeError(
+      new MusterInputNotAcceptedError('cancel'),
+    );
+    expect(cancelled).toBeInstanceOf(MargeNotConnectedError);
+    expect(
+      (cancelled as MargeNotConnectedError).githubAuthorizationRequired,
+    ).toBe(true);
+
+    const signIn = classifyMargeError(new Error('not signed in'));
+    expect((signIn as MargeNotConnectedError).githubAuthorizationRequired).toBe(
+      false,
+    );
+  });
+
   it("reads muster-backend's provider App 401 as not connected, by its wording too", () => {
     // What a frontend that reads no `reason` (a tab open across a deploy) sees.
     expect(
