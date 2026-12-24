@@ -4,8 +4,9 @@
  * to a connector, its approval page for a tool call, or any later page.
  *
  * A link to the configured muster's approval page is decided in the chat
- * (`InlineApproval`); opened as a secondary way, it opens as sent. A link to
- * its connector sign-in start opens at once, with `redirect` (the page muster
+ * (`InlineApproval`); opened as a secondary way, it opens as sent, through the
+ * consent dialog. A link to its connector sign-in start opens at once from the
+ * card that shows its full address, with `redirect` (the page muster
  * returns the browser to once the person is done there) and, when muster
  * issues one, a one-time sign-in handoff ticket so the person is not asked to
  * sign in to muster again. Every other link opens through the consent
@@ -43,9 +44,9 @@ export const ELICITATION_REDIRECT_PARAM = 'redirect';
 export type MusterPages = { origin: string; basePath: string };
 
 /**
- * One of muster's own pages: its approval page (decided in the chat, opened
- * without the consent dialog) or its connector sign-in start (which returns
- * the browser to `redirect`).
+ * One of muster's own pages: its approval page (decided in the chat) or its
+ * connector sign-in start (which opens from the card that shows its full
+ * address, and returns the browser to `redirect`).
  */
 export type MusterPageKind = 'approval' | 'sign-in';
 
