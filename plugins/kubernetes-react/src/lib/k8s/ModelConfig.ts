@@ -102,6 +102,9 @@ export function deriveModelConfigReadiness(
  */
 export const PERSONAL_CHATGPT_MODEL_LABEL = 'ChatGPT (your subscription)';
 
+/** The backend that serves codex turns on a ChatGPT login. */
+const CHATGPT_CODEX_BASE_URL = 'https://chatgpt.com/backend-api/codex';
+
 /**
  * kagent ModelConfig — a platform-admin-provisioned reference to a model, its
  * provider and (via a Secret) its credential. Agents pick one by name; the
@@ -148,25 +151,39 @@ export class ModelConfig extends KubeObject<ModelConfigInterface> {
   }
 
   /**
-   * A person's own ChatGPT login: a `chatgptOAuth` model without a Secret.
+   * Whether the model is served by the ChatGPT Codex backend on a ChatGPT
+   * login: kagent 2 says it by `spec.openAI.baseUrl`, kagent 1 by the
+   * credential type `chatgptOAuth`.
+   */
+  private usesChatGptLogin(): boolean {
+    if (this.getOpenAICredentialType() === 'chatgptOAuth') {
+      return true;
+    }
+    const openAI = this.jsonData.spec?.openAI as
+      { baseUrl?: unknown } | undefined;
+    return (
+      typeof openAI?.baseUrl === 'string' &&
+      openAI.baseUrl.replace(/\/+$/, '') === CHATGPT_CODEX_BASE_URL
+    );
+  }
+
+  /**
+   * A person's own ChatGPT login: a ChatGPT model without a Secret.
    * Each Session runs on the ChatGPT subscription its person connected in the
    * portal (muster's provider App `chatgpt`), and a person who has not
    * connected one cannot run a turn on it.
    */
   isPersonalChatGptLogin(): boolean {
-    return (
-      this.getOpenAICredentialType() === 'chatgptOAuth' &&
-      !this.getApiKeySecret()
-    );
+    return this.usesChatGptLogin() && !this.getApiKeySecret();
   }
 
   /**
-   * Runs on a ChatGPT subscription (`chatgptOAuth`), a person's own login or
+   * Runs on a ChatGPT subscription, a person's own login or
    * the installation's: its calls are paid for by the subscription, not per
    * token, so no per-token price applies to them.
    */
   isSubscription(): boolean {
-    return this.getOpenAICredentialType() === 'chatgptOAuth';
+    return this.usesChatGptLogin();
   }
 
   getModel() {
