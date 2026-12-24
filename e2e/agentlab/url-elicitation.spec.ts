@@ -16,7 +16,7 @@ import { lab } from './lab';
  * sign-in the person lost (signed out in another tab while its page stays
  * open) puts muster's sign-in page to the person in the consent dialog, and
  * the call is sent again with their answer. Accepted, the page opens in a
- * new tab, the Dex sign-in completes there and the run shows its result;
+ * new window, the Dex sign-in completes there and the run shows its result;
  * declined, muster answers the call's error and nothing opens.
  */
 
