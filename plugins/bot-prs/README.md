@@ -80,6 +80,10 @@ a PR is what `marge list` and `marge sweep --dry-run` print for it.
   is the tool's error, shown verbatim per team.
 - A person without a GitHub grant for marge gets the muster plugin's existing
   per-server `ServerSignIn`; the queue loads by itself once the grant lands.
+- A person signed in to marge who has not authorized its GitHub App gets
+  **Connect GitHub**, which opens marge's page through the portal's consent
+  dialog (MCP URL mode elicitation). Marking a PR, and a run over one team,
+  ask for it directly.
 
 ## What is deliberately not here
 

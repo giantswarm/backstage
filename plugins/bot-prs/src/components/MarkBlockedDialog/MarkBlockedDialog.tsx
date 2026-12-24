@@ -81,7 +81,11 @@ export function MarkBlockedDialog({
       onConfirm={onConfirm}
     >
       {mark.error instanceof MargeNotConnectedError ? (
-        <ConnectMargeAlert installation={installation} error={mark.error} />
+        <ConnectMargeAlert
+          installation={installation}
+          error={mark.error}
+          onConnected={mark.reset}
+        />
       ) : null}
       {applied && mark.result ? (
         <Alert
