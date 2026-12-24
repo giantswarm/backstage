@@ -37,6 +37,7 @@ export * from './ErrorStatus';
 export * from './ExternalButtonLink';
 export * from './ExternalCellText';
 export * from './ExternalLink';
+export * from './ExternalUrlDescription';
 export * from './ExternalUrlConsentDialog';
 export * from './SegmentedRadioGroup';
 export * from './SegmentedToggleGroup';

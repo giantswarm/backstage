@@ -4,6 +4,7 @@ import { useHref, useLocation, useSearchParams } from 'react-router-dom';
 import { Button, Flex, Text } from '@backstage/ui';
 import { identityApiRef, useApi } from '@backstage/core-plugin-api';
 import {
+  ExternalUrlDescription,
   externalUrlConsentApiRef,
   NewTabLabel,
 } from '@giantswarm/backstage-plugin-ui-react';
@@ -272,10 +273,12 @@ function openBlankTab(): Window | undefined {
  * deciding there.
  *
  * Any other link: the server's message is the heading and *Open* names the
- * host. muster's connector sign-in start opens at once in a new tab, signed
- * in through a one-time handoff when muster issues one, and returns to the
- * chat (`useUrlElicitationReturn`); every other link goes through the
- * portal's consent dialog. *Done* tells the agent to go on, *Not now*
+ * host. The card of muster's connector sign-in start names the server and
+ * shows the full address, so *Open* there is the person's consent: it opens
+ * at once in a new tab, signed in through a one-time handoff when muster
+ * issues one, and returns to the chat (`useUrlElicitationReturn`). Every
+ * other link, muster's approval page included, goes through the portal's
+ * consent dialog. *Done* tells the agent to go on, *Not now*
  * declines. The outcome of a page is muster's answer to the call the agent
  * retries, which the timeline shows.
  */
@@ -356,15 +359,18 @@ export function UrlElicitationPanel({
   }
   const host = linkHost(elicitation.url);
   const kind = musterPageKind(elicitation.url, musterPages);
-  // Only muster's connector sign-in returns to the chat: an approval is
-  // decided here (or on muster's page, then Done).
-  const returns = Boolean(elicitationId && kind === 'sign-in');
+  // muster's connector sign-in opens straight from this card, which shows the
+  // full address for it; every other page goes through the consent dialog.
+  const isSignIn = kind === 'sign-in';
+  // Only the sign-in returns to the chat: an approval is decided here (or on
+  // muster's page, then Done).
+  const returns = Boolean(elicitationId && isSignIn);
   const inline = kind === 'approval' && approvals !== undefined;
   const open = async () => {
-    // A page of the configured muster opens without the consent dialog: in a
-    // tab opened now, during the click, and pointed at the page once its
-    // return and handoff are known.
-    const tab = kind ? openBlankTab() : undefined;
+    // The sign-in opens in a tab opened now, during the click, and pointed at
+    // the page once its return and handoff are known: a handoff ticket lives
+    // too short to wait behind a dialog.
+    const tab = isSignIn ? openBlankTab() : undefined;
     const nonce = newReturnNonce();
     const href = elicitationHref(elicitation.url, {
       musterPages,
@@ -387,12 +393,9 @@ export function UrlElicitationPanel({
       writeOpened([...readOpened(), record]);
     }
     if (tab) {
-      // A sign-in handoff only for the connector sign-in: an approval page
-      // opened from here signs the browser in itself.
-      const ticket =
-        requestHandoff && kind === 'sign-in'
-          ? await requestHandoff(elicitation.url).catch(() => undefined)
-          : undefined;
+      const ticket = requestHandoff
+        ? await requestHandoff(elicitation.url).catch(() => undefined)
+        : undefined;
       tab.location.replace(withHandoff(href, ticket));
       return;
     }
@@ -488,6 +491,14 @@ export function UrlElicitationPanel({
             `${elicitation.server} asks you to open a page so the agent can continue.`}
         </Text>
       </div>
+      {isSignIn && (
+        <>
+          <Text as="p" variant="body-medium">
+            {`${elicitation.server} asks you to open this page in a new tab.`}
+          </Text>
+          <ExternalUrlDescription url={elicitation.url} />
+        </>
+      )}
       <AnswerDeliveryNotice
         error={error}
         isRetrying={isRetrying}
@@ -498,7 +509,7 @@ export function UrlElicitationPanel({
         <Button variant="primary" size="small" onPress={() => void open()}>
           <NewTabLabel>Open</NewTabLabel>
         </Button>
-        {host && (
+        {host && !isSignIn && (
           <Text as="span" variant="body-small" color="secondary">
             {host}
           </Text>

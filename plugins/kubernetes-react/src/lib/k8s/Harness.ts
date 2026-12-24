@@ -55,9 +55,13 @@ export class Harness extends KubeObject<HarnessInterface> {
     return value?.trim() ? value : undefined;
   }
 
-  /** The workload image reference, digest included. */
+  /**
+   * The workload image reference, digest included; undefined for a Harness
+   * without `spec.workload`, whose image the kagent controller's configuration
+   * sets for its runtime.
+   */
   getImage(): string | undefined {
-    return this.jsonData.spec?.workload.image;
+    return this.jsonData.spec?.workload?.image;
   }
 
   /** The hosts every agent on the Harness may reach besides what its revision compiles. */
