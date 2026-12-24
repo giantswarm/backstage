@@ -195,7 +195,23 @@ describe('UrlElicitationPanel', () => {
       screen.getByText('Sign in to github to continue.'),
     ).toBeInTheDocument();
     expect(openButton()).toBeInTheDocument();
-    expect(screen.getByText('muster.example.example.io')).toBeInTheDocument();
+  });
+
+  // MCP elicitation, safe URL handling: the full address, who asks and the
+  // highlighted domain are shown before the person opens it.
+  it('names the server and shows the full sign-in address, as text, before it opens', async () => {
+    await renderPanel({ pending: SIGN_IN });
+
+    const address = screen.getByTestId('external-url');
+    expect(address).toHaveTextContent(`${MUSTER}/oauth/proxy/start?state=abc`);
+    expect(address.querySelector('mark')).toHaveTextContent('example.io');
+    expect(
+      screen.getByText('muster asks you to open this page in a new tab.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('url-elicitation-card').querySelector('a'),
+    ).toBeNull();
+    expect(windowOpen).not.toHaveBeenCalled();
   });
 
   it('names the server when it sent no message', async () => {
@@ -209,18 +225,21 @@ describe('UrlElicitationPanel', () => {
     ).toBeInTheDocument();
   });
 
-  it("opens muster's approval page at once in a new tab, without the consent dialog, as sent: no return, no handoff", async () => {
+  it("opens muster's approval page through the consent dialog, as sent: no return, no handoff", async () => {
     const requestHandoff = jest.fn().mockResolvedValue('T1');
     const user = userEvent.setup();
     await renderPanel({ requestHandoff });
 
     await user.click(openButton());
 
-    expect(consentOpen).not.toHaveBeenCalled();
-    expect(windowOpen).toHaveBeenCalledWith('about:blank', '_blank');
-    expect(openedTab!.opener).toBeNull();
-    await waitFor(() => expect(tabGoesTo).toHaveBeenCalledTimes(1));
-    expect(openedUrl()).toBe(`${MUSTER}/approvals/0f3c9a`);
+    await waitFor(() =>
+      expect(consentOpen).toHaveBeenCalledWith({
+        url: `${MUSTER}/approvals/0f3c9a`,
+        requester: 'muster',
+        message: 'Alert Review wants to acknowledge an incident in PagerDuty.',
+      }),
+    );
+    expect(windowOpen).not.toHaveBeenCalled();
     expect(requestHandoff).not.toHaveBeenCalled();
     expect(window.sessionStorage.length).toBe(0);
   });
@@ -231,6 +250,9 @@ describe('UrlElicitationPanel', () => {
 
     await user.click(openButton());
 
+    expect(consentOpen).not.toHaveBeenCalled();
+    expect(windowOpen).toHaveBeenCalledWith('about:blank', '_blank');
+    expect(openedTab!.opener).toBeNull();
     await waitFor(() => expect(tabGoesTo).toHaveBeenCalledTimes(1));
     const back = returnPage(openedUrl());
     expect(back.origin).toBe(window.location.origin);
@@ -469,7 +491,7 @@ describe('UrlElicitationPanel', () => {
 
     await user.click(openButton());
 
-    await waitFor(() => expect(tabGoesTo).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(consentOpen).toHaveBeenCalledTimes(1));
     expect(openedUrl()).toBe(`${MUSTER}/approvals/0f3c9a`);
   });
 
@@ -574,17 +596,10 @@ function inlineApprovals(
 }
 
 describe('UrlElicitationPanel, approval decided inline', () => {
-  let windowOpen: jest.SpyInstance;
   beforeEach(() => {
     consentOpen.mockReset().mockResolvedValue('accept');
-    tabGoesTo.mockReset();
-    openedTab = { opener: window, location: { replace: tabGoesTo } };
-    windowOpen = jest
-      .spyOn(window, 'open')
-      .mockImplementation(() => openedTab as unknown as Window);
     window.sessionStorage.clear();
   });
-  afterEach(() => windowOpen.mockRestore());
 
   const approveButton = () => screen.getByRole('button', { name: 'Approve' });
   const declineButton = () => screen.getByRole('button', { name: 'Decline' });
@@ -843,7 +858,9 @@ describe('UrlElicitationPanel, approval decided inline', () => {
         }),
       );
       await waitFor(() =>
-        expect(tabGoesTo).toHaveBeenCalledWith(`${MUSTER}/approvals/0f3c9a`),
+        expect(consentOpen).toHaveBeenCalledWith(
+          expect.objectContaining({ url: `${MUSTER}/approvals/0f3c9a` }),
+        ),
       );
       await user.click(screen.getByRole('button', { name: 'Done' }));
       expect(onAnswer).toHaveBeenLastCalledWith(
@@ -1084,7 +1101,9 @@ describe('UrlElicitationPanel, approval decided inline', () => {
       }),
     );
     await waitFor(() =>
-      expect(tabGoesTo).toHaveBeenCalledWith(`${MUSTER}/approvals/0f3c9a`),
+      expect(consentOpen).toHaveBeenCalledWith(
+        expect.objectContaining({ url: `${MUSTER}/approvals/0f3c9a` }),
+      ),
     );
     await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(onAnswer).toHaveBeenLastCalledWith(
