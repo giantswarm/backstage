@@ -47,7 +47,7 @@
     "@backstage/backend-test-utils": "backstage:^",
     "@backstage/cli": "backstage:^",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/server": "2.5.0",
     "zod": "^4.4.3"
   },
   "files": [
