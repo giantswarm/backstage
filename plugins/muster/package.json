@@ -62,7 +62,7 @@
     "@giantswarm/backstage-plugin-ui-react": "workspace:^",
     "@material-table/core": "^3.1.0",
     "@material-ui/core": "^4.12.4",
-    "@material-ui/icons": "^4.11.3",
+    "@mui/icons-material": "^5.0.0",
     "@material-ui/lab": "^4.0.0-alpha.61",
     "@tanstack/react-query": "^5.82.0",
     "js-yaml": "^5.0.0",
