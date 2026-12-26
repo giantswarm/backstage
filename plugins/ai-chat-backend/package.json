@@ -50,7 +50,7 @@
   "devDependencies": {
     "@backstage/backend-test-utils": "backstage:^",
     "@backstage/cli": "backstage:^",
-    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/server": "2.5.0",
     "@types/express": "^5.0.0",
     "@types/supertest": "^7.0.0",
     "supertest": "^7.0.0"
