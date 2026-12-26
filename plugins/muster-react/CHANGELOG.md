@@ -1,0 +1,148 @@
+# @giantswarm/backstage-plugin-muster-react
+
+## 0.2.0
+
+### Minor Changes
+
+- 63e27ab: New web library `@giantswarm/backstage-plugin-muster-react` with the gateway-client half of muster: `musterApiRef`, `musterAuthProvidersApiRef`, the client and the errors of a call through muster, server availability (`useMusterServerAvailability`), the installations muster serves (`useMusterInstallations`), polling (`musterPollingOptions`), the sign-in to an MCP server (`ServerSignIn`, `useServerSignIn`, `McpAuthDialog` and `LazyMcpAuthDialog`, `ConnectorSignInAlert`, `ProviderAppConnections`), the shared components (`ToolTable`, `ConnectorLogo`, `ConnectorLogoStack`, `ApprovalBadge`, `ApprovalRadioGroup`), the connector name, key, owner and address helpers, the fixture MCP server types, and the plumbing of manager calls (`useMusterPluginApi`, `PortalSessionEndedError` and the portal session helpers, `GitOpsCommit`). Its `./testUtils` entry has `signInLands` and `musterWithSignInLands`. muster keeps registering the API implementations. BREAKING (`@giantswarm/backstage-plugin-muster`): these symbols are no longer exported from muster, nor are the re-exports of other libraries' symbols (`EffectBadge`, `MarkerBadge`, `TOOL_EFFECT_LABELS`, `toneColors` from ui-react; `connectorIconOf`, `PLATFORM_OWNER_KEY`, the approval and unauthorized types from gs-common; `isSessionExpiredError` from kubernetes-react), and its `./testUtils` entry no longer has `signInLands`. agent-platform, cluster-manager, bot-prs and review-queue import the gateway client from muster-react; cluster-manager, bot-prs and review-queue no longer depend on muster.
+- 2cd9d62: Where muster serves connector-manager 0.3.0 or later, a connector's page and the connector wizard's Test & Tools step now take the person's right to change the connector from connector-manager (`get_connector`'s `permissions.updateConnector`). Without that right, Edit, Change tool settings and the step's controls are off and name the right that is missing (update on MCP servers in the connector's namespace); where connector-manager does not know the right, they stay on and a refused save says the same. The tool settings are then saved through connector-manager's `set_connector_approval`, and an organization's connector gets Change tool settings at its own address (`…/-/<namespace>/<connector>/edit/test`); its Edit stays off. Without connector-manager nothing changes: the save stays muster's `core_mcpserver_set_approval`. muster's `connectorAdmin` is no longer read, and `connectorAdminOf` is removed from `@giantswarm/backstage-plugin-muster-react`. connector-manager's refusals answer as 4xx through the backend.
+- d0f4197: Entering a model key or a credential opens credential-api's page in a new window, and the portal waits until the key is saved there. `AgentPlatform.organizationCredentialSaved` (analytics-react) reports a saved key, with its mode. A person's Cancel or decline on such a page ends the call in `MusterInputNotAcceptedError` (muster-react) instead of the server's answer.
+- c0b2e02: Speak the kagent 2.0 control-plane API, `kagent.api.v1`, beside kagent 1.x's `kagent.api.v1alpha1`: the backend finds out per installation which of the two its kagent serves, follows an installation that is upgraded or rolled back without a restart, and never sends a person's token to a version the installation does not serve. Its own routes answer the v1 shape for both. The session routes relay the v1 Session as it is: a session's Agent is `agent.ref` (`{namespace, name}`) with the Agent's `agent.uid`. `agent-platform-common` parses that shape (an `agent` without `ref` names no Agent). A session's workspace drawer lists what the agent is "Acting as you on" on both: kagent 1.x names it on the session, and for kagent 2.0 the portal reads it from the EgressPolicies of the session's agent, with what the person has not connected yet marked. `KagentSessionWorkspace.providers` is absent on kagent 2.0. `muster-react` exports `ProviderAppAuthStatus`. A message sent while the session's previous turn is still open is the 409 `TurnActiveError` ("still working") only when kagent's refusal carries the `KAGENT_TURN_ACTIVE` reason, or is one of kagent 1.x's two messages for it. Creating a read-write share of a session whose agent runs on the claude, codex or BYO Harness answers 409 with kagent's own explanation. The agent namespaces read walks every page of `ListAgents`. Token usage reads kagent's usage extension, `https://kagent.dev/extensions/usage/v1`, from a task's metadata (`readTaskUsage` in `agent-platform-common`): a task's total replaces its per-message `kagent.dev/a2a/usage` bags in the session's tokens and the usage reports, so sessions on the claude and codex Harnesses show their usage again; a task without one still sums its per-message bags. A2A calls request that extension beside the human-in-the-loop one. Any other 409 of a send is shown in kagent's own words instead of as "still working". On kagent 1.x, a turn that failed because the person never connected ChatGPT does not offer to reconnect it.
+- 4921d31: Where connector-manager runs, connectors are added, edited, turned off and on, reconnected and removed through it, as you, and adding one asks for its Owner and, for an organization, its Visibility, as New agent and New model do, among those you may add connectors to. An organization's connector can now be edited and removed. Where the installation asks you to approve a change, the approval opens in the consent dialog. An edit is refused, not saved over, when someone changed the connector since you opened it. A connector applied from Git is turned off, on or removed through a pull request, whose link the dialog shows. A Platform server's settings come from the platform's configuration and are not changed here. connector-manager takes no display name, tags or typed client secret, so the wizard does not offer them there. Where it does not run, connectors are written as before. `VisibilityField` and the owner helpers move from the agent-platform plugin to ui-react, so the connector wizard shares them. `callManagerTool` moves from the agent-platform plugin to muster-react, where the muster plugin's `ConnectorManagerClient` uses it too.
+- 2e58aaf: Share the Owner cell across Customize tables and use the same public organization label in the Connectors filter. Clarify what credential reference checks report and show when replacement access is being checked.
+- 42adcd6: Deploy an app from the Software section: an entity tagged `helmchart-deployable` has Deploy on its page wherever an environment's cluster-manager deploys one of its charts, asks the person to sign in first, or could not be read, and the wizard at `/software/apps/deploy` takes the version and how it follows newer ones, the workload cluster, name, namespace and registry credentials, and the values as YAML, sent as written. Its review shows cluster-manager's dry run in both modes, and Commit or Deploy asks for muster's approval on the page itself. muster-react adds `approvalPage` to a tool call's options, `useToolCallApproval` and `ToolCallApproval` for that (requests that arrive together are decided one after the other, and a call whose approval the person declined or left undecided ends in `MusterInputNotAcceptedError`); `WizardFrame` takes `isLocked`, which turns Close and Cancel off while a flow's work runs; the gs entity page takes header actions of the app's (`renderActions`); and the portal reports `Software.appDeployed`.
+- 3f98404: The Usage read-ahead from the home page also reads the Connectors section's installation-wide MCP usage and tool latency, so its first view of a long window opens from the cache and Mimir's results cache is warm. `muster-react` exports `useMcpUsagePrefetch` with the section's query keys (`mcpUsageQueryKey`, `mcpToolLatencyQueryKey`) and `MCP_USAGE_STALE_MS`.
+
+### Patch Changes
+
+- c74bb35: Explain the credential sign-in handoff, show cancellation as an informational outcome, and explain when a credential pull request takes effect.
+- e58b862: A tool call a person started waits until they are done on the page it asks for (muster's approval, a sign-in, a credential page), instead of ending in "answered cancel" while the page is open. The `waitForPage` option of `MusterCallOptions` is removed: `urlElicitation` always waits. Editing an organization's connector keeps its namespace in the address of each step, so the edit no longer stays on "Reading the connector…".
+- 19d820a: Ask for consent separately for each request to open a page, including when several requests open the same address.
+- c820339: `gs.installations.<name>.agentPlatform` configures per-installation routing through `muster.enabled`, `kagent.enabled`, and the shared `agentgateway.origin`. The existing kagent allowlist and explicit endpoint overrides retain precedence. A tunnel changes the backend connection address while the browser keeps the public muster address.
+
+  Manager availability waits for the configured muster inventory before listing servers.
+
+- fbf161e: Never write a read through muster to the browser's storage. `shouldPersistQuery` now drops every query whose key starts with `muster`, in every persisted query client, and the persister drops such entries on restore, so a browser that holds them from an earlier release is cleaned up. The connector credentials of agent-platform's Customize screen, which were persisted, are now keyed under `muster`.
+- 148cb80: The rows of a connector's tools name each tool within its connector, without the `x_<server>_` prefix muster gives it: `dns_domain_ready` rather than `x_tcp-tools_dns_domain_ready`. This applies on an agent's Tools step (new and edit), in its resolved list and How it asks, on the agent's Tools tab and on the review step. The full name is in a tooltip on hover and on keyboard focus, and the search still finds a tool by it. Two tools of one connector that would read the same keep their full names. `ToolTable` takes a `nameTooltip` for a row whose name is shortened.
+- Updated dependencies [c0b2e02]
+- Updated dependencies [3e38874]
+- Updated dependencies [c0113f8]
+- Updated dependencies [7b2a341]
+- Updated dependencies [bd5f42a]
+- Updated dependencies [6ead71e]
+- Updated dependencies [1d76543]
+- Updated dependencies [78e874d]
+- Updated dependencies [f100bad]
+- Updated dependencies [d553603]
+- Updated dependencies [77d1c12]
+- Updated dependencies [28ffdfe]
+- Updated dependencies [2f03302]
+- Updated dependencies [c74bb35]
+- Updated dependencies [4536f3d]
+- Updated dependencies [6624da6]
+- Updated dependencies [dfc4bdf]
+- Updated dependencies [2cd9d62]
+- Updated dependencies [01a63aa]
+- Updated dependencies [d0f4197]
+- Updated dependencies [7afecae]
+- Updated dependencies [5ef5343]
+- Updated dependencies [0f3570e]
+- Updated dependencies [b06949e]
+- Updated dependencies [913c030]
+- Updated dependencies [2362ef5]
+- Updated dependencies [19d820a]
+- Updated dependencies [dbd826c]
+- Updated dependencies [21927b0]
+- Updated dependencies [2f03302]
+- Updated dependencies [168ca66]
+- Updated dependencies [c775cfb]
+- Updated dependencies [cefb9d4]
+- Updated dependencies [b3c8677]
+- Updated dependencies [4536f3d]
+- Updated dependencies [371fda2]
+- Updated dependencies [d97c11d]
+- Updated dependencies [afbcd7c]
+- Updated dependencies [859651d]
+- Updated dependencies [3b65ce4]
+- Updated dependencies [959b908]
+- Updated dependencies [694e2ae]
+- Updated dependencies [21927b0]
+- Updated dependencies [d49c447]
+- Updated dependencies [3a928db]
+- Updated dependencies [358d58d]
+- Updated dependencies [c59425b]
+- Updated dependencies [f28862b]
+- Updated dependencies [bba7299]
+- Updated dependencies [e8c5832]
+- Updated dependencies [6d4ec97]
+- Updated dependencies [1cb96a7]
+- Updated dependencies [baa68c7]
+- Updated dependencies [3b4a31f]
+- Updated dependencies [a673e4c]
+- Updated dependencies [057b19d]
+- Updated dependencies [7d735e1]
+- Updated dependencies [8f89413]
+- Updated dependencies [699c7f8]
+- Updated dependencies [0ab4ecd]
+- Updated dependencies [269c67b]
+- Updated dependencies [a7ecd9d]
+- Updated dependencies [e36a91c]
+- Updated dependencies [91515f9]
+- Updated dependencies [b76a24c]
+- Updated dependencies [b0fc821]
+- Updated dependencies [7befd90]
+- Updated dependencies [5dac044]
+- Updated dependencies [1e6e97f]
+- Updated dependencies [4921d31]
+- Updated dependencies [b623ab3]
+- Updated dependencies [fbf161e]
+- Updated dependencies [21927b0]
+- Updated dependencies [06dfa3d]
+- Updated dependencies [a05070d]
+- Updated dependencies [0da4230]
+- Updated dependencies [d29861d]
+- Updated dependencies [2b04f75]
+- Updated dependencies [4988051]
+- Updated dependencies [2dd00c9]
+- Updated dependencies [99b5956]
+- Updated dependencies [23b1bed]
+- Updated dependencies [20e6659]
+- Updated dependencies [55a7ba6]
+- Updated dependencies [172b3de]
+- Updated dependencies [daa939d]
+- Updated dependencies [164b2e4]
+- Updated dependencies [416b463]
+- Updated dependencies [8949a13]
+- Updated dependencies [d29861d]
+- Updated dependencies [9d415e8]
+- Updated dependencies [c65ee7b]
+- Updated dependencies [3627dfd]
+- Updated dependencies [7e12f91]
+- Updated dependencies [b905271]
+- Updated dependencies [719239c]
+- Updated dependencies [6d4ec97]
+- Updated dependencies [671372c]
+- Updated dependencies [a5971c9]
+- Updated dependencies [129b0af]
+- Updated dependencies [b0f7be8]
+- Updated dependencies [7bd3a8c]
+- Updated dependencies [db30c57]
+- Updated dependencies [42adcd6]
+- Updated dependencies [c7a9a5d]
+- Updated dependencies [8a0680a]
+- Updated dependencies [7d5a160]
+- Updated dependencies [f5615a0]
+- Updated dependencies [f1e56fe]
+- Updated dependencies [21927b0]
+- Updated dependencies [21927b0]
+- Updated dependencies [2c1d5dd]
+- Updated dependencies [c514d90]
+- Updated dependencies [35f1cdd]
+- Updated dependencies [c837c1f]
+- Updated dependencies [249a84a]
+- Updated dependencies [f37a3f1]
+  - @giantswarm/backstage-plugin-kubernetes-react@2.0.0
+  - @giantswarm/backstage-plugin-analytics-react@0.4.0
+  - @giantswarm/backstage-plugin-gs-common@0.24.0
+  - @giantswarm/backstage-plugin-ui-react@0.11.0
+  - @giantswarm/backstage-plugin-gs-react@0.2.0

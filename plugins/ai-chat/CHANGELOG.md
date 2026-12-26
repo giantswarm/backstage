@@ -1,5 +1,142 @@
 # @giantswarm/backstage-plugin-ai-chat
 
+## 0.16.0
+
+### Minor Changes
+
+- f100bad: AI Chat displays muster URL elicitations with the requesting server, destination, full HTTPS URL and warnings for internationalized hosts. People can open the page, continue, decline, cancel or stop waiting for a pending retry; leaving the prompt aborts its request. Tool results preserve structured content and native media. gs-node adds `callToolResult`, gs-common adds `toolInputRequiredOf`, and ui-react exports URL descriptions and warning text plus an external-link press handler.
+
+### Patch Changes
+
+- 2f03302: Raw HTML in chat messages is sanitised to GitHub's allow-list before it renders,
+  and images, from Markdown or HTML, render as links to their URL. A message that
+  quotes tool output no longer makes the browser load a URL or run its handlers.
+  `<details>` blocks still render.
+  GFM footnotes link to their note and back.
+
+  `MermaidDiagram` takes `untrusted`, which drops a diagram's image nodes and
+  the remote references in its CSS (`url(…)`, `image-set(…)`, `@import`)
+  instead of loading them; the AI chat renders its diagrams that way.
+
+- 7afecae: The consent dialog and the chat's URL prompt name an address on an installation's credential-api origin, `gs.installations.<name>.agentPlatform.credentialApi.origin`, as "Credential page of <installation>". The signed-in config now serves that origin. `ExternalUrlConsentRequest.purpose` is removed: the origin decides, and `ExternalUrlConsentDialogHost` takes the installations' credential pages as `credentialPages`.
+- Updated dependencies [3e38874]
+- Updated dependencies [c0113f8]
+- Updated dependencies [7b2a341]
+- Updated dependencies [6ead71e]
+- Updated dependencies [1d76543]
+- Updated dependencies [78e874d]
+- Updated dependencies [f100bad]
+- Updated dependencies [d553603]
+- Updated dependencies [77d1c12]
+- Updated dependencies [77d1c12]
+- Updated dependencies [5d16007]
+- Updated dependencies [28ffdfe]
+- Updated dependencies [2f03302]
+- Updated dependencies [c74bb35]
+- Updated dependencies [4536f3d]
+- Updated dependencies [6624da6]
+- Updated dependencies [2cd9d62]
+- Updated dependencies [01a63aa]
+- Updated dependencies [d0f4197]
+- Updated dependencies [7afecae]
+- Updated dependencies [5ef5343]
+- Updated dependencies [0f3570e]
+- Updated dependencies [b06949e]
+- Updated dependencies [913c030]
+- Updated dependencies [2362ef5]
+- Updated dependencies [19d820a]
+- Updated dependencies [dbd826c]
+- Updated dependencies [21927b0]
+- Updated dependencies [2f03302]
+- Updated dependencies [168ca66]
+- Updated dependencies [c775cfb]
+- Updated dependencies [cefb9d4]
+- Updated dependencies [b3c8677]
+- Updated dependencies [4536f3d]
+- Updated dependencies [371fda2]
+- Updated dependencies [d97c11d]
+- Updated dependencies [afbcd7c]
+- Updated dependencies [859651d]
+- Updated dependencies [3b65ce4]
+- Updated dependencies [959b908]
+- Updated dependencies [694e2ae]
+- Updated dependencies [21927b0]
+- Updated dependencies [d49c447]
+- Updated dependencies [3a928db]
+- Updated dependencies [358d58d]
+- Updated dependencies [c59425b]
+- Updated dependencies [f28862b]
+- Updated dependencies [bba7299]
+- Updated dependencies [e8c5832]
+- Updated dependencies [6d4ec97]
+- Updated dependencies [1cb96a7]
+- Updated dependencies [baa68c7]
+- Updated dependencies [3b4a31f]
+- Updated dependencies [a673e4c]
+- Updated dependencies [057b19d]
+- Updated dependencies [7d735e1]
+- Updated dependencies [8f89413]
+- Updated dependencies [0ab4ecd]
+- Updated dependencies [269c67b]
+- Updated dependencies [a7ecd9d]
+- Updated dependencies [e36a91c]
+- Updated dependencies [91515f9]
+- Updated dependencies [b76a24c]
+- Updated dependencies [b0fc821]
+- Updated dependencies [7befd90]
+- Updated dependencies [5dac044]
+- Updated dependencies [1e6e97f]
+- Updated dependencies [4921d31]
+- Updated dependencies [b623ab3]
+- Updated dependencies [21927b0]
+- Updated dependencies [06dfa3d]
+- Updated dependencies [a05070d]
+- Updated dependencies [0da4230]
+- Updated dependencies [d29861d]
+- Updated dependencies [2b04f75]
+- Updated dependencies [4988051]
+- Updated dependencies [2dd00c9]
+- Updated dependencies [99b5956]
+- Updated dependencies [23b1bed]
+- Updated dependencies [20e6659]
+- Updated dependencies [172b3de]
+- Updated dependencies [daa939d]
+- Updated dependencies [164b2e4]
+- Updated dependencies [416b463]
+- Updated dependencies [8949a13]
+- Updated dependencies [d29861d]
+- Updated dependencies [9d415e8]
+- Updated dependencies [c65ee7b]
+- Updated dependencies [3627dfd]
+- Updated dependencies [7e12f91]
+- Updated dependencies [b905271]
+- Updated dependencies [719239c]
+- Updated dependencies [671372c]
+- Updated dependencies [a5971c9]
+- Updated dependencies [129b0af]
+- Updated dependencies [b0f7be8]
+- Updated dependencies [7bd3a8c]
+- Updated dependencies [db30c57]
+- Updated dependencies [42adcd6]
+- Updated dependencies [c7a9a5d]
+- Updated dependencies [8a0680a]
+- Updated dependencies [7d5a160]
+- Updated dependencies [f5615a0]
+- Updated dependencies [f1e56fe]
+- Updated dependencies [21927b0]
+- Updated dependencies [21927b0]
+- Updated dependencies [2c1d5dd]
+- Updated dependencies [c514d90]
+- Updated dependencies [35f1cdd]
+- Updated dependencies [c837c1f]
+- Updated dependencies [249a84a]
+- Updated dependencies [f37a3f1]
+  - @giantswarm/backstage-plugin-analytics-react@0.4.0
+  - @giantswarm/backstage-plugin-gs-common@0.24.0
+  - @giantswarm/backstage-plugin-ui-react@0.11.0
+  - @giantswarm/backstage-plugin-ai-chat-react@0.6.1
+  - @giantswarm/backstage-plugin-gs-react@0.2.0
+
 ## 0.15.1
 
 ### Patch Changes
