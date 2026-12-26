@@ -15,6 +15,10 @@ import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { stubImageLoad } from '../../__testUtils__/stubImageLoad';
 import { customizeExternalRouteRef, mcpServersRouteRef } from '../../routes';
 import { CustomizeConnectorsPanel } from './CustomizeConnectorsPanel';
+import {
+  PLATFORM_CONNECTORS_PARAM,
+  PlatformConnectorsMenu,
+} from '../PlatformConnectorsMenu';
 import { externalUrlConsentApiRef } from '@giantswarm/backstage-plugin-ui-react';
 import {
   musterApiRef,
@@ -188,8 +192,26 @@ const mainSessionEnd = {
   subscribe: () => () => {},
 };
 
-async function renderPanel(search = '') {
-  return renderInPanelApp(<CustomizeConnectorsPanel search={search} />);
+async function renderPanel(
+  search = '',
+  options: { platformHidden?: boolean } = {},
+) {
+  return renderInPanelApp(
+    <CustomizeConnectorsPanel search={search} />,
+    options,
+  );
+}
+
+/**
+ * An address with `?platform=show` added: most checks here are about every
+ * row, muster's and the platform's own too, which the overview leaves out at
+ * first (the 'platform connectors' tests check the default).
+ */
+function withPlatformShown(path: string) {
+  const [pathname, query = ''] = path.split('?');
+  const params = new URLSearchParams(query);
+  params.set(PLATFORM_CONNECTORS_PARAM, 'show');
+  return `${pathname}?${params.toString()}`;
 }
 
 let appHistory: AppHistoryApi;
@@ -202,7 +224,7 @@ function currentPath() {
 /** Renders `ui` with the panel's query client, APIs and routes. */
 async function renderInPanelApp(
   ui: ReactNode,
-  { path }: { path?: string } = {},
+  { path, platformHidden }: { path?: string; platformHidden?: boolean } = {},
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -220,7 +242,9 @@ async function renderInPanelApp(
         '/customize/connectors': mcpServersRouteRef,
         '/customize': customizeExternalRouteRef,
       },
-      ...(path ? { initialRouteEntries: [path] } : {}),
+      initialRouteEntries: [
+        platformHidden ? (path ?? '/') : withPlatformShown(path ?? '/'),
+      ],
     },
   );
   appHistory = result.apis.get(coreApis.appHistory)!;
@@ -1422,6 +1446,32 @@ describe('CustomizeConnectorsPanel', () => {
       await userEvent.keyboard('{Escape}');
     };
 
+    describe('with the platform connectors', () => {
+      beforeEach(() => {
+        mockServers = [
+          ...servers(),
+          makeServer('agent-manager', { toolGroup: 'agent-platform' }),
+          makeServer('kagent', { toolGroup: 'agent-platform' }),
+          makeServer('lone-capi', { toolGroup: 'infrastructure' }),
+        ];
+      });
+      const tagOptions = async () =>
+        (await filterOptions('tags')).map(option => option?.split(' ')[0]);
+
+      it('leaves their tag and counts out of the filters while they are hidden', async () => {
+        await renderPanel('', { platformHidden: true });
+        expect(await screen.findByText('2 tools')).toBeInTheDocument();
+        expect(await tagOptions()).not.toContain('agent-platform');
+      });
+
+      it('offers their tag, counted, while they are shown', async () => {
+        await renderPanel();
+        expect(await screen.findByText('2 tools')).toBeInTheDocument();
+        // muster, agent-manager and kagent.
+        expect(await filterOptions('tags')).toContain('agent-platform 3');
+      });
+    });
+
     describe('by owner', () => {
       beforeEach(() => {
         mockServers = [
@@ -1546,7 +1596,9 @@ describe('CustomizeConnectorsPanel', () => {
             <CustomizeConnectorsPanel search="" ownerOf={ownerOf} />
             <AddressControls />
           </>,
-          { path },
+          // The address checks read the owner alone: the platform's
+          // connectors stay hidden, so no ?platform=show beside it.
+          { path, platformHidden: true },
         );
       const address = () =>
         screen.getByRole('status', { name: 'Address' }).textContent;
@@ -1594,7 +1646,7 @@ describe('CustomizeConnectorsPanel', () => {
 
         await userEvent.click(screen.getByRole('button', { name: 'Back' }));
         expect(address()).toBe('');
-        expect(names()).toHaveLength(5);
+        expect(names()).toHaveLength(4); // muster hidden
       });
 
       it('drops the owner from the address when the pick is undone', async () => {
@@ -1603,7 +1655,7 @@ describe('CustomizeConnectorsPanel', () => {
         await screen.findByRole('button', { name: /Filter by owner/ });
         await pickFilter('owner', 'Golem 1');
         expect(address()).toBe('');
-        expect(names()).toHaveLength(5);
+        expect(names()).toHaveLength(4); // muster hidden
       });
 
       it("drops an organization's owner, not the platform, when the installation changes", async () => {
@@ -2118,6 +2170,67 @@ describe('CustomizeConnectorsPanel', () => {
     await renderPanel();
 
     expect(rowOf('Muster')).toBeInTheDocument();
+  });
+
+  describe('platform connectors', () => {
+    beforeEach(() => {
+      mockServers = [
+        ...servers(),
+        makeServer('agent-manager', { toolGroup: 'agent-platform' }),
+        makeServer('lone-capi', { toolGroup: 'infrastructure' }),
+        // A person's tag never makes a connector the platform's.
+        makeServer('crm', { tags: 'agent-platform' }),
+      ];
+    });
+    const names = () =>
+      screen
+        .getAllByRole('rowheader')
+        .map(cell => within(cell).getByRole('link').textContent);
+
+    const pickFromMenu = async (item: string) => {
+      await userEvent.click(
+        screen.getByRole('button', { name: 'More connector options' }),
+      );
+      await userEvent.click(
+        await screen.findByRole('menuitem', { name: item }),
+      );
+    };
+
+    it('starts with muster and the platform tool group hidden, by label', async () => {
+      await renderPanel('', { platformHidden: true });
+      expect(await screen.findByText('2 tools')).toBeInTheDocument();
+      expect(names()).not.toContain('Muster');
+      expect(names()).not.toContain('agent-manager');
+      expect(names()).toEqual(expect.arrayContaining(['crm', 'lone-capi']));
+    });
+
+    it('shows them from the menu beside "Add connector", and hides them again', async () => {
+      await renderInPanelApp(
+        <>
+          <PlatformConnectorsMenu />
+          <CustomizeConnectorsPanel search="" />
+        </>,
+        { platformHidden: true },
+      );
+      expect(await screen.findByText('2 tools')).toBeInTheDocument();
+      await pickFromMenu('Show platform connectors');
+      expect(names()).toEqual(
+        expect.arrayContaining(['Muster', 'agent-manager', 'crm']),
+      );
+      expect(appHistory.getSnapshot().location.search).toContain(
+        'platform=show',
+      );
+      await pickFromMenu('Hide platform connectors');
+      expect(names()).not.toContain('agent-manager');
+    });
+
+    it('shows them where the address asks (?platform=show)', async () => {
+      await renderPanel();
+      expect(await screen.findByText('2 tools')).toBeInTheDocument();
+      expect(names()).toEqual(
+        expect.arrayContaining(['Muster', 'agent-manager']),
+      );
+    });
   });
 
   describe('one list, tagged by tool group', () => {

@@ -1,4 +1,5 @@
 import type { ToolSummary } from '@giantswarm/backstage-plugin-muster-react';
+import type { ToolsetCarrier } from './toolset';
 import {
   connectionOf,
   shownConnection,
@@ -231,6 +232,30 @@ describe('toolsetOfAgent', () => {
     getNamespace: () => namespace,
     getHeaderValue: (header: string) =>
       header === 'X-Muster-Toolset' ? toolset : undefined,
+  });
+
+  it('leaves a toolset header sourced from a ConfigMap unresolved, not full', () => {
+    const sourced = {
+      getName: () => 'pr-reviewer',
+      getNamespace: () => 'kagent',
+      getHeaderValue: () => undefined,
+      getHeader: (header: string) =>
+        header === 'X-Muster-Toolset'
+          ? {
+              name: header,
+              valueFrom: {
+                type: 'ConfigMap',
+                name: 'agent-tools',
+                key: 'toolset',
+              },
+            }
+          : undefined,
+    };
+    expect(
+      toolsetOfAgent(agent('pr-reviewer'), 'muster', [
+        sourced as unknown as ToolsetCarrier,
+      ]),
+    ).toEqual({ state: 'unresolved', carrier: 'pr-reviewer', sourced: true });
   });
 
   // The Generic chart renders the gateway into a RemoteMCPServer named after

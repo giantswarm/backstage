@@ -1213,6 +1213,18 @@ function AgentDetailPageContent() {
                 modelConfig={modelConfig}
                 modelServing={agentRow?.modelServing}
                 toolsHref={toolsHref}
+                editToolsHref={
+                  canEditAgent
+                    ? (() => {
+                        const href = agentEditRoute?.({
+                          installation,
+                          namespace,
+                          name,
+                        });
+                        return href ? `${href}/tools` : undefined;
+                      })()
+                    : undefined
+                }
                 onUpdateSkills={canEditAgent ? openUpdateSkills : undefined}
                 onAddSkills={canEditAgent ? openEdit : undefined}
                 isGitOpsOwned={agentManagerGate.isGitOpsOwned}

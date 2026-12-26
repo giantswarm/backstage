@@ -336,8 +336,26 @@ MCPServer adds a read-only tag, which the Tags filter and `?tags=` select:
 Other tags come from the `ui.giantswarm.io/tags` annotation, which the edit
 form writes. The retired sub-tab addresses redirect until the end of 2026:
 `/customize/connectors/infrastructure` and `/families` to
-`?tags=infrastructure`, `/internal` to `?tags=agent-platform`. muster's page
-shows its endpoint to copy for MCP clients.
+`?tags=infrastructure`, `/internal` to `?tags=agent-platform&platform=show`.
+muster's page shows its endpoint to copy for MCP clients.
+
+muster and the `agent-platform` group are hidden at first: the menu beside
+**Add connector** shows or hides them (`?platform=show`). While hidden they
+are out of the filters, their tag included, and out of the counts, so
+`?tags=agent-platform` alone lists nothing; their pages and links are
+unchanged.
+
+An agent's Overview says whether it can use the platform's tools: **On**
+where `preset:agent-platform` (or `preset:full`) is selected without a Block
+and no other entry sets a Block, **Off** where the preset is Blocked and no
+other entry sets anything but a Block, or nothing selects a platform tool;
+both only where agent-manager enforces the agent's settings on the selection
+it renders, and new sessions run the agent's current revision.
+Anything between says nothing: which tools stay depends on what the portal
+does not resolve (which servers and tools an entry names, another preset's
+members, a server's tools), and the Tools tab shows each tool. On an agent
+chart 4.x agent, removing `preset:agent-platform` in the editor saves it with
+a Block: the chart adds the preset to every list that does not name it.
 
 The **Owner** filter, where the list holds connectors of more than one owner,
 tells muster's own apart from the organizations': `Platform` for muster, its

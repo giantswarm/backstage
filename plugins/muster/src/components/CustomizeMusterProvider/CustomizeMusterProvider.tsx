@@ -1,8 +1,12 @@
 import { type ReactNode, useMemo } from 'react';
 import type { RouteTabCount } from '@giantswarm/backstage-plugin-ui-react';
-import { serverPageRows } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  isPlatformRow,
+  serverPageRows,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { MusterProviders } from '../MusterProviders';
 import { useMusterInstance } from '../MusterInstanceProvider';
+import { usePlatformConnectorsShown } from '../PlatformConnectorsMenu';
 
 /** What the Customize screen's tab strip counts; `'loading'` while loading. */
 export type MusterCustomizeCounts = {
@@ -16,9 +20,11 @@ const LOADING: Required<MusterCustomizeCounts> = {
 };
 
 /**
- * The connectors (one per server family, singular server and muster itself,
- * where muster runs) and the workflows of
- * the active muster. Must be called inside a `CustomizeMusterProvider`.
+ * The connectors the Connectors tab lists (one per server family and singular
+ * server; muster, where it runs, and the platform's own connectors only while
+ * the tab shows them, `usePlatformConnectorsShown`) and the workflows of the
+ * active muster. Must be called inside a `CustomizeMusterProvider`, under the
+ * router.
  */
 export function useMusterCustomizeCounts(): MusterCustomizeCounts {
   const {
@@ -28,15 +34,18 @@ export function useMusterCustomizeCounts(): MusterCustomizeCounts {
     isLoadingWorkflows,
     activeInstallation,
   } = useMusterInstance();
+  const [platformShown] = usePlatformConnectorsShown();
   const withMuster = activeInstallation !== undefined;
-  // muster itself counts only where it runs: without a muster installation
-  // the list is not shown.
   const connectors = useMemo(
     () =>
-      serverPageRows(mcpServers).filter(
-        row => row.kind !== 'core' || withMuster,
+      serverPageRows(mcpServers).filter(row =>
+        isPlatformRow(row)
+          ? // muster itself counts only where it runs: without a muster
+            // installation the list does not show it.
+            platformShown && (row.kind !== 'core' || withMuster)
+          : true,
       ).length,
-    [mcpServers, withMuster],
+    [mcpServers, platformShown, withMuster],
   );
   if (isLoading) {
     return LOADING;

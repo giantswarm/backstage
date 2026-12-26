@@ -19,7 +19,7 @@ test('a person with only namespaced agent-platform:user grants sees the connecto
   const dev = await signInAs(lab.users.dev);
   await open(
     dev,
-    `/customize/connectors${scope}&tags=agent-platform`,
+    `/customize/connectors${scope}&tags=agent-platform&platform=show`,
     lab.users.dev,
   );
   await connectToMuster(dev, dev.getByRole('grid'));

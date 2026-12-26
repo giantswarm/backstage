@@ -64,6 +64,7 @@ import { type AgentWizardEdit, useNewAgentForm } from '../NewAgentFormProvider';
 import { ToolsetResolutionList } from '../ToolsetResolutionList';
 import { ApprovalChartRefusal } from '../AgentApprovalSettings';
 import { useWizardApproval } from '../../hooks/useWizardApproval';
+import { useWizardPlatformTools } from '../../hooks/useWizardPlatformTools';
 import {
   APPROVAL_NOT_ENFORCED_NOTE,
   APPROVAL_PENDING_NOTE,
@@ -228,12 +229,14 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
     installation,
     declaredToolset(toolset),
   );
+  const platformTools = useWizardPlatformTools(installation, agent);
   const approval = useWizardApproval(
     installation,
     toolset,
     state.approval,
     approvalResolution,
     agent.grants,
+    platformTools,
   );
   const approvalPreviewSupport = useAgentApprovalSupport(
     approval.supported ? installation : undefined,
