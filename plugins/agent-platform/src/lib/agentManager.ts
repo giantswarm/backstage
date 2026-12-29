@@ -269,6 +269,27 @@ export type AgentManagerInfo = {
     /** The last refresh's failure; empty after a success. */
     error?: string;
   };
+  /**
+   * The installation's credential for each Git host besides github.com, per
+   * namespace: an agent there with a git skill on the host fetches it with
+   * this Secret, unless it names its own. Absent without one, and before
+   * agent-manager had them.
+   */
+  skillsGitHosts?: SkillsGitHost[];
+};
+
+/** The installation's credential for a Git host in one namespace. */
+export type SkillsGitHost = {
+  /** With its port unless that is 443. */
+  host: string;
+  namespace: string;
+  secretName: string;
+  /** `unknown`: agent-manager could not ask the host, and refuses nothing. */
+  state: 'ok' | 'missing' | 'rejected' | 'insufficient_scope' | 'unknown';
+  /** The day the token expires, YYYY-MM-DD. */
+  expiresAt?: string;
+  /** What is wrong and what an operator does about it. */
+  message?: string;
 };
 
 /** An approval setting of an agent's tool list entry, as agent-manager writes it. */

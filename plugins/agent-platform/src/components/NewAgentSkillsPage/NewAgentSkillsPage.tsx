@@ -660,6 +660,7 @@ function NewAgentSkillsPageContent() {
             installation={installation}
             {...pickedSourcesOf(state)}
             agent={edit?.agent}
+            namespace={edit?.agent?.namespace ?? state.modelConfigNamespace}
           />
         )}
 

@@ -2280,6 +2280,9 @@ names its own `gitAuthSecretName`, so the wizard asks for nothing: with a
 private skill picked, the Skills step and the review name the credential the
 agent fetches it with, and warn without blocking when the installation has
 none or its token failed to refresh (`PrivateSkillsNote`, `lib/privateSkills.ts`).
+On any other Git host the credential is the installation's for that host in the
+agent's namespace (`get_info.skillsGitHosts`, whose `state` and `message` say
+when its token is rejected), else the agent's own, which the wizard cannot set.
 Edit and Update skills send no `gitAuthSecretName`, so the agent keeps its
 credential. On the agent's page, a `ResolvedRefs=False` naming a Secret of the
 agent's skill `credentialRef`s reads as the credential Secret missing (the

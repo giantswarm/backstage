@@ -3,11 +3,12 @@ import type {
   AgentManagerInfo,
   AgentPluginEntry,
   AgentSkillEntry,
+  SkillsGitHost,
 } from './agentManager';
 import { listOf } from './listOf';
 import { canonicalRepoUrl, normalizedRepoUrl, repoSlug } from './skills';
 
-/** The only host the installation's skills credential is for. */
+/** The host `skillsGitAuthSecretName` is for; `skillsGitHosts` has the others. */
 const INSTALLATION_GIT_HOST = 'github.com';
 
 /** A private repository, by its display name and its Git host. */
@@ -116,17 +117,20 @@ function arePrivate(sources: PrivateSource[]): string {
 }
 
 /**
- * One note per Git host the picked private skills are on: the installation's
- * credential is for GitHub, any other host needs the agent's own.
+ * One note per Git host the picked private skills are on: the agent fetches
+ * them with its own credential for the host, else with the installation's.
  */
 export function privateSkillsNotesOf(options: {
   privateSources: PrivateSource[];
-  info: Parameters<typeof skillsCredentialOf>[0];
+  info: Parameters<typeof skillsCredentialOf>[0] &
+    Pick<AgentManagerInfo, 'skillsGitHosts'>;
   /** The agent being edited. */
   agent?: Pick<AgentManagerAgent, 'values'>;
+  /** The agent's namespace: a host credential is per namespace. */
+  namespace?: string;
   installation: string;
 }): PrivateSkillsNote[] {
-  const { privateSources, info, agent, installation } = options;
+  const { privateSources, info, agent, namespace, installation } = options;
   const hosts = [...new Set(privateSources.map(source => source.host))];
   return hosts.map(host => {
     const onHost = privateSources.filter(source => source.host === host);
@@ -138,8 +142,14 @@ export function privateSkillsNotesOf(options: {
         installation,
       );
     }
-    return own
-      ? ownCredentialNote(onHost, own)
+    const shared = info.skillsGitHosts?.find(
+      entry => entry.host === host && entry.namespace === namespace,
+    );
+    if (own && own !== shared?.secretName) {
+      return ownCredentialNote(onHost, own);
+    }
+    return shared
+      ? hostCredentialNote(onHost, shared)
       : noCredentialNote(onHost, host);
   });
 }
@@ -162,7 +172,33 @@ function noCredentialNote(
   return {
     status: 'warning',
     title: `The agent needs its own credential for ${host}`,
-    description: `${arePrivate(sources)}, and the installation's credential for private skills is for GitHub only. Without its own the agent will not start. It is a Secret in the agent's namespace with a read token of ${host}, which agent-manager's tools take as gitAuthSecretName and gitAuthHost; this form cannot set it.`,
+    description: `${arePrivate(sources)}, and the installation has no credential for that host here. Without its own the agent will not start. It is a Secret in the agent's namespace with a read token of ${host}, which agent-manager's tools take as gitAuthSecretName and gitAuthHost; this form cannot set it.`,
+  };
+}
+
+function hostCredentialNote(
+  sources: PrivateSource[],
+  credential: SkillsGitHost,
+): PrivateSkillsNote {
+  const { host, secretName, state, message } = credential;
+  if (state === 'ok' || state === 'unknown') {
+    return installationCredentialNote(sources, secretName);
+  }
+  return {
+    status: 'warning',
+    title: `The credential for ${host} does not work`,
+    description: `${arePrivate(sources)}. The agent fetches them with the installation's credential Secret ${secretName}. ${message ?? 'Its token is not accepted.'} Until a platform admin fixes that, the agent cannot be saved with these skills.`,
+  };
+}
+
+function installationCredentialNote(
+  sources: PrivateSource[],
+  secretName: string,
+): PrivateSkillsNote {
+  return {
+    status: 'info',
+    title: 'Private skills',
+    description: `${arePrivate(sources)}. The agent fetches them with the installation's credential Secret ${secretName}; there is nothing to set up.`,
   };
 }
 
@@ -189,9 +225,5 @@ function installationNoteOf(
       description: `${repositories}. The agent fetches them with the installation's credential Secret ${credential.secretName}, whose token agent-manager could not refresh: ${credential.refreshError}. Until a refresh succeeds, the agent may not start.`,
     };
   }
-  return {
-    status: 'info',
-    title: 'Private skills',
-    description: `${repositories}. The agent fetches them with the installation's credential Secret ${credential.secretName}; there is nothing to set up.`,
-  };
+  return installationCredentialNote(privateSources, credential.secretName);
 }

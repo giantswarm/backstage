@@ -717,6 +717,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
           installation={installation}
           {...pickedSourcesOf(state)}
           agent={agent}
+          namespace={agent.namespace}
         />
 
         {/* What decides whether Save is offered, in sight: agent-manager's dry
