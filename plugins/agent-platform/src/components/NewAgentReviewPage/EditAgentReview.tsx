@@ -77,7 +77,6 @@ import {
 } from '../../lib/agentApproval';
 import { PrivateSkillsNote } from '../PrivateSkillsNote';
 import { pickedSourcesOf } from '../../lib/agentSpec';
-import { agentSkillsSecretOf } from '../../lib/privateSkills';
 import {
   Notes,
   PlainRow,
@@ -717,7 +716,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
         <PrivateSkillsNote
           installation={installation}
           {...pickedSourcesOf(state)}
-          agentSecretName={agentSkillsSecretOf(agent)}
+          agent={agent}
         />
 
         {/* What decides whether Save is offered, in sight: agent-manager's dry

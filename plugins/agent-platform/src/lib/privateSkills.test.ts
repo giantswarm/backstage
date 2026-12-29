@@ -1,6 +1,6 @@
 import {
   agentSkillsSecretOf,
-  privateSkillsNoteOf,
+  privateSkillsNotesOf,
   privateSourcesOf,
   skillsCredentialOf,
 } from './privateSkills';
@@ -41,7 +41,7 @@ describe('privateSourcesOf', () => {
         },
         PRIVATE,
       ),
-    ).toEqual(['GiantSwarm/claude-code']);
+    ).toEqual([{ name: 'GiantSwarm/claude-code', host: 'github.com' }]);
   });
 
   it('finds none among public sources', () => {
@@ -105,65 +105,127 @@ describe('agentSkillsSecretOf', () => {
     expect(agentSkillsSecretOf({ values: {} })).toBeUndefined();
     expect(agentSkillsSecretOf(undefined)).toBeUndefined();
   });
+
+  it('reads the one of the host where the values name several', () => {
+    const agent = {
+      values: {
+        skillsGitAuthSecretRefs: [
+          { host: 'github.com', name: 'shared' },
+          { host: 'gitlab.example.com:9443', name: 'gitlab-token' },
+        ],
+      },
+    };
+    expect(agentSkillsSecretOf(agent)).toBe('shared');
+    expect(agentSkillsSecretOf(agent, 'gitlab.example.com:9443')).toBe(
+      'gitlab-token',
+    );
+    expect(agentSkillsSecretOf(agent, 'gitlab.example.com')).toBeUndefined();
+  });
 });
 
-describe('privateSkillsNoteOf', () => {
+describe('privateSkillsNotesOf', () => {
+  const onGitHub = (name: string) => ({ name, host: 'github.com' });
   const base = {
-    privateSources: ['giantswarm/claude-code'],
+    privateSources: [onGitHub('giantswarm/claude-code')],
     installation: 'gazelle',
   };
 
   it('says nothing without a private source', () => {
     expect(
-      privateSkillsNoteOf({
-        ...base,
-        privateSources: [],
-        credential: { kind: 'none' },
-      }),
-    ).toBeUndefined();
+      privateSkillsNotesOf({ ...base, privateSources: [], info: {} }),
+    ).toEqual([]);
   });
 
   it('warns, and names the contract, when the installation has no credential', () => {
-    const note = privateSkillsNoteOf({ ...base, credential: { kind: 'none' } });
+    const [note, ...others] = privateSkillsNotesOf({ ...base, info: {} });
+    expect(others).toEqual([]);
     expect(note).toMatchObject({
       status: 'warning',
       title: 'No credential for private skills',
     });
-    expect(note?.description).toContain(
+    expect(note.description).toContain(
       'giantswarm/claude-code is a private repository',
     );
-    expect(note?.description).toContain('a Secret with the key token');
-    expect(note?.description).toContain('can be created');
+    expect(note.description).toContain('a Secret with the key token');
+    expect(note.description).toContain('can be created');
   });
 
   it('warns when the minted token fails to refresh', () => {
     expect(
-      privateSkillsNoteOf({
+      privateSkillsNotesOf({
         ...base,
-        credential: {
-          kind: 'installation',
-          secretName: 'skills-token',
-          refreshError: 'GitHub answered 401',
+        info: {
+          skillsGitAuthSecretName: 'skills-token',
+          skillsGitAuthMint: {
+            secretName: 'skills-token',
+            error: 'GitHub answered 401',
+          },
         },
       }),
-    ).toMatchObject({
-      status: 'warning',
-      description: expect.stringContaining('GitHub answered 401'),
-    });
+    ).toMatchObject([
+      {
+        status: 'warning',
+        description: expect.stringContaining('GitHub answered 401'),
+      },
+    ]);
   });
 
   it('names the credential the agent will use', () => {
     expect(
-      privateSkillsNoteOf({
+      privateSkillsNotesOf({
         ...base,
-        privateSources: ['giantswarm/a', 'giantswarm/b'],
-        credential: { kind: 'installation', secretName: 'skills-token' },
+        privateSources: [onGitHub('giantswarm/a'), onGitHub('giantswarm/b')],
+        info: { skillsGitAuthSecretName: 'skills-token' },
       }),
-    ).toEqual({
-      status: 'info',
-      title: 'Private skills',
-      description:
-        "giantswarm/a and giantswarm/b are private. The agent fetches them with the installation's credential Secret skills-token; there is nothing to set up.",
+    ).toEqual([
+      {
+        status: 'info',
+        title: 'Private skills',
+        description:
+          "giantswarm/a and giantswarm/b are private. The agent fetches them with the installation's credential Secret skills-token; there is nothing to set up.",
+      },
+    ]);
+  });
+
+  describe('on a host other than github.com', () => {
+    const host = 'gitlab.example.com:9443';
+    const privateSources = [
+      onGitHub('giantswarm/a'),
+      { name: `https://${host}/platform/ai/team/skills`, host },
+    ];
+    const info = { skillsGitAuthSecretName: 'skills-token' };
+
+    it("never promises the installation's credential", () => {
+      const notes = privateSkillsNotesOf({ ...base, privateSources, info });
+      expect(notes).toMatchObject([
+        { status: 'info', title: 'Private skills' },
+        {
+          status: 'warning',
+          title: `The agent needs its own credential for ${host}`,
+        },
+      ]);
+      expect(notes[0].description).not.toContain(host);
+      expect(notes[1].description).not.toContain('skills-token');
+    });
+
+    it("names the edited agent's own credential for it", () => {
+      const [, note] = privateSkillsNotesOf({
+        ...base,
+        privateSources,
+        info,
+        agent: {
+          values: {
+            skillsGitAuthSecretRefs: [
+              { host: 'github.com', name: 'skills-token' },
+              { host, name: 'gitlab-token' },
+            ],
+          },
+        },
+      });
+      expect(note).toMatchObject({ status: 'info' });
+      expect(note.description).toContain(
+        'its own credential Secret gitlab-token',
+      );
     });
   });
 });

@@ -22,8 +22,12 @@ import { asJson, text } from './jsonTools';
 /**
  * skill-manager's tools in fixture mode: the skill repositories of the data
  * set, read-only as skill-manager is (a new or changed skill is a pull
- * request, which the portal opens through gs-backend).
+ * request, which the portal opens through gs-backend). Connecting the GitLab
+ * host opens no page here: the call that asks for it lists its repositories.
  */
+
+/** The App a missing grant names: skill-manager's name of the GitLab host. */
+const GITLAB_APP = 'gitlab-example';
 
 /** Why a repository the person may not read lists nothing. */
 const HIDDEN = `private repository: ${FIXTURE_USER.email} cannot read it`;
@@ -47,7 +51,7 @@ function listedOf(repository: FixtureSkillRepository): SkillManagerRepository {
     ref: repository.ref,
     ...(repository.state === 'readOnly' && { path: 'skills', readOnly: true }),
     commit: repository.commit,
-    ...((repository.state === 'private' || repository.state === 'hidden') && {
+    ...(['private', 'hidden', 'unconnected'].includes(repository.state) && {
       private: true,
     }),
     truncated: false,
@@ -77,9 +81,14 @@ function listedOf(repository: FixtureSkillRepository): SkillManagerRepository {
 export function skillManagerFixtureServer(
   data: () => FixtureDataSet = baseDataSet,
 ): FixtureMcpServer {
+  /** The installations whose GitLab host the person connected. */
+  const connected = new Set<string>();
+  const isWithheld = (repository: FixtureSkillRepository) =>
+    repository.state === 'unconnected' &&
+    !connected.has(repository.installation);
   const repositoryOf = (installation: string, url: string) => {
     const repository = inInstallation(data().skillRepositories, installation)
-      .filter(r => r.state !== 'hidden')
+      .filter(r => r.state !== 'hidden' && !isWithheld(r))
       .find(r => canonicalRepoUrl(r.url) === canonicalRepoUrl(url));
     if (!repository) {
       throw new Error(
@@ -99,13 +108,23 @@ export function skillManagerFixtureServer(
   };
   const tools: FixtureMcpServer['tools'] = {
     [SKILL_MANAGER_TOOLS.listSkills]: (
-      _,
+      args,
       { installation },
-    ): SkillManagerListing => ({
-      repositories: inInstallation(data().skillRepositories, installation).map(
-        listedOf,
-      ),
-    }),
+    ): SkillManagerListing => {
+      if (args.connect === true) {
+        connected.add(installation);
+      }
+      const all = inInstallation(data().skillRepositories, installation);
+      const withheld = all.filter(isWithheld).length;
+      return {
+        repositories: all.filter(r => !isWithheld(r)).map(listedOf),
+        ...(withheld > 0 && {
+          withheld,
+          grantRequired: { app: GITLAB_APP },
+          note: 'Connect GitLab (gitlab.example.com) to see private skills.',
+        }),
+      };
+    },
     [SKILL_MANAGER_TOOLS.getSkill]: (
       args,
       { installation },

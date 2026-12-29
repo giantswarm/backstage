@@ -298,6 +298,14 @@ raw HTML or remote images, and only when the portal can read the file. The
 Used by tab lists the agents as the connector page does, and marks an agent
 that pins an older commit.
 
+Where skill-manager answers, the catalog leaves out the private repositories
+the person cannot read. The Skills tab and the wizard's Skills step then say
+that some are hidden, never which. If the person has not connected the Git host
+yet, **Connect** opens skill-manager's sign-in for it and lists what it shows.
+An agent fetches a private skill itself: from github.com with the
+installation's credential, from any other host only with a credential of its
+own, which the wizard warns about and cannot set.
+
 - **Add skill** and **Edit** open a pull request against the skill's
   repository, authored as the person with their own GitHub account (connected
   once through muster if needed). Nothing changes until it is merged. Both

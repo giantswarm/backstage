@@ -640,8 +640,9 @@ Arguments and answers cross as JSON, as for agent-manager.
   a toolchain the source has, or one with an open pull request.
 - skill-manager (`plugins/agent-platform/src/apis/fixtures/mcpServers/skillManager.ts`)
   lists each installation's skill repositories in every state (readable,
-  private, read-only, failed, failed with its last listing kept, and private
-  and hidden from the person), with their skills and a plugin, and reads a
+  private, read-only, failed, failed with its last listing kept, private and
+  hidden from the person, and private on a GitLab instance the person has not
+  connected, which Connect lists), with their skills and a plugin, and reads a
   skill and its files. It writes nothing, as skill-manager does not. The
   pages of one installation read it: an agent's page and the agent form. A
   new or changed skill is a pull request, which fixture mode opens in memory
@@ -660,7 +661,8 @@ from or writes to GitHub, and no GitHub token is asked for.
   fixture mode has no home installation (it sets no `gs.authProvider`), so
   the tab, a skill's page and Add skill read the portal's own source.
   `app-config.fixtures.yaml` configures the skill repositories of `meadow`,
-  one in each state (`portalSkillRepositories` and `portalSkillSourceOf`; a
+  one in each state but the one that waits for a person to connect GitLab
+  (`portalSkillRepositories` and `portalSkillSourceOf`; a
   test checks the URL, `path` and `readOnly` of each entry). The portal reads
   with its own credentials, as gs-backend does, so both private repositories
   are listed and marked private, whoever asks (the one skill-manager hides

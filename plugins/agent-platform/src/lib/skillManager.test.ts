@@ -190,6 +190,32 @@ describe('catalogFromSkillManager', () => {
     ]);
   });
 
+  it('says what was left out, and still has repositories then', () => {
+    expect(
+      catalogFromSkillManager({
+        repositories: [],
+        withheld: 2,
+        grantRequired: { app: 'gitlab-example' },
+        note: 'Connect GitLab (gitlab.example.com) to see private skills.',
+      }),
+    ).toMatchObject({
+      hasRepositories: true,
+      withheld: {
+        note: 'Connect GitLab (gitlab.example.com) to see private skills.',
+        canConnect: true,
+      },
+    });
+    expect(
+      catalogFromSkillManager({ repositories: [], withheld: 1 }).withheld,
+    ).toEqual({
+      note: 'You cannot read some of the private skill repositories.',
+      canConnect: false,
+    });
+    expect(
+      catalogFromSkillManager({ repositories: [] }).withheld,
+    ).toBeUndefined();
+  });
+
   it('has no repositories when skill-manager has no sources', () => {
     expect(catalogFromSkillManager({ repositories: [] })).toMatchObject({
       hasRepositories: false,

@@ -32,6 +32,7 @@ import { useAgents } from '../AgentsDataProvider';
 import { useCustomizeData } from '../CustomizeDataProvider';
 import { ShowMore } from '../ShowMore';
 import { SkillsFilterBar, useSkillFilters } from '../SkillsFilterBar';
+import { WithheldSkillsNote } from '../WithheldSkillsNote';
 
 export type CustomizeSkillsPanelProps = {
   search: string;
@@ -290,7 +291,9 @@ export function CustomizeSkillsPanel({ search }: CustomizeSkillsPanelProps) {
 
   const anyListed = skillCatalog.skills.length > 0;
   const unread =
-    skillCatalog.error !== null || skillCatalog.failedRepositories.length > 0;
+    skillCatalog.error !== null ||
+    skillCatalog.failedRepositories.length > 0 ||
+    Boolean(skillCatalog.withheld);
 
   const notes = (
     <>
@@ -304,6 +307,7 @@ export function CustomizeSkillsPanel({ search }: CustomizeSkillsPanelProps) {
       {!skillCatalog.error && skillCatalog.failedRepositories.length > 0 && (
         <UnreadRepositoriesAlert catalog={skillCatalog} anyListed={anyListed} />
       )}
+      <WithheldSkillsNote withheld={skillCatalog.withheld} />
       {skillCatalog.truncated && (
         <Text as="p" variant="body-small" color="secondary">
           A repository holds more skills than one read returns, so some are

@@ -173,7 +173,8 @@ export type FixtureToolchain = FixtureShows & {
  * A skill repository's state, as skill-manager lists it: `readable`;
  * `private`, readable by the person; `readOnly`, no edit pull requests into
  * it; `failed`, which could not be read; `stale`, a failed read with the last
- * good listing kept; `hidden`, private and not readable by the person.
+ * good listing kept; `hidden`, private and not readable by the person;
+ * `unconnected`, private on a GitLab instance the person has not connected.
  */
 export const SKILL_REPOSITORY_STATES = [
   'readable',
@@ -182,6 +183,7 @@ export const SKILL_REPOSITORY_STATES = [
   'failed',
   'stale',
   'hidden',
+  'unconnected',
 ] as const;
 export type SkillRepositoryState = (typeof SKILL_REPOSITORY_STATES)[number];
 
@@ -704,6 +706,17 @@ export function seedDefaultToolchains(
   }
 }
 
+function skillRepositoryUrl(state: SkillRepositoryState, name: string): string {
+  switch (state) {
+    case 'readOnly':
+      return `https://git.example.com/${EXAMPLE_OWNER}/${name}`;
+    case 'unconnected':
+      return `https://gitlab.example.com/${EXAMPLE_OWNER}/platform/${name}`;
+    default:
+      return `https://github.com/${EXAMPLE_OWNER}/${name}`;
+  }
+}
+
 /**
  * Skill repositories, `count` in each installation, each with `skills`
  * skills; one with plugins. A failed or hidden repository lists none.
@@ -750,10 +763,7 @@ export function buildSkillRepositories(
           : [];
       return {
         installation: installation.name,
-        url:
-          state === 'readOnly'
-            ? `https://git.example.com/${EXAMPLE_OWNER}/${repository}`
-            : `https://github.com/${EXAMPLE_OWNER}/${repository}`,
+        url: skillRepositoryUrl(state, repository),
         ref: 'main',
         commit: hex(context, 40),
         state,

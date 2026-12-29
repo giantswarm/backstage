@@ -34,7 +34,7 @@ import {
 } from '../../lib/skills';
 import { pickedSourcesOf } from '../../lib/agentSpec';
 import { PrivateSkillsNote } from '../PrivateSkillsNote';
-import { agentSkillsSecretOf } from '../../lib/privateSkills';
+import { WithheldSkillsNote } from '../WithheldSkillsNote';
 import { groupSkillsByRepo, RepoSkillGroup } from '../../lib/skillGrouping';
 import { AgentWizardFrame, useAgentWizardLinks } from '../AgentWizardFrame';
 import { AgentsDataProvider, useAgents } from '../AgentsDataProvider';
@@ -53,6 +53,10 @@ import {
 } from '../SelectableCard';
 
 const useStyles = makeStyles(theme => ({
+  // A repository off GitHub is headed by its URL, as long as its groups go.
+  repository: {
+    overflowWrap: 'anywhere',
+  },
   // bui gives an expanded panel 4px of padding, which leaves the first row of
   // cards crowding the repo it belongs to. A margin rather than more padding,
   // because the panel's own rule is the more specific one -- and scoped to the
@@ -311,7 +315,7 @@ function GroupedSkills({
         const selected = selectedPerRepo.get(group.repoUrl) ?? 0;
         return (
           <Accordion id={group.repoUrl} key={group.repoUrl}>
-            <AccordionTrigger>
+            <AccordionTrigger className={classes.repository}>
               {group.repoSlug}
               {privateRepositories.has(canonicalRepoUrl(group.repoUrl))
                 ? ' · private'
@@ -375,6 +379,7 @@ function NewAgentSkillsPageContent() {
     failedRepositories,
     failureMessages = {},
     truncated,
+    withheld,
     privateRepositories,
   } = useSkillCatalog(state.installation);
 
@@ -578,6 +583,11 @@ function NewAgentSkillsPageContent() {
           />
         )}
 
+        <WithheldSkillsNote
+          withheld={withheld}
+          installation={state.installation}
+        />
+
         {truncated && (
           <Alert
             status="warning"
@@ -588,6 +598,7 @@ function NewAgentSkillsPageContent() {
 
         {!isLoading &&
           !error &&
+          !withheld &&
           skills.length === 0 &&
           plugins.length === 0 && (
             <Alert
@@ -648,7 +659,7 @@ function NewAgentSkillsPageContent() {
           <PrivateSkillsNote
             installation={installation}
             {...pickedSourcesOf(state)}
-            agentSecretName={agentSkillsSecretOf(edit?.agent)}
+            agent={edit?.agent}
           />
         )}
 
