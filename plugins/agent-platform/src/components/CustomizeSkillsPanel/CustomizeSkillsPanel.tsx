@@ -73,9 +73,9 @@ const useStyles = makeStyles({
       borderColor: 'var(--bui-border-2)',
     },
   },
-  // A long kebab- or snake-case name breaks inside the card rather than
-  // running past it at phone width (T22 P3).
-  name: {
+  // A long kebab- or snake-case name, or the URL of a repository off GitHub,
+  // breaks inside the card rather than running past it (T22 P3).
+  unbroken: {
     minWidth: 0,
     overflowWrap: 'anywhere',
   },
@@ -169,7 +169,7 @@ function SkillCard({ card }: { card: Row }) {
         as="h2"
         variant="body-medium"
         weight="bold"
-        className={classes.name}
+        className={classes.unbroken}
       >
         {card.name}
       </Text>
@@ -186,7 +186,11 @@ function SkillCard({ card }: { card: Row }) {
       )}
       <TagList tags={card.tags} max={ROW_TAGS_MAX} />
       <div className={classes.footer}>
-        <Text variant="body-x-small" color="secondary">
+        <Text
+          variant="body-x-small"
+          color="secondary"
+          className={classes.unbroken}
+        >
           {card.source}
         </Text>
         {card.usedBy && (
