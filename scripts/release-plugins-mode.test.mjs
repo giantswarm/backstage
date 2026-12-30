@@ -143,7 +143,7 @@ describe('the workflow', () => {
       /^ {8}if: steps\.decide\.outputs\.mode == 'publish'$/m.test(step),
     );
     assert.equal(publishStep.length, 1);
-    for (const needed of [/ yarn release:publish$/m, /secrets\.NPM_TOKEN/]) {
+    for (const needed of [/yarn release:publish/, /secrets\.NPM_TOKEN/]) {
       assert.deepEqual(
         steps.filter(step => needed.test(step)),
         publishStep,
