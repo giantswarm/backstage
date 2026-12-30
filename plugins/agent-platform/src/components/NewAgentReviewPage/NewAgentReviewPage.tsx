@@ -580,6 +580,7 @@ function CreateAgentReview() {
           installation={state.installation!}
           skills={spec.skills}
           plugins={spec.plugins}
+          namespace={namespace}
         />
 
         {/* What decides whether Create is offered, in sight: the check is

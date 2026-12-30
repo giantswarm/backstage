@@ -194,6 +194,16 @@ const infoOf = (installation: string, managed: string[]): AgentManagerInfo => ({
   harness: { name: FIXTURE_HARNESS },
   muster: { url: `https://muster.${installation}.example.com/mcp` },
   skillsRepositories: [],
+  // The platform namespace only: an organization's agent needs its own.
+  skillsGitHosts: [
+    {
+      host: 'gitlab.example.com',
+      namespace: FIXTURE_PLATFORM_NAMESPACE,
+      secretName: 'gitlab-skills',
+      state: 'ok',
+      expiresAt: '2027-06-30',
+    },
+  ],
 });
 
 /** A tool's arguments without `organization` and `namespace`, and the namespace found. */

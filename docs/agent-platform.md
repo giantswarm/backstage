@@ -298,6 +298,14 @@ raw HTML or remote images, and only when the portal can read the file. The
 Used by tab lists the agents as the connector page does, and marks an agent
 that pins an older commit.
 
+Where skill-manager answers, the catalog leaves out the private repositories
+the person cannot read. The Skills tab and the wizard's Skills step then say
+that some are hidden, never which. If the person has not connected the Git host
+yet, **Connect** opens skill-manager's sign-in for it and lists what it shows.
+An agent fetches a private skill itself: from github.com with the
+installation's credential, from any other host only with a credential of its
+own, which the wizard warns about and cannot set.
+
 - **Add skill** and **Edit** open a pull request against the skill's
   repository, authored as the person with their own GitHub account (connected
   once through muster if needed). Nothing changes until it is merged. Both
@@ -2272,6 +2280,9 @@ names its own `gitAuthSecretName`, so the wizard asks for nothing: with a
 private skill picked, the Skills step and the review name the credential the
 agent fetches it with, and warn without blocking when the installation has
 none or its token failed to refresh (`PrivateSkillsNote`, `lib/privateSkills.ts`).
+On any other Git host the credential is the installation's for that host in the
+agent's namespace (`get_info.skillsGitHosts`, whose `state` and `message` say
+when its token is rejected), else the agent's own, which the wizard cannot set.
 Edit and Update skills send no `gitAuthSecretName`, so the agent keeps its
 credential. On the agent's page, a `ResolvedRefs=False` naming a Secret of the
 agent's skill `credentialRef`s reads as the credential Secret missing (the

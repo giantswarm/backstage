@@ -16,7 +16,11 @@ import {
   type SkillSource,
 } from '../lib/skillRepositories';
 import type { DiscoveredPlugin } from '../lib/plugins';
-import { catalogFromSkillManager, unreachableError } from '../lib/skillManager';
+import {
+  catalogFromSkillManager,
+  unreachableError,
+  type WithheldSkills,
+} from '../lib/skillManager';
 import { useSkillSource } from './useSkillSource';
 
 export type SkillCatalog = {
@@ -36,6 +40,8 @@ export type SkillCatalog = {
   failureMessages?: Record<string, string>;
   /** True when a repo's listing was capped, so some skills may be missing. */
   truncated: boolean;
+  /** The private repositories left out of the catalog, if any. */
+  withheld?: WithheldSkills;
   /**
    * Each source gs-backend read, in configuration order, as it describes
    * it: whether Add skill can target it, and where it scans. Absent where
@@ -43,7 +49,7 @@ export type SkillCatalog = {
    */
   sources?: SkillSource[];
   /**
-   * The repositories GitHub reports private, by canonical URL
+   * The repositories their Git host reports private, by canonical URL
    * (`canonicalRepoUrl`): only their collaborators read them, and an agent
    * fetches their skills only with a credential.
    */
@@ -58,6 +64,17 @@ export type SkillCatalog = {
 };
 
 const NO_REPOSITORIES: ReadonlySet<string> = new Set();
+
+/** The cached `list_skills` answer of an installation's skill-manager. */
+export function skillManagerListingQueryKey(installation: string) {
+  return [
+    'agent-platform',
+    'skill-manager',
+    'skills',
+    installation,
+    'json-v1',
+  ] as const;
+}
 
 /** The catalog while its source is unknown or cannot be asked. */
 function emptyCatalog(error: Error | null, isLoading: boolean): SkillCatalog {
@@ -87,13 +104,9 @@ function emptyCatalog(error: Error | null, isLoading: boolean): SkillCatalog {
 export function useSkillCatalog(installation?: string): SkillCatalog {
   const source = useSkillSource(installation);
   const skillManager = useQuery({
-    queryKey: [
-      'agent-platform',
-      'skill-manager',
-      'skills',
+    queryKey: skillManagerListingQueryKey(
       source.kind === 'skill-manager' ? source.installation : '',
-      'json-v1',
-    ],
+    ),
     enabled: source.kind === 'skill-manager',
     queryFn: async () =>
       source.kind === 'skill-manager'
@@ -123,6 +136,7 @@ export function useSkillCatalog(installation?: string): SkillCatalog {
     failedRepositories: data?.failedRepositories ?? [],
     failureMessages: data?.failureMessages ?? {},
     truncated: data?.truncated ?? false,
+    ...(data?.withheld ? { withheld: data.withheld } : {}),
     privateRepositories: data?.privateRepositories ?? NO_REPOSITORIES,
     proposalTargets: data?.proposalTargets ?? [],
     unproposableRepositories: [],

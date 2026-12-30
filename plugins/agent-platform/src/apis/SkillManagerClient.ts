@@ -1,4 +1,7 @@
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
+import type {
+  MusterApi,
+  MusterCallOptions,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   callManagerTool,
@@ -23,7 +26,7 @@ const SKILL_MANAGER_ERRORS: ManagerErrors = {
  * skill-manager's tools on one installation, called as the signed-in person
  * through the installation's muster: the portal knows skill-manager only as
  * `x_skill-manager_<tool>`. A private repository is listed and read only for
- * a person whose GitHub login can read it.
+ * a person whose own login at its Git host can read it.
  */
 export class SkillManagerClient {
   constructor(
@@ -34,6 +37,7 @@ export class SkillManagerClient {
   private call<T>(
     tool: SkillManagerTool,
     args: Record<string, unknown>,
+    options?: MusterCallOptions,
   ): Promise<T> {
     return callManagerTool<T>(
       this.musterApi,
@@ -41,6 +45,7 @@ export class SkillManagerClient {
       skillManagerToolName(tool),
       args,
       SKILL_MANAGER_ERRORS,
+      options,
     );
   }
 
@@ -54,6 +59,20 @@ export class SkillManagerClient {
 
   listSkills(): Promise<SkillManagerListing> {
     return this.call<SkillManagerListing>(SKILL_MANAGER_TOOLS.listSkills, {});
+  }
+
+  /**
+   * The listing once the person connected the Git host whose private
+   * repositories it leaves out: skill-manager asks them on a page of its own.
+   * Only for a click of theirs. With several hosts to connect, one is asked
+   * for per call.
+   */
+  connectAndListSkills(): Promise<SkillManagerListing> {
+    return this.call<SkillManagerListing>(
+      SKILL_MANAGER_TOOLS.listSkills,
+      { connect: true },
+      { urlElicitation: true },
+    );
   }
 
   getSkill(skill: {
