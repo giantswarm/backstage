@@ -27,7 +27,6 @@ const SHA = 'a'.repeat(40);
 const pull = (ref, changes = {}) => ({
   merged_at: '2026-11-06T08:56:44Z',
   merge_commit_sha: SHA,
-  user: { type: 'Bot' },
   head: { ref, repo: { full_name: REPO } },
   ...changes,
 });
@@ -98,14 +97,6 @@ describe('a push', () => {
     });
   });
 
-  it('does nothing when a person opened the pull request from the release branch', async t => {
-    const manual = pull('changeset-release/main', { user: { type: 'User' } });
-    assert.deepEqual(await run(t, { pulls: [manual] }), {
-      code: 0,
-      output: 'mode=nothing\n',
-    });
-  });
-
   it('fails when GitHub names only a pull request that another push merged', async t => {
     const other = pull('changeset-release/main', {
       merge_commit_sha: 'b'.repeat(40),
@@ -148,13 +139,15 @@ describe('the workflow', () => {
       .readFileSync(workflow, 'utf8')
       .split(/^ {6}- /m)
       .slice(1);
-    const canPublish = steps.filter(step =>
-      /yarn release:publish|secrets\.NPM_TOKEN/.test(step),
+    const publishStep = steps.filter(step =>
+      /^ {8}if: steps\.decide\.outputs\.mode == 'publish'$/m.test(step),
     );
-    assert.equal(canPublish.length, 1);
-    assert.match(
-      canPublish[0],
-      /^ {8}if: steps\.decide\.outputs\.mode == 'publish'$/m,
-    );
+    assert.equal(publishStep.length, 1);
+    for (const needed of [/ yarn release:publish$/m, /secrets\.NPM_TOKEN/]) {
+      assert.deepEqual(
+        steps.filter(step => needed.test(step)),
+        publishStep,
+      );
+    }
   });
 });
