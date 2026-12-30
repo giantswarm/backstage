@@ -1,5 +1,87 @@
 # @giantswarm/backstage-plugin-flux-react
 
+## 0.15.2
+
+### Patch Changes
+
+- d29861d: The launch icon of a link or button that opens a new tab stays on the line of its text's last word instead of wrapping onto a line of its own (`ExternalLink`, `ExternalButtonLink`, `NewTabLabel`, through the new `WithNewTabHint`). flux-react's `useGitOpsSource` also returns the Kustomization and GitRepository it read, as `resources`.
+- d29861d: Where `gs.features.platformSection.enabled` is set, each row of the Platform section's clusters list opens the cluster's page at `/platform/clusters/<installation>/<namespace>/<name>`: its state, facts and tool links, and an Overview tab with its release and Kubernetes version, friendly labels and annotations, GitOps source, login command and technical details. The gs plugin exports `PlatformClusterRoute`, `PlatformLinksProvider` and the `PlatformLinks` type; the classic cluster page's readers take an address (`useCluster`, `ClusterProvider`), unchanged in what they read. The fixture clusters have an App each and, for the GitOps-managed ones, a Flux Kustomization and GitRepository. Coming back from a cluster's page, the list is as it was left, without reading the clusters again. The Flux resources table keeps its Source Cluster, Target Cluster and Status Details headers on one line. kubernetes-react's `ControlPlane` has `getReplicas()`.
+- Updated dependencies [c0b2e02]
+- Updated dependencies [bd5f42a]
+- Updated dependencies [f100bad]
+- Updated dependencies [d553603]
+- Updated dependencies [77d1c12]
+- Updated dependencies [77d1c12]
+- Updated dependencies [5d16007]
+- Updated dependencies [28ffdfe]
+- Updated dependencies [2f03302]
+- Updated dependencies [c74bb35]
+- Updated dependencies [6624da6]
+- Updated dependencies [dfc4bdf]
+- Updated dependencies [01a63aa]
+- Updated dependencies [d0f4197]
+- Updated dependencies [7afecae]
+- Updated dependencies [0f3570e]
+- Updated dependencies [b06949e]
+- Updated dependencies [2362ef5]
+- Updated dependencies [19d820a]
+- Updated dependencies [dbd826c]
+- Updated dependencies [21927b0]
+- Updated dependencies [2f03302]
+- Updated dependencies [168ca66]
+- Updated dependencies [c775cfb]
+- Updated dependencies [cefb9d4]
+- Updated dependencies [e8c5832]
+- Updated dependencies [3b4a31f]
+- Updated dependencies [a673e4c]
+- Updated dependencies [057b19d]
+- Updated dependencies [7d735e1]
+- Updated dependencies [699c7f8]
+- Updated dependencies [0ab4ecd]
+- Updated dependencies [269c67b]
+- Updated dependencies [a7ecd9d]
+- Updated dependencies [e36a91c]
+- Updated dependencies [b76a24c]
+- Updated dependencies [7befd90]
+- Updated dependencies [5dac044]
+- Updated dependencies [4921d31]
+- Updated dependencies [fbf161e]
+- Updated dependencies [d29861d]
+- Updated dependencies [2b04f75]
+- Updated dependencies [4988051]
+- Updated dependencies [55a7ba6]
+- Updated dependencies [172b3de]
+- Updated dependencies [daa939d]
+- Updated dependencies [164b2e4]
+- Updated dependencies [8949a13]
+- Updated dependencies [d29861d]
+- Updated dependencies [9d415e8]
+- Updated dependencies [c65ee7b]
+- Updated dependencies [3627dfd]
+- Updated dependencies [7e12f91]
+- Updated dependencies [b905271]
+- Updated dependencies [6d4ec97]
+- Updated dependencies [671372c]
+- Updated dependencies [a5971c9]
+- Updated dependencies [129b0af]
+- Updated dependencies [42adcd6]
+- Updated dependencies [c7a9a5d]
+- Updated dependencies [8a0680a]
+- Updated dependencies [7d5a160]
+- Updated dependencies [f5615a0]
+- Updated dependencies [f1e56fe]
+- Updated dependencies [21927b0]
+- Updated dependencies [21927b0]
+- Updated dependencies [2c1d5dd]
+- Updated dependencies [c514d90]
+- Updated dependencies [35f1cdd]
+- Updated dependencies [c837c1f]
+- Updated dependencies [249a84a]
+  - @giantswarm/backstage-plugin-kubernetes-react@2.0.0
+  - @giantswarm/backstage-plugin-ui-react@0.11.0
+  - @giantswarm/backstage-plugin-ai-chat-react@0.6.1
+  - @giantswarm/backstage-plugin-gs-react@0.2.0
+
 ## 0.15.1
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@giantswarm/backstage-plugin-muster-react",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "Apache-2.0",
   "description": "Web library of the muster gateway client: the muster API ref and client, server availability, sign-in, polling, the shared components and the plumbing of calls to manager MCP servers through muster",
   "main": "src/index.ts",
