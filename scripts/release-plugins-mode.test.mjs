@@ -94,12 +94,11 @@ describe('a push', () => {
     });
   });
 
-  it('fails when GitHub names only a pull request that this push did not merge', async t => {
-    const open = pull('changeset-release/main', {
-      merged_at: null,
+  it('fails when GitHub names only a pull request that another push merged', async t => {
+    const other = pull('changeset-release/main', {
       merge_commit_sha: 'b'.repeat(40),
     });
-    assert.deepEqual(await run(t, { pulls: [open] }), { code: 1, output: '' });
+    assert.deepEqual(await run(t, { pulls: [other] }), { code: 1, output: '' });
   });
 
   it('fails when GitHub answers with an error', async t => {
