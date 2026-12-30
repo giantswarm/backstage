@@ -68,10 +68,13 @@ async function decide() {
     }
     return 'version';
   }
-  const { head } = await mergedPullRequest();
-  // A fork can have a branch with the same name.
+  const { head, user } = await mergedPullRequest();
+  // A fork can have a branch with the same name, and a person can open a pull
+  // request from the release branch. The type and not the name of the author: a
+  // renamed release bot must still publish.
   return head.ref === RELEASE_BRANCH &&
-    head.repo?.full_name === GITHUB_REPOSITORY
+    head.repo?.full_name === GITHUB_REPOSITORY &&
+    user.type === 'Bot'
     ? 'publish'
     : 'nothing';
 }

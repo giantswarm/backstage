@@ -18,12 +18,16 @@ import { fileURLToPath } from 'node:url';
 const script = fileURLToPath(
   new URL('./release-plugins-mode.mjs', import.meta.url),
 );
+const workflow = fileURLToPath(
+  new URL('../.github/workflows/release-plugins.yaml', import.meta.url),
+);
 const REPO = 'giantswarm/backstage';
 const SHA = 'a'.repeat(40);
 
 const pull = (ref, changes = {}) => ({
   merged_at: '2026-11-06T08:56:44Z',
   merge_commit_sha: SHA,
+  user: { type: 'Bot' },
   head: { ref, repo: { full_name: REPO } },
   ...changes,
 });
@@ -94,6 +98,14 @@ describe('a push', () => {
     });
   });
 
+  it('does nothing when a person opened the pull request from the release branch', async t => {
+    const manual = pull('changeset-release/main', { user: { type: 'User' } });
+    assert.deepEqual(await run(t, { pulls: [manual] }), {
+      code: 0,
+      output: 'mode=nothing\n',
+    });
+  });
+
   it('fails when GitHub names only a pull request that another push merged', async t => {
     const other = pull('changeset-release/main', {
       merge_commit_sha: 'b'.repeat(40),
@@ -124,6 +136,25 @@ describe('a manual start', () => {
         GITHUB_REF: 'refs/heads/topic',
       }),
       { code: 1, output: '' },
+    );
+  });
+});
+
+describe('the workflow', () => {
+  // The version step has a publish-script too, which the action runs when no
+  // changeset is pending.
+  it('gives the publish command and the npm token to the publish step only', () => {
+    const steps = fs
+      .readFileSync(workflow, 'utf8')
+      .split(/^ {6}- /m)
+      .slice(1);
+    const canPublish = steps.filter(step =>
+      /yarn release:publish|secrets\.NPM_TOKEN/.test(step),
+    );
+    assert.equal(canPublish.length, 1);
+    assert.match(
+      canPublish[0],
+      /^ {8}if: steps\.decide\.outputs\.mode == 'publish'$/m,
     );
   });
 });
