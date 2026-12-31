@@ -11,12 +11,12 @@ import {
 } from '@giantswarm/backstage-plugin-gs-react';
 import type { LlmUsage } from '../../../lib/llmUsage';
 import {
-  formatMoney,
   formatTokens,
   isConvertedCurrency,
   USD,
   type Currency,
 } from '../../../lib/formatNumbers';
+import { CostFigure } from '../../CostFigure';
 
 export type UsageKpiSessions = {
   /**
@@ -95,7 +95,7 @@ export function UsageKpiTiles({
             ? `Shows what the gateway priced every model call at over ${windowNote}, converted from USD at this environment's configured rate. It is an estimate, not an invoice.`
             : `Sums the gateway's price for every model call over ${windowNote}. Models missing from its catalogue add nothing.`
         }
-        value={formatMoney(totals.costUsd, currency)}
+        value={<CostFigure usd={totals.costUsd} currency={currency} />}
         sub={
           costHref ? (
             <>

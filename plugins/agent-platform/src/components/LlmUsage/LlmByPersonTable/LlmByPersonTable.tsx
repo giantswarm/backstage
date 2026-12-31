@@ -9,12 +9,12 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 import type { LlmPersonRow } from '../../../lib/llmUsage';
 import {
-  formatMoney,
   formatPercent,
   formatTokens,
   USD,
   type Currency,
 } from '../../../lib/formatNumbers';
+import { CostFigure } from '../../CostFigure';
 import { sortUsageRows } from '../../AgentUsageSection/helpers';
 import { UsageCard } from '../UsageCard';
 import { NameCell } from '../NameCell';
@@ -95,7 +95,7 @@ export function LlmByPersonTable({
         cell: row => (
           <Cell>
             <DataBar
-              label={formatMoney(row.costUsd, currency)}
+              label={<CostFigure usd={row.costUsd} currency={currency} />}
               value={row.costUsd}
               max={max.cost}
               color={colorFor('cost')}

@@ -10,12 +10,12 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 import type { LlmModelRow } from '../../../lib/llmUsage';
 import {
-  formatMoney,
   formatTokens,
   isConvertedCurrency,
   USD,
   type Currency,
 } from '../../../lib/formatNumbers';
+import { CostFigure } from '../../CostFigure';
 import { sortUsageRows } from '../../AgentUsageSection/helpers';
 import { UsageCard } from '../UsageCard';
 import { NameCell } from '../NameCell';
@@ -134,7 +134,7 @@ export function LlmByModelTable({
         cell: row => (
           <Cell>
             <DataBar
-              label={formatMoney(row.costUsd, currency)}
+              label={<CostFigure usd={row.costUsd} currency={currency} />}
               value={row.costUsd}
               max={max.cost}
               color={colorFor('cost')}
@@ -152,7 +152,7 @@ export function LlmByModelTable({
         cell: row => (
           <Cell>
             <DataBar
-              label={formatMoney(row.usdPerMillion, currency)}
+              label={<CostFigure usd={row.usdPerMillion} currency={currency} />}
               value={row.usdPerMillion}
               max={max.ratio}
               color={colorFor('ratio')}

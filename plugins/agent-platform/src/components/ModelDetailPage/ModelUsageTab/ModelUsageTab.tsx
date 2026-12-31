@@ -11,11 +11,8 @@ import {
   lastDaysNoun,
 } from '@giantswarm/backstage-plugin-gs-react';
 
-import {
-  formatMoney,
-  formatTokens,
-  useCurrency,
-} from '../../../lib/formatNumbers';
+import { formatTokens, useCurrency } from '../../../lib/formatNumbers';
+import { CostFigure } from '../../CostFigure';
 import { CostPerDayCard } from '../../LlmUsage';
 import { MODEL_USAGE_WINDOW_DAYS, type ModelUsage } from '../useModelUsage';
 
@@ -77,9 +74,14 @@ export function ModelUsageTab({
         <Stat
           variant="tile"
           label="Spend"
-          hint="Shows the gateway's price for calls to this model. A model missing from its catalogue shows —."
-          // No calls is zero spend; calls without a price are "—".
-          value={formatMoney(slice.calls === 0 ? 0 : slice.costUsd, currency)}
+          hint="Shows the gateway's price for calls to this model. A model missing from its catalogue shows N/A."
+          // No calls is zero spend; calls without a price are unknown.
+          value={
+            <CostFigure
+              usd={slice.calls === 0 ? 0 : slice.costUsd}
+              currency={currency}
+            />
+          }
           sub={sub}
         />
         <Stat

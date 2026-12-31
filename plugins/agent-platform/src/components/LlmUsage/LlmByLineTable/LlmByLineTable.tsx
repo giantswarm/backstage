@@ -8,12 +8,12 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 import type { LlmUsageLine, LlmUsageLineKind } from '../../../lib/llmUsage';
 import {
-  formatMoney,
   formatPercent,
   formatTokens,
   USD,
   type Currency,
 } from '../../../lib/formatNumbers';
+import { CostFigure } from '../../CostFigure';
 import type { PublicOwner } from '../../../lib/publicNamespaces';
 import { PublicBadge } from '../../PublicBadge';
 import { UsageCard } from '../UsageCard';
@@ -126,7 +126,7 @@ export function LlmByLineTable({
         cell: line => (
           <Cell>
             <DataBar
-              label={formatMoney(line.costUsd, currency)}
+              label={<CostFigure usd={line.costUsd} currency={currency} />}
               value={line.costUsd}
               max={max.cost}
               color={colorFor('cost')}

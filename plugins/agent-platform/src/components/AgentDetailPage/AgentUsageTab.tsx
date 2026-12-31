@@ -16,12 +16,8 @@ import {
 
 import { useLlmUsage } from '../../hooks/useLlmUsage';
 import { useSessionUsage } from '../../hooks/useSessionUsage';
-import {
-  formatMoney,
-  formatTokens,
-  formatUsd,
-  useCurrency,
-} from '../../lib/formatNumbers';
+import { formatTokens, formatUsd, useCurrency } from '../../lib/formatNumbers';
+import { CostFigure } from '../CostFigure';
 import { usageCostRouteRef } from '../../routes';
 import { AgentsDataProvider } from '../AgentsDataProvider';
 import { ModelConfigsProvider } from '../ModelConfigsProvider';
@@ -93,11 +89,12 @@ function AgentUsageContent({
               label="Spend"
               hint="Shows the gateway's price for every user's calls to this agent's model. Models missing from its catalogue add nothing."
               // No row is no calls, which is zero spend; a row without a
-              // cost is a model the catalogue cannot price, which is "—".
+              // cost is a model the catalogue cannot price, which is unknown.
               value={
-                gatewayRow
-                  ? formatMoney(gatewayRow.costUsd, currency)
-                  : formatMoney(0, currency)
+                <CostFigure
+                  usd={gatewayRow ? gatewayRow.costUsd : 0}
+                  currency={currency}
+                />
               }
               sub="every user's"
             />

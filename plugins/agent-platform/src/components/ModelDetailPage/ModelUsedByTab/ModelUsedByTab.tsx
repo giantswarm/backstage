@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Text } from '@backstage/ui';
 
 import { formatMoney, useCurrency } from '../../../lib/formatNumbers';
+import { UNKNOWN_COST_REASON } from '../../CostFigure';
 import type { AgentRow } from '../../AgentsDataProvider';
 import { type AgentUsage, AgentUsageList } from '../../AgentUsageList';
 import { MODEL_USAGE_WINDOW_DAYS, type ModelUsage } from '../useModelUsage';
@@ -41,13 +42,12 @@ export function ModelUsedByTab({
         const spent = slice.byAgent.get(
           `${row.namespace}/${row.technicalName}`,
         );
-        // No calls is zero spend; calls without a price are "—".
+        // No calls is zero spend; calls without a price are unknown.
+        const usd = !spent || spent.calls === 0 ? 0 : spent.costUsd;
         return {
           row,
-          detail: formatMoney(
-            !spent || spent.calls === 0 ? 0 : spent.costUsd,
-            currency,
-          ),
+          detail: formatMoney(usd, currency),
+          detailTitle: usd === undefined ? UNKNOWN_COST_REASON : undefined,
         };
       }),
     [using, slice, currency],
