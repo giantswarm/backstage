@@ -15,7 +15,7 @@ import {
   USD,
   type Currency,
 } from '../../../lib/formatNumbers';
-import { CostFigure } from '../../CostFigure';
+import { CostValue } from '../../CostValue';
 import { sortUsageRows } from '../../AgentUsageSection/helpers';
 import { UsageCard } from '../UsageCard';
 import { NameCell } from '../NameCell';
@@ -134,7 +134,7 @@ export function LlmByModelTable({
         cell: row => (
           <Cell>
             <DataBar
-              label={<CostFigure usd={row.costUsd} currency={currency} />}
+              label={<CostValue usd={row.costUsd} currency={currency} />}
               value={row.costUsd}
               max={max.cost}
               color={colorFor('cost')}
@@ -152,7 +152,7 @@ export function LlmByModelTable({
         cell: row => (
           <Cell>
             <DataBar
-              label={<CostFigure usd={row.usdPerMillion} currency={currency} />}
+              label={<CostValue usd={row.usdPerMillion} currency={currency} />}
               value={row.usdPerMillion}
               max={max.ratio}
               color={colorFor('ratio')}

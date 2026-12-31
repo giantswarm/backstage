@@ -12,7 +12,7 @@ import {
 } from '@giantswarm/backstage-plugin-gs-react';
 
 import { formatTokens, useCurrency } from '../../../lib/formatNumbers';
-import { CostFigure } from '../../CostFigure';
+import { CostValue } from '../../CostValue';
 import { CostPerDayCard } from '../../LlmUsage';
 import { MODEL_USAGE_WINDOW_DAYS, type ModelUsage } from '../useModelUsage';
 
@@ -77,7 +77,7 @@ export function ModelUsageTab({
           hint="Shows the gateway's price for calls to this model. A model missing from its catalogue shows N/A."
           // No calls is zero spend; calls without a price are unknown.
           value={
-            <CostFigure
+            <CostValue
               usd={slice.calls === 0 ? 0 : slice.costUsd}
               currency={currency}
             />

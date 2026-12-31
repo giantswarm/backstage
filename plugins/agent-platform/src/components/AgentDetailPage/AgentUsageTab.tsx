@@ -17,7 +17,7 @@ import {
 import { useLlmUsage } from '../../hooks/useLlmUsage';
 import { useSessionUsage } from '../../hooks/useSessionUsage';
 import { formatTokens, formatUsd, useCurrency } from '../../lib/formatNumbers';
-import { CostFigure } from '../CostFigure';
+import { CostValue } from '../CostValue';
 import { usageCostRouteRef } from '../../routes';
 import { AgentsDataProvider } from '../AgentsDataProvider';
 import { ModelConfigsProvider } from '../ModelConfigsProvider';
@@ -91,7 +91,7 @@ function AgentUsageContent({
               // No row is no calls, which is zero spend; a row without a
               // cost is a model the catalogue cannot price, which is unknown.
               value={
-                <CostFigure
+                <CostValue
                   usd={gatewayRow ? gatewayRow.costUsd : 0}
                   currency={currency}
                 />

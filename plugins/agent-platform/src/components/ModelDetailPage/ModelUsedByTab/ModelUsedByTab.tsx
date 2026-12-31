@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Text } from '@backstage/ui';
 
 import { formatMoney, useCurrency } from '../../../lib/formatNumbers';
-import { UNKNOWN_COST_REASON } from '../../CostFigure';
+import { UNPRICED_REASON } from '../../CostValue';
 import type { AgentRow } from '../../AgentsDataProvider';
 import { type AgentUsage, AgentUsageList } from '../../AgentUsageList';
 import { MODEL_USAGE_WINDOW_DAYS, type ModelUsage } from '../useModelUsage';
@@ -47,7 +47,7 @@ export function ModelUsedByTab({
         return {
           row,
           detail: formatMoney(usd, currency),
-          detailTitle: usd === undefined ? UNKNOWN_COST_REASON : undefined,
+          detailTitle: usd === undefined ? UNPRICED_REASON : undefined,
         };
       }),
     [using, slice, currency],

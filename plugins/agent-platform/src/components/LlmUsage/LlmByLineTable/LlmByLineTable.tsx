@@ -13,7 +13,7 @@ import {
   USD,
   type Currency,
 } from '../../../lib/formatNumbers';
-import { CostFigure } from '../../CostFigure';
+import { CostValue } from '../../CostValue';
 import type { PublicOwner } from '../../../lib/publicNamespaces';
 import { PublicBadge } from '../../PublicBadge';
 import { UsageCard } from '../UsageCard';
@@ -126,7 +126,7 @@ export function LlmByLineTable({
         cell: line => (
           <Cell>
             <DataBar
-              label={<CostFigure usd={line.costUsd} currency={currency} />}
+              label={<CostValue usd={line.costUsd} currency={currency} />}
               value={line.costUsd}
               max={max.cost}
               color={colorFor('cost')}

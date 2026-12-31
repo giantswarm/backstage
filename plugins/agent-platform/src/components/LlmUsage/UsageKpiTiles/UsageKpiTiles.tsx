@@ -16,7 +16,7 @@ import {
   USD,
   type Currency,
 } from '../../../lib/formatNumbers';
-import { CostFigure } from '../../CostFigure';
+import { CostValue } from '../../CostValue';
 
 export type UsageKpiSessions = {
   /**
@@ -95,7 +95,7 @@ export function UsageKpiTiles({
             ? `Shows what the gateway priced every model call at over ${windowNote}, converted from USD at this environment's configured rate. It is an estimate, not an invoice.`
             : `Sums the gateway's price for every model call over ${windowNote}. Models missing from its catalogue add nothing.`
         }
-        value={<CostFigure usd={totals.costUsd} currency={currency} />}
+        value={<CostValue usd={totals.costUsd} currency={currency} />}
         sub={
           costHref ? (
             <>
