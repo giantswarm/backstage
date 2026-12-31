@@ -13,12 +13,12 @@ import {
 } from '@giantswarm/backstage-plugin-gs-react';
 import { spendChangePct } from '../../../lib/usageKpis';
 import {
-  formatMoney,
   formatPercent,
   isConvertedCurrency,
   USD,
   type Currency,
 } from '../../../lib/formatNumbers';
+import { CostValue } from '../../CostValue';
 
 export type CostKpiTilesProps = {
   usage: LlmUsage;
@@ -89,7 +89,7 @@ export function CostKpiTiles({
             ? `Shows what the gateway priced every model call at over ${windowNote}, converted from USD at this environment's configured rate. It is an estimate, not an invoice. ${deltaNote}`
             : `Sums the gateway's price for every model call over ${windowNote}. Models missing from its catalogue add nothing. ${deltaNote}`
         }
-        value={formatMoney(totals.costUsd, currency)}
+        value={<CostValue usd={totals.costUsd} currency={currency} />}
         beside={deltaLabel && <StatDelta>{deltaLabel}</StatDelta>}
         sub="Every user's model calls, as the gateway priced them."
       />
@@ -97,7 +97,7 @@ export function CostKpiTiles({
         variant="tile"
         label={converted ? 'Blended cost/1M tokens' : 'Blended $/1M tokens'}
         hint="Shows spend per million tokens. It is a blend, not a list price: cache reads count as tokens, so heavy caching pushes it below a model's headline rate."
-        value={formatMoney(totals.usdPerMillion, currency)}
+        value={<CostValue usd={totals.usdPerMillion} currency={currency} />}
         sub="across every model"
       />
       {/* Untoned: a low cache-read share is worth knowing but is not a fault —

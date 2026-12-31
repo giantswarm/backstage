@@ -99,9 +99,12 @@ function resolveCurrency(currency: Currency | undefined): ResolvedCurrency {
   return symbol ? { symbol, usdRate: rate, converted: true } : usd;
 }
 
+/** An unpriced cost, in letters: a dash beside a control reads as a minus. */
+export const UNPRICED = 'N/A';
+
 /**
- * Format an estimated cost, given in USD, in `currency`, or `—` when there is
- * nothing to price.
+ * Format an estimated cost, given in USD, in `currency`, or
+ * {@link UNPRICED} when there is nothing to price.
  *
  * `undefined` means **no rate could be derived** — every model in the window
  * was missing from the gateway's price catalogue — which is a different fact
@@ -126,7 +129,7 @@ export function formatMoney(
   { cents = false }: { cents?: boolean } = {},
 ): string {
   if (usd === undefined || !Number.isFinite(usd)) {
-    return '—';
+    return UNPRICED;
   }
   const { symbol, usdRate } = resolveCurrency(currency);
   const value = usd * usdRate;

@@ -70,7 +70,7 @@ describe('LlmByModelTable', () => {
     expect(renderedOrder()).toEqual(['tokens', 'model']);
   });
 
-  it('shows an em dash for a ratio that could not be derived', () => {
+  it('shows no figure for a cost or a ratio that could not be derived', () => {
     render(
       <LlmByModelTable
         rows={[
@@ -85,8 +85,9 @@ describe('LlmByModelTable', () => {
       />,
     );
 
-    // Cost, $/1M and average tokens per call.
-    expect(screen.getAllByText('—')).toHaveLength(3);
+    // Cost and $/1M, then average tokens per call.
+    expect(screen.getAllByText('N/A')).toHaveLength(2);
+    expect(screen.getByText('—')).toBeInTheDocument();
   });
 
   it('renders the empty message with no rows', () => {

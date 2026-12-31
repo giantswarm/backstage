@@ -10,12 +10,12 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 import type { LlmOrganizationRow } from '../../../lib/llmUsage';
 import {
-  formatMoney,
   formatPercent,
   formatTokens,
   USD,
   type Currency,
 } from '../../../lib/formatNumbers';
+import { CostValue } from '../../CostValue';
 import { sortUsageRows } from '../../AgentUsageSection/helpers';
 import { UsageCard } from '../UsageCard';
 import { NameCell } from '../NameCell';
@@ -128,7 +128,7 @@ export function LlmByOrganizationTable({
         cell: row => (
           <Cell>
             <DataBar
-              label={formatMoney(row.costUsd, currency)}
+              label={<CostValue usd={row.costUsd} currency={currency} />}
               value={row.costUsd}
               max={max.cost}
               color={colorFor('cost')}

@@ -164,11 +164,12 @@ describe('LlmByAgentTable', () => {
       />,
     );
 
-    // Two em dashes: the cost and its share. Neither may read as `$0.00` or
+    // The cost and its share. Neither may read as `$0.00` or
     // `0%` — the gateway records nothing for a model it cannot price, so a
     // zero there would assert the agent is free rather than uncounted. This is
     // the one case where a *measured* cost column still has nothing to show.
-    expect(screen.getAllByText('—')).toHaveLength(2);
+    expect(screen.getByText('N/A')).toBeInTheDocument();
+    expect(screen.getByText('—')).toBeInTheDocument();
   });
 
   it('scales each column to its own maximum', () => {
