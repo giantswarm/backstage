@@ -13,12 +13,20 @@ export const LAST_RUNS_WINDOW = 500;
 
 /** A workflow's last run as the Last run filter buckets it. */
 export type LastRunState =
-  'failed' | 'running' | 'succeeded' | 'never' | 'not-recent';
+  | 'failed'
+  | 'running'
+  | 'waiting'
+  | 'succeeded'
+  | 'cancelled'
+  | 'never'
+  | 'not-recent';
 
 export const LAST_RUN_LABELS: Record<LastRunState, string> = {
   failed: 'Failed',
   running: 'Running',
+  waiting: 'Waiting',
   succeeded: 'Succeeded',
+  cancelled: 'Cancelled',
   never: 'Not run yet',
   'not-recent': 'No recent run',
 };
@@ -26,7 +34,9 @@ export const LAST_RUN_LABELS: Record<LastRunState, string> = {
 export const LAST_RUN_ORDER: readonly LastRunState[] = [
   'failed',
   'running',
+  'waiting',
   'succeeded',
+  'cancelled',
   'never',
   'not-recent',
 ];
@@ -34,7 +44,11 @@ export const LAST_RUN_ORDER: readonly LastRunState[] = [
 const STATUS_STATE: Partial<Record<WorkflowExecutionStatus, LastRunState>> = {
   failed: 'failed',
   inprogress: 'running',
+  // Neither runs a step now: one waits its turn, the other for an event.
+  queued: 'waiting',
+  waiting: 'waiting',
   completed: 'succeeded',
+  cancelled: 'cancelled',
 };
 
 /**

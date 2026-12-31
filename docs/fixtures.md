@@ -212,7 +212,10 @@ tools, each described with its input schema; toolsets resolved within the
 catalogue (`filter_tools` with `toolset`) and the presets, the built-in ones
 and the installation's own; the workflows (with a category, tags and GitOps
 provenance in turn, as `buildWorkflows` gives them), their executions with
-their steps and their run statistics; and MCP usage and tool latency over any window,
+their steps and their run statistics (`fennel`'s muster is a muster 6, the
+others' a muster 5: its workflows also have a waiting run, a dry run, a
+cancelled and a queued one, and a list of its runs gives no total when there
+are more than it asked for); and MCP usage and tool latency over any window,
 narrowed to some connectors or one tool. A connector's tools are named after
 its tool prefix, or its name without one, and derived from it
 (`connectorToolsOf`), so every read names the same ones. The tools of the
@@ -1229,7 +1232,9 @@ cluster, the environment's; creating; deleting; GPU; Azure; through GitOps or
 by hand), then its Kubernetes version past its end of life, a Karpenter pool,
 a node not ready and a Gateways tab of older bundles, where it has them. A
 workflow's runs are no item of the index: every workflow has one of each
-outcome, under its Usage tab. An organization's note follows its state and,
+outcome, under its Usage tab, and the last runs of `fennel`'s `vetch-aster`,
+`rush-nettle` and `burdock-thistle` are a waiting one, a dry run and a
+cancelled one. An organization's note follows its state and,
 while ready, the person's role in it, and the one whose Flux labels
 agent-manager's fixture cannot confirm (`FixtureOrganization.seeded`) says
 so; on the unreachable installation every

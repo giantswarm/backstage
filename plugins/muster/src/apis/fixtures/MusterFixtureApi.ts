@@ -7,6 +7,7 @@ import {
   fixtureDataSet,
   fixtureScenario,
   isUnreachableInstallation,
+  MUSTER_6_INSTALLATION,
   unreachableInstallationError,
   withFixtureScenario,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
@@ -494,6 +495,7 @@ export class MusterFixtureApi implements MusterApi {
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
     const limit = options.limit ?? 50;
     const offset = options.offset ?? 0;
+    const hasMore = offset + limit < matching.length;
     return {
       executions: matching.slice(offset, offset + limit).map(execution =>
         executionSummaryOf(
@@ -502,10 +504,14 @@ export class MusterFixtureApi implements MusterApi {
           recorded,
         ),
       ),
-      total: matching.length,
+      // A muster 6 counts its runs only when the page reaches the last one.
+      total:
+        hasMore && options.installation === MUSTER_6_INSTALLATION
+          ? null
+          : matching.length,
       limit,
       offset,
-      has_more: offset + limit < matching.length,
+      has_more: hasMore,
     };
   }
 

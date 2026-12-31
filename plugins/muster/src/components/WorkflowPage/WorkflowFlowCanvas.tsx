@@ -971,12 +971,18 @@ export function WorkflowFlowCanvas({
   if (hasSession && runs.data && !latest) {
     runCaption = 'No runs recorded yet — the flow shows the definition only.';
   } else if (latest && execution.data) {
-    const outcome = executionOutcome(execution.data.status);
+    const { status, dry_run: dryRun, waiting } = execution.data;
+    const outcome = executionOutcome(status);
+    const lastRun = dryRun ? 'Last dry run' : 'Last run';
+    // Only an open run waits; what for is muster's own words.
+    const outcomeText = waiting
+      ? `${outcome.label} for ${waiting.for}`
+      : outcome.label;
     const when =
       formatRelativeTime(latest.started_at, { now }) ?? latest.started_at;
     runCaption = hasOverlay
-      ? `Last run ${when} · ${outcome.label} — each step shows how it went.`
-      : `Last run ${when} · ${outcome.label} — Muster recorded no per-step results for it.`;
+      ? `${lastRun} ${when} · ${outcomeText} — each step shows how it went.`
+      : `${lastRun} ${when} · ${outcomeText} — Muster recorded no per-step results for it.`;
   }
 
   const runTitle = latest?.started_at

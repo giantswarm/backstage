@@ -188,6 +188,8 @@ export function lastRunSentence(overlay: StepRunOverlay): string {
       return 'Last run: still running.';
     case 'skipped':
       return 'Last run: skipped — its condition did not hold.';
+    case 'held':
+      return `Last run: held${times} — a dry run records a write instead of making it.`;
     case 'notRun':
     default:
       return 'Last run: did not run.';

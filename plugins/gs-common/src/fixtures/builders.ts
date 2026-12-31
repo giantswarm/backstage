@@ -159,9 +159,12 @@ export type FixtureShows = {
 export const WORKFLOW_STATES = ['available', 'unavailable'] as const;
 export type WorkflowState = (typeof WORKFLOW_STATES)[number];
 
-/** A workflow execution's status. */
+/** A workflow execution's status, on every muster. */
 export const EXECUTION_STATES = ['completed', 'failed', 'inprogress'] as const;
-export type ExecutionState = (typeof EXECUTION_STATES)[number];
+/** The further statuses of a muster 6 run. */
+export const RUN_STATES = ['queued', 'waiting', 'cancelled'] as const;
+export type ExecutionState =
+  (typeof EXECUTION_STATES)[number] | (typeof RUN_STATES)[number];
 
 /**
  * The governance mode an installation's muster reports
@@ -311,6 +314,12 @@ export type FixtureExecution = {
   stepCount: number;
   /** Why it failed; set for a failed execution only. */
   error?: string;
+  /** A muster 6 run that held every write. */
+  dryRun?: boolean;
+  /** What a muster 6 run is about. */
+  subject?: string;
+  /** What a waiting or queued muster 6 run waits for, in muster's words. */
+  waitingFor?: string;
 };
 
 /** What every builder draws from: the seeded numbers and the time "now". */
@@ -1638,6 +1647,58 @@ export function buildExecutions(
       };
     },
   );
+}
+
+/**
+ * The installation whose muster is a muster 6; the others' are a muster 5,
+ * as one portal talks to both.
+ */
+export const MUSTER_6_INSTALLATION = 'fennel';
+
+/** What only a muster 6 run can be. */
+const MUSTER_6_RUNS: ReadonlyArray<
+  Pick<FixtureExecution, 'state' | 'dryRun' | 'subject' | 'waitingFor'>
+> = [
+  {
+    state: 'waiting',
+    subject: 'https://github.com/example/shop/issues/12',
+    waitingFor: 'the signal approved',
+  },
+  { state: 'completed', dryRun: true },
+  { state: 'cancelled' },
+  { state: 'queued', waitingFor: 'room in the concurrency limit nightly' },
+];
+
+/**
+ * The runs of {@link MUSTER_6_INSTALLATION} no muster 5 has, given to its
+ * workflows in turn. They are seconds old, the first kind the newest, so a
+ * workflow's page shows the first it was given as its last run. Made without
+ * drawing numbers, so the rest of the data set stays as it is.
+ */
+export function buildMuster6Runs(
+  context: BuilderContext,
+  workflows: readonly FixtureWorkflow[],
+): FixtureExecution[] {
+  const own = workflows.filter(w => w.installation === MUSTER_6_INSTALLATION);
+  if (own.length === 0) {
+    return [];
+  }
+  return MUSTER_6_RUNS.map((run, index) => {
+    const open = run.state === 'waiting' || run.state === 'queued';
+    // Under ten seconds, so newer than any drawn execution.
+    const age = 2_000 + index * 1_000;
+    const durationMs = open ? 0 : 1_500;
+    return {
+      installation: MUSTER_6_INSTALLATION,
+      id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      workflow: own[index % own.length].name,
+      startedAt: isoAgo(context, age),
+      ...(!open && { completedAt: isoAgo(context, age - durationMs) }),
+      durationMs,
+      stepCount: run.state === 'queued' ? 0 : 2,
+      ...run,
+    };
+  });
 }
 
 /**

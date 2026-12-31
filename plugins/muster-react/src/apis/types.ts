@@ -21,15 +21,30 @@ export interface WorkflowListResponse {
   workflows: WorkflowListItem[] | null;
 }
 
-/** Execution status reported by muster; steps additionally use `skipped`. */
+/**
+ * The status of a workflow execution. `queued`, `waiting` and `cancelled` are
+ * muster 6's. Steps additionally use `skipped`, and in a dry run `held`: a
+ * write muster recorded instead of making it.
+ */
 export type WorkflowExecutionStatus =
-  'inprogress' | 'completed' | 'failed' | 'skipped';
+  | 'queued'
+  | 'inprogress'
+  | 'waiting'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'skipped'
+  | 'held';
 
 export interface WorkflowExecutionStep {
   step_id: string;
-  tool: string;
+  /** Absent for a step that calls no tool, such as muster 6's `wait`. */
+  tool?: string;
   status: WorkflowExecutionStatus;
-  started_at: string;
+  /** Which try of the step this is, from 1; a retried run has several. */
+  attempt?: number;
+  /** Absent for a step that did not run. */
+  started_at?: string;
   completed_at?: string;
   duration_ms: number;
   input?: Record<string, unknown>;
@@ -38,10 +53,23 @@ export interface WorkflowExecutionStep {
   stored_as?: string;
 }
 
-export interface WorkflowExecution {
+/** What only a muster 6 run says of itself. */
+interface WorkflowRunFields {
+  /** Every write of the run was held, not made. */
+  dry_run?: boolean;
+  /** What the run is about, such as an issue's URL. */
+  subject?: string;
+  /** The run whose step started this one. */
+  parent_run_id?: string;
+}
+
+export interface WorkflowExecution extends WorkflowRunFields {
   execution_id: string;
   workflow_name: string;
   status: WorkflowExecutionStatus;
+  /** What a waiting or queued run waits for, in muster's words. */
+  waiting?: { for: string };
+  /** When it started; when it was created, while it is queued. */
   started_at: string;
   completed_at?: string;
   duration_ms: number;
@@ -51,20 +79,26 @@ export interface WorkflowExecution {
   steps?: WorkflowExecutionStep[];
 }
 
-export interface WorkflowExecutionSummary {
+export interface WorkflowExecutionSummary extends WorkflowRunFields {
   execution_id: string;
   workflow_name: string;
   status: WorkflowExecutionStatus;
+  /** When it started; when it was created, while it is queued. */
   started_at: string;
   completed_at?: string;
   duration_ms: number;
-  step_count: number;
+  /** Absent on muster 6. */
+  step_count?: number;
   error?: string;
 }
 
 export interface WorkflowExecutionListResponse {
   executions: WorkflowExecutionSummary[] | null;
-  total: number;
+  /**
+   * How many executions match. Null when there are more than this page and
+   * muster does not say how many (muster 6).
+   */
+  total: number | null;
   limit: number;
   offset: number;
   has_more: boolean;
@@ -88,15 +122,21 @@ export interface WorkflowStatsPerDay {
 /**
  * Derived run statistics for a workflow, computed by the muster-backend over a
  * bounded sample of executions (`/workflows/:name/stats`). `runs` is muster's
- * authoritative total; rates and durations are over the sampled page only.
+ * authoritative total, null when there are more than the sample and muster
+ * does not say how many (muster 6); everything else is over the sampled page
+ * only.
  */
 export interface WorkflowStats {
   workflow_name: string;
-  runs: number;
+  runs: number | null;
   sampled: number;
   completed: number;
   failed: number;
+  cancelled: number;
+  /** Not ended yet: queued and waiting ones included. */
   inprogress: number;
+  /** How many of the sampled runs, whatever their outcome, were dry runs. */
+  dry_runs: number;
   success_rate: number | null;
   avg_duration_ms: number | null;
   max_duration_ms: number | null;

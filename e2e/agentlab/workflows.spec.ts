@@ -226,7 +226,7 @@ test('a workflow’s page keeps its statistics on Usage, its facts on Details an
   await expect(dialog).toBeHidden();
 });
 
-test('a workflow runs from its Run it tab with the tool page’s form, and shows the result', async ({
+test('a workflow runs from its Run it tab with the tool page’s form, shows the result, and has the run in its history', async ({
   admin,
 }) => {
   test.setTimeout(150_000);
@@ -268,4 +268,28 @@ test('a workflow runs from its Run it tab with the tool page’s form, and shows
     'the workflow ran through the call proxy',
   ).toBeVisible({ timeout: 90_000 });
   await expect(admin.getByText('Could not run the workflow')).toBeHidden();
+
+  // The history has the run now, at a muster 5 (executions) and at a muster 6
+  // (runs) alike: Usage names it and counts it, the canvas colours the steps
+  // by it, and the list dates it.
+  await open(admin, `${workflowPath}/usage`);
+  const lastRun = admin.getByTestId('workflow-last-run');
+  await expect(lastRun).toContainText('Last run', { timeout: 60_000 });
+  await expect(lastRun).toContainText('Succeeded');
+  await expect(admin.getByText(/^Covers the runs Muster still/)).toBeVisible();
+  await expect(admin.getByText(/^Could not load/)).toBeHidden();
+
+  await open(admin, workflowPath);
+  await expect(
+    admin
+      .getByRole('main')
+      .getByRole('button', { name: /^Step \d+:.*last run succeeded/ }),
+  ).toHaveCount(2, { timeout: 60_000 });
+
+  await open(admin, '/customize/workflows');
+  await expect(
+    admin
+      .getByRole('row', { name: new RegExp(`^${WORKFLOW}`) })
+      .getByRole('gridcell', { name: /\d+ runs? · |^Last run / }),
+  ).toBeVisible({ timeout: 60_000 });
 });

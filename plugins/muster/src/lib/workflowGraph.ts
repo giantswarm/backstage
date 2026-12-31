@@ -954,7 +954,7 @@ export function layoutWorkflowGraph(
 
 /** A node's outcome in one run; `notRun` = the run left no record for it. */
 export type StepRunStatus =
-  'completed' | 'failed' | 'skipped' | 'running' | 'notRun';
+  'completed' | 'failed' | 'skipped' | 'held' | 'running' | 'notRun';
 
 export interface StepRunOverlay {
   status: StepRunStatus;
@@ -973,20 +973,42 @@ function recordStatus(status: WorkflowExecutionStatus): StepRunStatus {
       return 'failed';
     case 'inprogress':
       return 'running';
+    case 'held':
+      return 'held';
     case 'skipped':
     default:
       return 'skipped';
   }
 }
 
-/** The verdict over several records: a failure wins, then a running one. */
+/**
+ * The verdict over several records: a failure wins, then a running one, then
+ * a held write, as a group that held one did not do all it would.
+ */
 function combine(statuses: StepRunStatus[]): StepRunStatus {
   if (statuses.length === 0) return 'notRun';
   if (statuses.includes('failed')) return 'failed';
   if (statuses.includes('running')) return 'running';
+  if (statuses.includes('held')) return 'held';
   if (statuses.includes('completed')) return 'completed';
   if (statuses.every(status => status === 'skipped')) return 'skipped';
   return 'notRun';
+}
+
+/**
+ * The records without the tries a retry replaced: muster 6 keeps every
+ * attempt of a step, and only the last one says how the step went.
+ */
+function lastAttempts(
+  records: WorkflowExecutionStep[],
+): WorkflowExecutionStep[] {
+  const last = new Map<string, number>();
+  for (const { step_id, attempt = 1 } of records) {
+    last.set(step_id, Math.max(attempt, last.get(step_id) ?? 1));
+  }
+  return records.filter(
+    ({ step_id, attempt = 1 }) => attempt === last.get(step_id),
+  );
 }
 
 /**
@@ -1057,7 +1079,7 @@ export function mapRunToGraph(
   >();
   let cleanupPhase = false;
 
-  for (const record of records) {
+  for (const record of lastAttempts(records)) {
     const slot = cleanupPhase
       ? (lookup(cleanupIndex, record.step_id) ??
         lookup(mainIndex, record.step_id))

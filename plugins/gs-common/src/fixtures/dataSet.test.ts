@@ -3,6 +3,8 @@ import {
   AGENT_STATES,
   CONNECTOR_STATES,
   EXECUTION_STATES,
+  MUSTER_6_INSTALLATION,
+  RUN_STATES,
   INSTALLATION_STATES,
   ORGANIZATION_STATES,
   SESSION_STATES,
@@ -98,7 +100,9 @@ describe('createFixtureDataSet', () => {
     expect(statesOf(data.connectors)).toEqual(new Set(CONNECTOR_STATES));
     expect(statesOf(data.sessions)).toEqual(new Set(SESSION_STATES));
     expect(statesOf(data.workflows)).toEqual(new Set(WORKFLOW_STATES));
-    expect(statesOf(data.executions)).toEqual(new Set(EXECUTION_STATES));
+    expect(statesOf(data.executions)).toEqual(
+      new Set([...EXECUTION_STATES, ...RUN_STATES]),
+    );
     expect(new Set(data.sessions.map(s => s.turn))).toEqual(
       new Set([...SESSION_TURNS, ...SESSION_LATER_TURNS, 'none']),
     );
@@ -135,7 +139,10 @@ describe('createFixtureDataSet', () => {
     );
     expect(statesOf(served(data.sessions))).toEqual(new Set(SESSION_STATES));
     expect(statesOf(served(data.executions))).toEqual(
-      new Set(EXECUTION_STATES),
+      new Set([
+        ...EXECUTION_STATES,
+        ...(installation === MUSTER_6_INSTALLATION ? RUN_STATES : []),
+      ]),
     );
   });
 
@@ -298,9 +305,16 @@ describe('createFixtureDataSet', () => {
       const completed = execution.completedAt
         ? Date.parse(execution.completedAt)
         : undefined;
-      expect(completed === undefined).toBe(execution.state === 'inprogress');
-      // A run in progress has run from its start until now.
-      expect(completed ?? now).toBe(started + execution.durationMs);
+      expect(completed === undefined).toBe(
+        ['inprogress', 'queued', 'waiting'].includes(execution.state),
+      );
+      // A run in progress has run from its start until now; a muster 6 gives
+      // an open run no duration.
+      expect(execution.durationMs).toBe(
+        execution.state === 'queued' || execution.state === 'waiting'
+          ? 0
+          : (completed ?? now) - started,
+      );
       expect(execution.error !== undefined).toBe(execution.state === 'failed');
     }
   });
@@ -484,7 +498,8 @@ describe('builder settings', () => {
       2 * 3 * 5 * 4 + 2 * 2 + 2 * 3 + 2 * 2 + 2 * 1,
     );
     expect(data.workflows).toHaveLength(2);
-    expect(data.executions).toHaveLength(2 * 6);
+    // Six each, and the four runs only a muster 6 has.
+    expect(data.executions).toHaveLength(2 * 6 + 4);
   });
 
   it('makes many items with unique names', () => {

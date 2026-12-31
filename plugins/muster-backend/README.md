@@ -7,14 +7,33 @@ plugin for workflow visualization.
 
 ## Endpoints
 
-| Route                                                          | MCP tool                                                   |
-| -------------------------------------------------------------- | ---------------------------------------------------------- |
-| `GET /api/muster/workflows`                                    | `core_workflow_list`                                       |
-| `GET /api/muster/executions?workflow_name&status&limit&offset` | `core_workflow_execution_list`                             |
-| `GET /api/muster/executions/:id`                               | `core_workflow_execution_get` (with `include_steps: true`) |
-| `GET /api/muster/auth/status`                                  | `resources/read` of `auth://status`                        |
-| `POST /api/muster/auth/login` (body `{ server }`)              | `core_auth_login`                                          |
-| `GET /api/muster/servers/names`                                | `core_mcpserver_list` (`showAll: true`)                    |
+| Route                                                          | MCP tool                                                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `GET /api/muster/workflows`                                    | `core_workflow_list`                                                                                   |
+| `GET /api/muster/workflows/:name/stats?limit`                  | the list tool of `/executions`                                                                         |
+| `GET /api/muster/executions?workflow_name&status&limit&offset` | `core_workflow_run_list`, or `core_workflow_execution_list` before muster 6                            |
+| `GET /api/muster/executions/:id`                               | `core_workflow_run_get`, or `core_workflow_execution_get` before muster 6 (with `include_steps: true`) |
+| `GET /api/muster/auth/status`                                  | `resources/read` of `auth://status`                                                                    |
+| `POST /api/muster/auth/login` (body `{ server }`)              | `core_auth_login`                                                                                      |
+| `GET /api/muster/servers/names`                                | `core_mcpserver_list` (`showAll: true`)                                                                |
+
+The run history (`/executions` and `/workflows/:name/stats`) reads installations
+on muster 5 and muster 6 side by side. muster 6 replaced the
+`core_workflow_execution_*` tools with `core_workflow_run_*`, so the backend asks
+each installation's muster which of the two it lists (`filter_tools`) and
+remembers the answer. When a muster refuses a remembered tool, it is asked again,
+so an upgrade or a rollback needs no restart of the portal and no setting. Both
+answer in the shape of muster 5's executions:
+
+- a run's `run_id` is `execution_id`, its `ended_at` is `completed_at`, and the
+  status `running` is `inprogress`. The other statuses keep their names: runs add
+  `queued`, `waiting` and `cancelled`, the steps of a dry run add `held`;
+- `started_at` of a run that is still queued is when it was created;
+- `dry_run`, `subject`, `parent_run_id`, `waiting` and the other fields only a run
+  has are passed on under their own names;
+- `total`, and `runs` in the statistics, is `null` when muster 6 has more runs
+  than the page: it pages by cursor and gives no total. The statistics read up to
+  1,000 runs there, so up to that many are counted exactly.
 
 `POST /auth/login` starts the OAuth flow for one _aggregated_ MCP server (as
 opposed to authenticating to muster itself). Muster answers in free text, so the

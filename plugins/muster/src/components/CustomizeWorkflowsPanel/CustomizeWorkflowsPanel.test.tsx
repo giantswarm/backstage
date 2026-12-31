@@ -13,6 +13,7 @@ import {
   musterApiRef,
   MusterWorkflow,
   WORKFLOW_CATEGORY_LABEL,
+  type WorkflowExecutionStatus,
 } from '@giantswarm/backstage-plugin-muster-react';
 import { workflowsRouteRef } from '../../routes';
 import { fleetImageScanWorkflow } from '../../lib/__fixtures__/fleetImageScan';
@@ -89,7 +90,7 @@ const yesterday = new Date(Date.now() - 26 * 3600 * 1000).toISOString();
 type Summary = {
   execution_id: string;
   workflow_name: string;
-  status: 'completed' | 'failed' | 'inprogress';
+  status: WorkflowExecutionStatus;
   started_at: string;
   duration_ms: number;
   step_count: number;
@@ -763,6 +764,23 @@ describe('CustomizeWorkflowsPanel last-run filter (T49, T64)', () => {
     );
   });
 
+  it('buckets the runs of a muster 6 that wait or were cancelled', async () => {
+    mockWorkflows = ['alpha', 'bravo', 'charlie'].map(name =>
+      makeWorkflow(name, 2),
+    );
+    mockLastRuns = {
+      executions: [
+        run('alpha', 'waiting', 2),
+        run('bravo', 'queued', 1),
+        run('charlie', 'cancelled', 0),
+      ],
+      has_more: false,
+    };
+    await renderPanel();
+
+    expect(await lastRunOptions()).toEqual(['Waiting 2', 'Cancelled 1']);
+  });
+
   it('says "No recent run", not "Not run yet", when the window does not hold every run', async () => {
     mockWorkflows = ['alpha', 'bravo'].map(name => makeWorkflow(name, 2));
     mockLastRuns = { executions: [run('alpha', 'completed')], has_more: true };
@@ -886,5 +904,18 @@ describe('runsLabel', () => {
         has_more: true,
       } as Parameters<typeof runsLabel>[0]),
     ).toBe('123 runs · 30 seconds ago');
+  });
+
+  it('says when the last run started where muster does not count the runs', () => {
+    const halfMinuteAgo = new Date(Date.now() - 30_000).toISOString();
+    expect(
+      runsLabel({
+        executions: [{ ...run('w', 'completed'), started_at: halfMinuteAgo }],
+        total: null,
+        limit: 1,
+        offset: 0,
+        has_more: true,
+      } as Parameters<typeof runsLabel>[0]),
+    ).toBe('Last run 30 seconds ago');
   });
 });
