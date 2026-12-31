@@ -141,6 +141,27 @@ button in your browser.
 
 To stop the development server, hit `Ctrl + C`.
 
+### Signing in as the guest
+
+Without `gs.authProvider` the sign-in page signs you in as the guest. The
+guest provider needs two settings:
+
+- `ENABLE_GUEST_AUTH=1` in the environment adds the provider to the backend.
+- `auth.providers.guest` in `app-config.local.yaml` configures it:
+
+  ```yaml
+  auth:
+    providers:
+      guest: {}
+  ```
+
+```bash
+ENABLE_GUEST_AUTH=1 yarn start
+```
+
+The guest has no Dex session, so pages that read a management cluster have no
+access; for that, see [Cluster access locally](#cluster-access-locally).
+
 ### Fixture data
 
 Some plugins can serve made-up data instead of calling their backends, set by a
@@ -154,12 +175,11 @@ Backstage reaches every management cluster through a single main Dex login
 configured as `gs.authProvider`.
 
 > [!IMPORTANT]
-> A main auth provider is **required** to run the app. The cluster-access status
-> element in the sidebar resolves the main auth API (`gsAuthApiRef`) at startup,
-> so an instance without `gs.authProvider` fails to render with
+> A main auth provider is **required** to reach a management cluster. Without
+> `gs.authProvider` the main auth API (`gsAuthApiRef`) answers
 > `No main auth provider configured. "gs.authProvider" configuration is missing.`
-> There is no "catalog-only / no auth" local mode -- pick one of the options
-> below.
+> and only [the guest](#signing-in-as-the-guest) can sign in. For cluster
+> access, pick one of the options below.
 
 Two non-obvious values are needed before any login works locally; set them in
 your `.env` (see [Loading `.env`](#loading-env)) and reference them from
