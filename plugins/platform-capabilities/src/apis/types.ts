@@ -367,6 +367,8 @@ export interface VerifyDimension {
   };
   /** What a live dimension's checks answered (`verify_installation`). */
   live?: { checks: LiveCheck[]; authRequired?: LiveAuthRequired };
+  /** Not checked by design, for `reason`: no gap, so no mark counts it. */
+  byDesign?: boolean;
 }
 
 export interface VerifyFeature {
@@ -374,6 +376,8 @@ export interface VerifyFeature {
   title?: string;
   mark: VerifyMark;
   marks?: Partial<Record<VerifyMark, number>>;
+  /** How many dimensions are not checked by design; `marks` leaves them out. */
+  byDesign?: number;
   dimensions?: VerifyDimension[];
 }
 
@@ -405,6 +409,8 @@ export interface VerifyResult extends Omit<
   liveCaller?: string;
   inputs?: VerifyInputs;
   features: VerifyFeature[];
+  /** How many dimensions are not checked by design; `summary` leaves them out. */
+  byDesign?: number;
   pullRequests?: PlanPullRequest[];
 }
 

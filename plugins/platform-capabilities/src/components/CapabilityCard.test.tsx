@@ -368,6 +368,36 @@ describe('CapabilityCard', () => {
     expect(card().textContent).not.toMatch(MANAGER_WORDS);
   });
 
+  it('lists the checks that do not run by design apart, with the reason', async () => {
+    await render(ENABLED, {
+      verified: {
+        ...VERIFIED,
+        features: VERIFIED.features.map(f => ({
+          ...f,
+          dimensions: f.dimensions?.map(d =>
+            d.id === 'federation-targets'
+              ? {
+                  ...d,
+                  byDesign: true,
+                  reason:
+                    'unreachable from the manager by design: the installation is private',
+                }
+              : d,
+          ),
+        })),
+      },
+    });
+    const byDesign = screen.getByTestId('by-design');
+    expect(byDesign).toHaveTextContent(
+      '1 check not needed: unreachable from the manager by design: the installation is private',
+    );
+    expect(
+      within(byDesign).getByTestId('check-federation-targets'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('not-run')).toBeNull();
+    expect(screen.queryByTestId('unreachable')).toBeNull();
+  });
+
   it('shows why the live checks did not run and keeps the checks listed', async () => {
     await render(ENABLED, {
       liveError: new Error('forbidden for you: pods is forbidden'),
