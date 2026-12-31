@@ -10,6 +10,7 @@ export * from './useIsTruncated';
 export * from './useOnDialogOpen';
 export * from './usePageAttention';
 export * from './usePhoneColumns';
+export * from './useReplaceSearchParams';
 export * from './useScrolledPast';
 export * from './useScrollToTopOnNavigation';
 export * from './useSessionDraft';

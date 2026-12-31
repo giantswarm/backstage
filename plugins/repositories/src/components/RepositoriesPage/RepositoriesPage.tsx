@@ -8,6 +8,7 @@ import {
   ExternalLink,
   FiltersLayout,
   isAwaitingData,
+  useReplaceSearchParams,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { LIST_LIMIT, ListFilters, repositoriesApiRef, Scope } from '../../apis';
 import {
@@ -52,7 +53,8 @@ const distinct = (values: (string | undefined)[]) =>
 export function RepositoriesPage() {
   const api = useApi(repositoriesApiRef);
   const createLink = useRouteRef(createRepositoryRouteRef);
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const replaceSearchParams = useReplaceSearchParams();
 
   // Who the caller is decides the scope the page opens on; the tabs and
   // filters then live in the URL.
@@ -80,8 +82,8 @@ export function RepositoriesPage() {
 
   const setFilter = useCallback(
     (name: keyof ListFilters, value: string | number | boolean | undefined) =>
-      setSearchParams(prev => withFilter(prev, name, value), { replace: true }),
-    [setSearchParams],
+      replaceSearchParams(prev => withFilter(prev, name, value)),
+    [replaceSearchParams],
   );
 
   const listing = useQuery({

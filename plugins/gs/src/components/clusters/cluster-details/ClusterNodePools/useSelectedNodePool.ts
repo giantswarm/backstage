@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useReplaceSearchParams } from '@giantswarm/backstage-plugin-ui-react';
 
 const NAME_PARAM_KEY = 'name';
 const TAB_PARAM_KEY = 'tab';
@@ -21,7 +22,8 @@ function parseTab(value: string | null): NodePoolTab {
 }
 
 export function useSelectedNodePool() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const replaceSearchParams = useReplaceSearchParams();
 
   const selectedNodePool = searchParams.get(NAME_PARAM_KEY);
   const selectedTab = parseTab(searchParams.get(TAB_PARAM_KEY));
@@ -30,46 +32,37 @@ export function useSelectedNodePool() {
   // the same tab works as a comparison.
   const setSelectedNodePool = useCallback(
     (name: string) => {
-      setSearchParams(
-        params => {
-          params.set(NAME_PARAM_KEY, name);
-          return params;
-        },
-        { replace: true },
-      );
+      replaceSearchParams(params => {
+        params.set(NAME_PARAM_KEY, name);
+        return params;
+      });
     },
-    [setSearchParams],
+    [replaceSearchParams],
   );
 
   const setSelectedTab = useCallback(
     (tab: NodePoolTab) => {
-      setSearchParams(
-        params => {
-          // Keep the default tab out of the URL, so `?name=<pool>` alone stays
-          // the canonical link to a pool.
-          if (tab === DEFAULT_TAB) {
-            params.delete(TAB_PARAM_KEY);
-          } else {
-            params.set(TAB_PARAM_KEY, tab);
-          }
-          return params;
-        },
-        { replace: true },
-      );
+      replaceSearchParams(params => {
+        // Keep the default tab out of the URL, so `?name=<pool>` alone stays
+        // the canonical link to a pool.
+        if (tab === DEFAULT_TAB) {
+          params.delete(TAB_PARAM_KEY);
+        } else {
+          params.set(TAB_PARAM_KEY, tab);
+        }
+        return params;
+      });
     },
-    [setSearchParams],
+    [replaceSearchParams],
   );
 
   const clearSelectedNodePool = useCallback(() => {
-    setSearchParams(
-      params => {
-        params.delete(NAME_PARAM_KEY);
-        params.delete(TAB_PARAM_KEY);
-        return params;
-      },
-      { replace: true },
-    );
-  }, [setSearchParams]);
+    replaceSearchParams(params => {
+      params.delete(NAME_PARAM_KEY);
+      params.delete(TAB_PARAM_KEY);
+      return params;
+    });
+  }, [replaceSearchParams]);
 
   return {
     selectedNodePool,
