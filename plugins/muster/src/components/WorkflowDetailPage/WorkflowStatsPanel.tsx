@@ -1,6 +1,7 @@
 import { makeStyles, useTheme, Theme } from '@material-ui/core';
 import { Box, Text } from '@backstage/ui';
 import {
+  countNoun,
   InfoCard,
   formatDayTick,
   formatDayTooltip,
@@ -194,10 +195,15 @@ export function WorkflowStatsPanel({
   const max = formatMilliseconds(data.max_duration_ms);
 
   const perDay = padPerDay(data.per_day);
-  const sampleScope =
-    data.sampled < data.runs
-      ? `, over the most recent ${data.sampled.toLocaleString()} runs`
-      : '';
+  // muster 6 gives no total: past the sample, all that is known is "more".
+  const isSample = data.runs === null || data.sampled < data.runs;
+  const runs =
+    data.runs === null
+      ? `${data.sampled.toLocaleString()}+`
+      : data.runs.toLocaleString();
+  const sampleScope = isSample
+    ? `, over the most recent ${data.sampled.toLocaleString()} runs`
+    : '';
 
   const completed = totals?.completed ?? data.completed;
   const failed = totals?.failed ?? data.failed;
@@ -209,8 +215,12 @@ export function WorkflowStatsPanel({
       <Box className={classes.statRow}>
         <Stat
           label="Runs"
-          value={data.runs.toLocaleString()}
-          hint="Counts every recorded run, including those in progress."
+          value={runs}
+          hint={
+            data.runs === null
+              ? 'Muster has more runs on record than it lists at once.'
+              : 'Counts every recorded run, including those in progress.'
+          }
         />
         <Stat
           label="Success rate"
@@ -251,6 +261,21 @@ export function WorkflowStatsPanel({
           </span>
           failed
         </span>
+        {data.cancelled > 0 && (
+          <span className={classes.outcome}>
+            <span
+              className={classes.dot}
+              style={{ backgroundColor: theme.palette.text.disabled }}
+            />
+            <span className={classes.outcomeValue}>
+              {data.cancelled.toLocaleString()}
+            </span>
+            cancelled
+          </span>
+        )}
+        {data.dry_runs > 0 && (
+          <span>including {countNoun(data.dry_runs, 'dry run')}</span>
+        )}
       </Box>
 
       {perDay.length > 0 && (
@@ -276,10 +301,10 @@ export function WorkflowStatsPanel({
         </InfoCard>
       )}
 
-      {data.sampled < data.runs && (
+      {isSample && (
         <Text variant="body-x-small" className={classes.note}>
-          Rates and durations computed over the most recent {data.sampled} of{' '}
-          {data.runs} runs.
+          Rates and durations computed over the most recent {data.sampled}
+          {data.runs === null ? '' : ` of ${data.runs}`} runs.
         </Text>
       )}
     </Box>

@@ -21,7 +21,7 @@ function newestRun(
 /**
  * The workflow's newest run — one read shared by the flow canvas's last-run
  * overlay and the Statistics section's "Last run" (same query key, so the
- * page asks muster once). A busy workflow keeps up to 10,000 run records;
+ * page asks muster once). A busy workflow keeps thousands of run records;
  * the page needs only the newest, and muster's totals come from
  * {@link useRunCounts}. Session-scoped: disabled without a muster session.
  */
@@ -48,7 +48,8 @@ export function useLatestRun(
 /**
  * How many recorded runs succeeded and failed — muster's own totals per
  * status (`total` of a one-row page filtered by status), not a count over a
- * sample. Undefined until both are read, or without a session.
+ * sample. Undefined until both are read, without a session, or when muster
+ * gives no totals (muster 6, past one run).
  */
 export function useRunCounts(
   name: string,
@@ -70,8 +71,10 @@ export function useRunCounts(
   });
   const succeeded = useQuery(count('completed'));
   const failed = useQuery(count('failed'));
-  if (!succeeded.data || !failed.data) {
+  const totals = [succeeded.data?.total, failed.data?.total];
+  const [completedTotal, failedTotal] = totals;
+  if (typeof completedTotal !== 'number' || typeof failedTotal !== 'number') {
     return undefined;
   }
-  return { succeeded: succeeded.data.total, failed: failed.data.total };
+  return { succeeded: completedTotal, failed: failedTotal };
 }

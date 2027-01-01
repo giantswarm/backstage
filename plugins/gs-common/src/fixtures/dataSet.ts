@@ -5,6 +5,7 @@ import {
   buildOrganizationConnectors,
   buildPublicConnectors,
   buildExecutions,
+  buildMuster6Runs,
   buildInstallations,
   buildMessageSessions,
   buildUsageSessions,
@@ -258,7 +259,12 @@ export function createFixtureDataSet(
     organizations,
     settings.sessions,
   );
-  const executions = buildExecutions(context, workflows, settings.executions);
+  const executions = [
+    ...buildExecutions(context, workflows, settings.executions),
+    ...(settings.executions?.count === 0
+      ? []
+      : buildMuster6Runs(context, workflows)),
+  ];
   // The managers' lists draw after the rest, so adding them left the
   // earlier lists as they were.
   const repositoryOwners = buildRepositoryOwners(

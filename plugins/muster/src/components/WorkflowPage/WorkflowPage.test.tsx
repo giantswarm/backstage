@@ -1000,7 +1000,7 @@ describe('WorkflowPage', () => {
     // Statistics live on Usage, the facts and technical details on Details,
     // the manifest in the menu.
     expect(screen.queryByTestId('workflow-last-run')).toBeNull();
-    expect(screen.queryByText(/about three weeks/)).toBeNull();
+    expect(screen.queryByText(/still has on record/)).toBeNull();
     expect(screen.queryByText('Technical details')).toBeNull();
     expect(screen.queryByText('workflow_deploy')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Advanced/ })).toBeNull();
@@ -1040,11 +1040,93 @@ describe('WorkflowPage', () => {
     ]);
     expect(api.getWorkflowStats).toHaveBeenCalledWith('deploy', 'gazelle');
     expect(
-      screen.getByText(/about three weeks, at most 10,000/),
+      screen.getByText(/Covers the runs Muster still has on record/),
     ).toBeInTheDocument();
     // Minutes past a minute, not "300 s".
     expect(screen.getByText('5 min')).toBeInTheDocument();
     expect(screen.getByText('5 min 30 s')).toBeInTheDocument();
+  });
+
+  describe('with the runs of a muster 6', () => {
+    const DRY_RUN = {
+      ...FAILED_RUN,
+      status: 'waiting' as const,
+      error: undefined,
+      dry_run: true,
+      subject: 'https://example.com/issues/1',
+    };
+
+    /** More runs than a page, so no total: what muster 6 answers. */
+    function muster6Api() {
+      const api = makeApi();
+      api.listExecutions.mockImplementation((async () => ({
+        executions: [DRY_RUN],
+        total: null,
+        limit: 1,
+        offset: 0,
+        has_more: true,
+      })) as never);
+      api.getExecution.mockImplementation((async () => ({
+        ...DRY_RUN,
+        waiting: { for: 'the signal approved' },
+        steps: [
+          { ...FAILED_RUN_DETAIL.steps[0], attempt: 1 },
+          {
+            ...FAILED_RUN_DETAIL.steps[1],
+            attempt: 1,
+            status: 'held',
+            error: undefined,
+          },
+        ],
+      })) as never);
+      api.getWorkflowStats.mockImplementation((async () => ({
+        workflow_name: 'deploy',
+        runs: null,
+        sampled: 1000,
+        completed: 900,
+        failed: 40,
+        cancelled: 57,
+        inprogress: 3,
+        dry_runs: 12,
+        success_rate: 0.957,
+        avg_duration_ms: 1000,
+        max_duration_ms: 2000,
+        per_day: [],
+      })) as never);
+      return api;
+    }
+
+    it('says on Usage that the last run is dry, open and about what, and counts what it can', async () => {
+      await renderAt(`${BASE}/deploy/usage`, muster6Api());
+
+      const lastRun = await screen.findByTestId('workflow-last-run');
+      expect(lastRun).toHaveTextContent('Last dry run');
+      expect(lastRun).toHaveTextContent('Waiting');
+      expect(lastRun).toHaveTextContent('about https://example.com/issues/1');
+      // It has not ended: no duration yet.
+      expect(lastRun).not.toHaveTextContent('took');
+      expect(await screen.findByText('1,000+')).toBeInTheDocument();
+      // Without totals the breakdown is the sample's.
+      expect(screen.getByText('900')).toBeInTheDocument();
+      expect(screen.getByText('57')).toBeInTheDocument();
+      expect(screen.getByText('including 12 dry runs')).toBeInTheDocument();
+      expect(
+        screen.getByText(/computed over the most recent 1000 runs/),
+      ).toBeInTheDocument();
+    });
+
+    it('says on the flow what the run waits for, and which step was held', async () => {
+      await renderAt(`${BASE}/deploy`, muster6Api());
+
+      expect(
+        await screen.findByText(
+          /^Last dry run .* · Waiting for the signal approved — each step/,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /held in the last run, a dry run/ }),
+      ).toBeInTheDocument();
+    });
   });
 
   it('names a failed last run’s error on Usage', async () => {

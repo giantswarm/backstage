@@ -83,7 +83,10 @@ type Row = {
   source: string;
 };
 
-/** "12 runs · 2 days ago", "No runs yet": the age in full, never "about". */
+/**
+ * "12 runs · 2 days ago", "No runs yet": the age in full, never "about".
+ * "Last run 2 days ago" where muster does not say how many there are.
+ */
 export function runsLabel(
   response: WorkflowExecutionListResponse,
   now = Date.now(),
@@ -95,6 +98,9 @@ export function runsLabel(
     strict: true,
     now,
   });
+  if (response.total === null) {
+    return latest ? `Last run ${latest}` : 'Has runs';
+  }
   const runs = countNoun(response.total, 'run');
   return latest ? `${runs} · ${latest}` : runs;
 }
@@ -206,7 +212,7 @@ function WorkflowRows({
   );
 
   // muster lists executions newest first, so one per workflow gives the
-  // latest run, and `total` counts them all.
+  // latest run, and `total` counts them all (muster 6 gives none).
   const runs = useQueries({
     queries: workflows.map(workflow => ({
       // The workflow page's own latest-run read: the same request.

@@ -7,7 +7,7 @@ import {
   formatMilliseconds,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { type WorkflowExecutionSummary } from '@giantswarm/backstage-plugin-muster-react';
-import { executionOutcome } from '../../lib/workflowDisplay';
+import { executionOutcome, hasEnded } from '../../lib/workflowDisplay';
 import { WorkflowStatsPanel } from '../WorkflowDetailPage/WorkflowStatsPanel';
 import { useLatestRun, useRunCounts } from './useLatestRun';
 
@@ -22,6 +22,11 @@ const useStyles = makeStyles((theme: Theme) => ({
     color: 'var(--bui-fg-secondary)',
     fontSize: 13,
   },
+  subject: {
+    color: 'var(--bui-fg-secondary)',
+    fontSize: 13,
+    overflowWrap: 'anywhere',
+  },
   error: {
     flexBasis: '100%',
     color: 'var(--bui-fg-negative)',
@@ -31,10 +36,11 @@ const useStyles = makeStyles((theme: Theme) => ({
 }));
 
 /**
- * The newest run in one line: its outcome, when (relative, and to the minute
- * as text — a phone shows no hover title), how long it took, and a failed
- * run's error. Where it stopped step by step is on the flow above, which the
- * same run colours.
+ * The most recent run as one line: how it ended or stands, when it started
+ * (relative, and to the minute as text — a phone shows no hover title), how
+ * long it took once it ended, what it was about, and a failed run's error.
+ * Where it stopped step by step is on the flow above, which the same run
+ * colours.
  */
 function LastRun({ run }: { run: WorkflowExecutionSummary }) {
   const isLocal = useDateTimeZone() === 'local';
@@ -43,16 +49,20 @@ function LastRun({ run }: { run: WorkflowExecutionSummary }) {
   return (
     <div className={classes.lastRun} data-testid="workflow-last-run">
       <Text as="span" variant="body-medium" weight="bold">
-        Last run
+        {run.dry_run ? 'Last dry run' : 'Last run'}
       </Text>
       <StatusDot tone={outcome.tone} label={outcome.label} />
       <span className={classes.meta}>
-        started <DateComponent value={run.started_at} relative={isLocal} />
+        {run.status === 'queued' ? 'queued' : 'started'}{' '}
+        <DateComponent value={run.started_at} relative={isLocal} />
       </span>
-      {run.status !== 'inprogress' && (
+      {hasEnded(run.status) && (
         <span className={classes.meta}>
           took {formatMilliseconds(run.duration_ms)}
         </span>
+      )}
+      {run.subject && (
+        <span className={classes.subject}>about {run.subject}</span>
       )}
       {run.status === 'failed' && run.error && (
         <span className={classes.error}>{run.error}</span>
@@ -92,7 +102,8 @@ export function WorkflowStatistics({
         }
       />
       <Text as="p" variant="body-small" color="secondary">
-        Covers Muster's run records: about three weeks, at most 10,000 runs.
+        Covers the runs Muster still has on record. It deletes ended runs after
+        a few weeks.
       </Text>
     </Flex>
   );

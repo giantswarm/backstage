@@ -2,11 +2,12 @@ import {
   type ConnectorName,
   TAGS_ANNOTATION,
 } from '@giantswarm/backstage-plugin-gs-common';
-import type {
-  ConnectorState,
-  FixtureConnector,
-  FixtureExecution,
-  FixtureInstallation,
+import {
+  type ConnectorState,
+  type FixtureConnector,
+  type FixtureExecution,
+  type FixtureInstallation,
+  MUSTER_6_INSTALLATION,
   FixtureWorkflow,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import {
@@ -980,7 +981,9 @@ export function musterWorkflowObjectOf(
  * steps it started: every one it could complete when it completed, else up
  * to the step it failed in or is running. No run completes a step whose tool
  * no connector serves: a completed run stops before the first such step, and
- * a failed one may fail in it.
+ * a failed one may fail in it. A waiting run has walked the steps before the
+ * one that waits, a cancelled one those before it was cancelled, and a queued
+ * one none.
  */
 export function stepsRunOf(
   execution: FixtureExecution,
@@ -992,7 +995,12 @@ export function stepsRunOf(
     ? workflow.stepTools.findIndex(tool => !served.has(tool))
     : -1;
   const completable = firstMissing === -1 ? steps : firstMissing;
+  if (execution.state === 'queued') {
+    return 0;
+  }
   const walked = {
+    waiting: Math.min(execution.stepCount, completable),
+    cancelled: Math.min(execution.stepCount, completable),
     completed: completable,
     failed: Math.min(execution.stepCount, steps),
     inprogress: Math.min(execution.stepCount, completable),
@@ -1019,6 +1027,14 @@ function executionErrorOf(
   return `Step ${step} failed: ${reason}`;
 }
 
+/** What only a muster 6 run says of itself. */
+function runFieldsOf(execution: FixtureExecution) {
+  return {
+    ...(execution.dryRun && { dry_run: true }),
+    ...(execution.subject && { subject: execution.subject }),
+  };
+}
+
 /**
  * An execution as `/executions` lists it, with its workflow's steps
  * ({@link stepsRunOf}) when the workflow is known.
@@ -1037,16 +1053,39 @@ export function executionSummaryOf(
     started_at: execution.startedAt,
     ...(execution.completedAt && { completed_at: execution.completedAt }),
     duration_ms: execution.durationMs,
-    step_count: run?.steps?.length ?? execution.stepCount,
+    ...runFieldsOf(execution),
+    ...(execution.installation !== MUSTER_6_INSTALLATION && {
+      step_count: run?.steps?.length ?? execution.stepCount,
+    }),
     ...(error && { error }),
   };
+}
+
+/**
+ * How one step of a run went: only the last tells the run's own state, and
+ * only where the run stopped in it.
+ */
+function stepStatusOf(
+  execution: FixtureExecution,
+  step: FixtureWorkflowStep,
+  last: boolean,
+): WorkflowExecutionStep['status'] {
+  if (
+    last &&
+    (execution.state === 'failed' || execution.state === 'inprogress')
+  ) {
+    return execution.state;
+  }
+  return execution.dryRun && step.summary?.annotations?.readOnlyHint !== true
+    ? 'held'
+    : 'completed';
 }
 
 /**
  * An execution with its steps, as `/executions/<id>` reports it: the steps
  * its workflow runs, in turn ({@link stepsRunOf}); a failed run's last step
  * failed, and its error names that step; a run in progress has its last step
- * running.
+ * running; a dry run has the steps that would change something held.
  */
 export function executionOf(
   execution: FixtureExecution,
@@ -1070,13 +1109,13 @@ export function executionOf(
     tools[(stepCount - 1) % tools.length],
   );
   const started = Date.parse(execution.startedAt);
-  const stepMs = Math.floor(execution.durationMs / stepCount);
+  const stepMs = Math.floor(execution.durationMs / Math.max(1, stepCount));
   const steps: WorkflowExecutionStep[] = Array.from(
     { length: stepCount },
     (_, index) => {
       const last = index === stepCount - 1;
-      const status = last ? execution.state : 'completed';
       const step = tools[index % tools.length];
+      const status = stepStatusOf(execution, step, last);
       const stepStart = new Date(started + index * stepMs).toISOString();
       return {
         step_id: `step-${index + 1}`,
@@ -1101,6 +1140,8 @@ export function executionOf(
     started_at: execution.startedAt,
     ...(execution.completedAt && { completed_at: execution.completedAt }),
     duration_ms: execution.durationMs,
+    ...runFieldsOf(execution),
+    ...(execution.waitingFor && { waiting: { for: execution.waitingFor } }),
     input: { target: 'example', dryRun: false },
     ...(execution.state === 'completed' && {
       result: { changed: stepCount },
@@ -1120,7 +1161,9 @@ export function workflowStatsOf(
     runs.filter(run => run.state === state).length;
   const completed = count('completed');
   const failed = count('failed');
-  const finished = runs.filter(run => run.state !== 'inprogress');
+  const finished = runs.filter(
+    run => run.state === 'completed' || run.state === 'failed',
+  );
   const durations = finished.map(run => run.durationMs);
   const days = new Map<string, { completed: number; failed: number }>();
   for (const run of finished) {
@@ -1139,7 +1182,9 @@ export function workflowStatsOf(
     sampled: runs.length,
     completed,
     failed,
-    inprogress: count('inprogress'),
+    cancelled: count('cancelled'),
+    inprogress: count('inprogress') + count('queued') + count('waiting'),
+    dry_runs: runs.filter(run => run.dryRun).length,
     success_rate:
       completed + failed > 0 ? completed / (completed + failed) : null,
     avg_duration_ms: durations.length

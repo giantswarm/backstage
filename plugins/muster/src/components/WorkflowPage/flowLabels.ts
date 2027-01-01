@@ -56,6 +56,8 @@ export function runBadgeLabel(overlay: StepRunOverlay): string {
       return 'Running';
     case 'skipped':
       return 'Skipped';
+    case 'held':
+      return 'Held';
     case 'notRun':
     default:
       return 'Not run';
@@ -75,6 +77,8 @@ export function runSpoken(overlay: StepRunOverlay): string {
       return 'running';
     case 'skipped':
       return 'skipped in the last run';
+    case 'held':
+      return 'held in the last run, a dry run';
     case 'notRun':
     default:
       return 'did not run in the last run';

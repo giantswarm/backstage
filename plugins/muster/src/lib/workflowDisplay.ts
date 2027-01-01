@@ -139,10 +139,25 @@ export function executionOutcome(status: WorkflowExecutionStatus): {
       return { label: 'Failed', tone: 'danger' };
     case 'inprogress':
       return { label: 'Running', tone: 'info' };
+    case 'queued':
+      return { label: 'Queued', tone: 'info' };
+    case 'waiting':
+      return { label: 'Waiting', tone: 'info' };
+    case 'cancelled':
+      return { label: 'Cancelled', tone: 'neutral' };
+    case 'held':
+      return { label: 'Held', tone: 'neutral' };
     case 'skipped':
     default:
       return { label: 'Skipped', tone: 'neutral' };
   }
+}
+
+/** Whether a run is over: only then does its duration say how long it took. */
+export function hasEnded(status: WorkflowExecutionStatus): boolean {
+  return (
+    status === 'completed' || status === 'failed' || status === 'cancelled'
+  );
 }
 
 /**

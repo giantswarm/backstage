@@ -1,6 +1,7 @@
 import {
   CONNECTOR_STATES,
   createFixtureDataSet,
+  MUSTER_6_INSTALLATION,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import {
   MCPServer,
@@ -127,10 +128,14 @@ describe('muster fixture data', () => {
         execution_id: execution.id,
         workflow_name: execution.workflow,
         status: execution.state,
-        step_count: execution.stepCount,
       });
+      expect(summary.step_count).toBe(
+        execution.installation === MUSTER_6_INSTALLATION
+          ? undefined
+          : execution.stepCount,
+      );
       expect(summary.completed_at === undefined).toBe(
-        execution.state === 'inprogress',
+        ['inprogress', 'queued', 'waiting'].includes(execution.state),
       );
       expect(summary.error === undefined).toBe(execution.state !== 'failed');
     }
@@ -236,14 +241,44 @@ describe('muster fixture data', () => {
       )!;
       const run = executionOf(execution, workflow, served);
       const missing = run.steps!.filter(step =>
-        step.tool.startsWith('x_retired_'),
+        step.tool?.startsWith('x_retired_'),
       );
       expect(missing.every(step => step.status === 'failed')).toBe(true);
       expect(
         missing.length === 0 || run.error?.includes('no connector offers'),
       ).toBe(true);
-      expect(executionSummaryOf(execution, workflow, served)).toEqual(
-        expect.objectContaining({ step_count: run.steps!.length }),
+      expect(executionSummaryOf(execution, workflow, served).step_count).toBe(
+        execution.installation === MUSTER_6_INSTALLATION
+          ? undefined
+          : run.steps!.length,
+      );
+    }
+  });
+
+  it('serves what only a muster 6 run is, in the installation on muster 6', () => {
+    const runOf = (
+      matches: (e: (typeof data.executions)[number]) => boolean,
+    ) => {
+      const execution = data.executions.find(matches)!;
+      expect(execution.installation).toBe(MUSTER_6_INSTALLATION);
+      return executionOf(
+        execution,
+        workflows.find(w => w.name === execution.workflow),
+        served,
+      );
+    };
+    expect(runOf(e => e.state === 'waiting')).toMatchObject({
+      status: 'waiting',
+      subject: 'https://github.com/example/shop/issues/12',
+      waiting: { for: 'the signal approved' },
+    });
+    expect(runOf(e => e.state === 'queued').steps).toEqual([]);
+    const dryRun = runOf(e => e.dryRun === true);
+    expect(dryRun).toMatchObject({ status: 'completed', dry_run: true });
+    for (const step of dryRun.steps!) {
+      const tool = served.get(step.tool!);
+      expect(step.status).toBe(
+        tool?.annotations?.readOnlyHint === true ? 'completed' : 'held',
       );
     }
   });

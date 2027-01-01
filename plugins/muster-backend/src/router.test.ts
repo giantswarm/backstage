@@ -161,40 +161,6 @@ describe('createRouter', () => {
     expect(callTool).toHaveBeenCalledWith('core_workflow_list', {}, {});
   });
 
-  it('proxies execution list with filters', async () => {
-    const payload = { executions: [], total: 0 };
-    callTool.mockResolvedValue(payload);
-
-    const response = await request(app).get(
-      '/executions?workflow_name=wf-a&status=completed&limit=10&offset=20',
-    );
-
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual(payload);
-    expect(callTool).toHaveBeenCalledWith(
-      'core_workflow_execution_list',
-      {
-        workflow_name: 'wf-a',
-        status: 'completed',
-        limit: 10,
-        offset: 20,
-      },
-      {},
-    );
-  });
-
-  it('omits unset execution list filters', async () => {
-    callTool.mockResolvedValue({ executions: [] });
-
-    await request(app).get('/executions');
-
-    expect(callTool).toHaveBeenCalledWith(
-      'core_workflow_execution_list',
-      {},
-      {},
-    );
-  });
-
   it('rejects an invalid execution status', async () => {
     const response = await request(app).get('/executions?status=bogus');
 
@@ -544,24 +510,6 @@ describe('createRouter', () => {
       expect(response.status).toBe(400);
       expect(mockGetMcpToolLatency).not.toHaveBeenCalled();
     });
-  });
-
-  it('proxies execution detail with steps', async () => {
-    const payload = { execution_id: 'abc', steps: [] };
-    callTool.mockResolvedValue(payload);
-
-    const response = await request(app).get('/executions/abc');
-
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual(payload);
-    expect(callTool).toHaveBeenCalledWith(
-      'core_workflow_execution_get',
-      {
-        execution_id: 'abc',
-        include_steps: true,
-      },
-      {},
-    );
   });
 
   it('returns 503 when no muster server is configured', async () => {
@@ -2490,54 +2438,6 @@ describe('createRouter', () => {
         expect(callToolWithProgress).not.toHaveBeenCalled();
       },
     );
-  });
-
-  it('computes workflow stats from executions', async () => {
-    callTool.mockResolvedValue({
-      executions: [
-        {
-          status: 'completed',
-          duration_ms: 100,
-          started_at: '2026-06-01T10:00:00Z',
-        },
-        {
-          status: 'failed',
-          duration_ms: 300,
-          started_at: '2026-06-01T11:00:00Z',
-        },
-        {
-          status: 'completed',
-          duration_ms: 200,
-          started_at: '2026-06-02T09:00:00Z',
-        },
-        { status: 'inprogress', started_at: '2026-06-02T09:30:00Z' },
-      ],
-      total: 4,
-    });
-
-    const response = await request(app).get('/workflows/wf-a/stats');
-
-    expect(response.status).toBe(200);
-    expect(callTool).toHaveBeenCalledWith(
-      'core_workflow_execution_list',
-      { workflow_name: 'wf-a', limit: 200, offset: 0 },
-      {},
-    );
-    expect(response.body).toEqual({
-      workflow_name: 'wf-a',
-      runs: 4,
-      sampled: 4,
-      completed: 2,
-      failed: 1,
-      inprogress: 1,
-      success_rate: 2 / 3,
-      avg_duration_ms: 200,
-      max_duration_ms: 300,
-      per_day: [
-        { date: '2026-06-01', completed: 1, failed: 1 },
-        { date: '2026-06-02', completed: 1, failed: 0 },
-      ],
-    });
   });
 
   describe('multi-installation routing', () => {

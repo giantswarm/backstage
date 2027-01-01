@@ -9,8 +9,9 @@ import { createRouter } from './router';
  * musterPlugin backend plugin
  *
  * Thin REST proxy over the muster MCP server's core workflow tools
- * (core_workflow_list/get, core_workflow_execution_list/get), consumed by
- * the muster frontend plugin for workflow visualization.
+ * (core_workflow_list, and core_workflow_run_list/get or, before muster 6,
+ * core_workflow_execution_list/get), consumed by the muster frontend plugin
+ * for workflow visualization.
  *
  * @public
  */

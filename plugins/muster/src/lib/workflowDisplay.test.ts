@@ -165,6 +165,15 @@ describe('executionOutcome', () => {
       tone: 'neutral',
     });
   });
+
+  it.each([
+    ['queued', 'Queued', 'info'],
+    ['waiting', 'Waiting', 'info'],
+    ['cancelled', 'Cancelled', 'neutral'],
+    ['held', 'Held', 'neutral'],
+  ] as const)('names muster 6’s %s', (status, label, tone) => {
+    expect(executionOutcome(status)).toEqual({ label, tone });
+  });
 });
 
 describe('failedStep', () => {

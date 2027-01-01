@@ -59,8 +59,12 @@ import { assertOwnToken } from './ownToken';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
 import { approvalIdOf, fetchApproval, decideApproval } from './approvals';
 import { MUSTER_AUTH_HEADER } from '@giantswarm/backstage-plugin-gs-common';
-
-const EXECUTION_STATUSES = ['inprogress', 'completed', 'failed'] as const;
+import {
+  EXECUTION_STATUSES,
+  type ExecutionStatusFilter,
+  type MusterTarget,
+  WorkflowRuns,
+} from './workflowRuns';
 
 /** A shared identity cannot safely own a cached authorization result. */
 const SHARED_GUEST_USER = 'user:default/guest';
@@ -1580,37 +1584,46 @@ export async function createRouter(
     res.json(result);
   });
 
+  const workflowRuns = new WorkflowRuns();
+
+  const runTarget = (req: express.Request): MusterTarget => {
+    const { config: installation, client } = resolveInstallation(req);
+    return {
+      installation: installation.name,
+      client,
+      callOptions: readCallOptions(req, installation),
+    };
+  };
+
   /**
    * Derived run statistics for a workflow. muster exposes no stats tool, so
-   * aggregate over a bounded sample of executions. ponytail: single page (cap
-   * `limit`) — `runs` is the authoritative total from muster, but rates and
-   * durations are computed over the sampled page only. Upgrade path: page
-   * until has_more is false, or a dedicated muster stats tool.
+   * aggregate over a bounded sample of its newest runs. ponytail: single page
+   * (cap `limit`) — `runs` is the total muster gives, null when it has more
+   * runs than the sample and no total (muster 6), but rates and durations are
+   * computed over the sampled page only. Upgrade path: page until has_more is
+   * false, or a dedicated muster stats tool.
+   *
+   * `inprogress` counts every run that has not ended, queued and waiting ones
+   * included. A cancelled run is neither a success nor a failure, so it is
+   * counted apart and left out of the rate and the durations. A dry run counts
+   * like any other, and `dry_runs` says how many of the sample were one.
    */
   router.get('/workflows/:name/stats', async (req, res) => {
-    const { config: installation, client } = resolveInstallation(req);
-    const callOptions = readCallOptions(req, installation);
-
-    const sampleLimit = parseOptionalInt(req.query.limit, 'limit') ?? 200;
-    const listed = (await client.callTool(
-      'core_workflow_execution_list',
-      { workflow_name: req.params.name, limit: sampleLimit, offset: 0 },
-      callOptions,
-    )) as {
-      executions?: Array<{
-        status?: string;
-        duration_ms?: number;
-        started_at?: string;
-      }> | null;
-      total?: number;
-    } | null;
+    const listed = await workflowRuns.sample(
+      runTarget(req),
+      req.params.name,
+      parseOptionalInt(req.query.limit, 'limit'),
+    );
 
     const executions = listed?.executions ?? [];
-    const total = listed?.total ?? executions.length;
+    const total =
+      listed?.total === undefined ? executions.length : listed.total;
 
     let completed = 0;
     let failed = 0;
+    let cancelled = 0;
     let inprogress = 0;
+    let dryRuns = 0;
     let durationSum = 0;
     let durationCount = 0;
     let maxDuration = 0;
@@ -1630,8 +1643,17 @@ export async function createRouter(
       } else if (status === 'failed') {
         failed += 1;
         bucket.failed += 1;
-      } else if (status === 'inprogress') {
+      } else if (status === 'cancelled') {
+        cancelled += 1;
+      } else if (
+        status === 'inprogress' ||
+        status === 'queued' ||
+        status === 'waiting'
+      ) {
         inprogress += 1;
+      }
+      if (execution.dry_run) {
+        dryRuns += 1;
       }
 
       if (status === 'completed' || status === 'failed') {
@@ -1651,7 +1673,9 @@ export async function createRouter(
       sampled: executions.length,
       completed,
       failed,
+      cancelled,
       inprogress,
+      dry_runs: dryRuns,
       success_rate: finished > 0 ? completed / finished : null,
       avg_duration_ms: durationCount > 0 ? durationSum / durationCount : null,
       max_duration_ms: durationCount > 0 ? maxDuration : null,
@@ -1664,8 +1688,10 @@ export async function createRouter(
 
   // --- Workflow executions -------------------------------------------------
 
+  // In one shape for every muster, whichever tools it has: `WorkflowRuns`.
+
   router.get('/executions', async (req, res) => {
-    const { config: installation, client } = resolveInstallation(req);
+    const target = runTarget(req);
     const workflowName = singleQueryValue(
       req.query.workflow_name,
       'workflow_name',
@@ -1674,47 +1700,25 @@ export async function createRouter(
 
     if (
       status !== undefined &&
-      !EXECUTION_STATUSES.includes(
-        status as (typeof EXECUTION_STATUSES)[number],
-      )
+      !EXECUTION_STATUSES.includes(status as ExecutionStatusFilter)
     ) {
       throw new InputError(
         `status must be one of: ${EXECUTION_STATUSES.join(', ')}`,
       );
     }
 
-    const args: Record<string, unknown> = {};
-    if (workflowName) {
-      args.workflow_name = workflowName;
-    }
-    if (status !== undefined) {
-      args.status = status;
-    }
-    const limit = parseOptionalInt(req.query.limit, 'limit');
-    if (limit !== undefined) {
-      args.limit = limit;
-    }
-    const offset = parseOptionalInt(req.query.offset, 'offset');
-    if (offset !== undefined) {
-      args.offset = offset;
-    }
-
-    const result = await client.callTool(
-      'core_workflow_execution_list',
-      args,
-      readCallOptions(req, installation),
+    res.json(
+      await workflowRuns.list(target, {
+        workflowName,
+        status: status as ExecutionStatusFilter | undefined,
+        limit: parseOptionalInt(req.query.limit, 'limit'),
+        offset: parseOptionalInt(req.query.offset, 'offset'),
+      }),
     );
-    res.json(result);
   });
 
   router.get('/executions/:id', async (req, res) => {
-    const { config: installation, client } = resolveInstallation(req);
-    const result = await client.callTool(
-      'core_workflow_execution_get',
-      { execution_id: req.params.id, include_steps: true },
-      readCallOptions(req, installation),
-    );
-    res.json(result);
+    res.json(await workflowRuns.get(runTarget(req), req.params.id));
   });
 
   /**

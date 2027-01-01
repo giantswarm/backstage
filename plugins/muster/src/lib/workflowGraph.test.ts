@@ -558,6 +558,29 @@ describe('mapRunToGraph', () => {
     expect(overlay.s1).toEqual({ status: 'skipped', runs: 1 });
   });
 
+  it('marks a write a dry run held', () => {
+    const overlay = mapRunToGraph(graph, [
+      record('fetch', 'completed'),
+      record('apply', 'held'),
+    ]);
+    expect(overlay.s0.status).toBe('completed');
+    expect(overlay.s1).toEqual({ status: 'held', runs: 1 });
+  });
+
+  it('takes a retried step’s last attempt, not the failure it replaced', () => {
+    const overlay = mapRunToGraph(graph, [
+      record('fetch', 'completed', { attempt: 1 }),
+      record('apply', 'failed', { attempt: 1, error: 'refused' }),
+      record('apply', 'completed', { attempt: 2, duration_ms: 500 }),
+    ]);
+    expect(overlay.s0.status).toBe('completed');
+    expect(overlay.s1).toEqual({
+      status: 'completed',
+      runs: 1,
+      durationMs: 500,
+    });
+  });
+
   it('leaves out a duration muster did not record', () => {
     const overlay = mapRunToGraph(graph, [record('fetch', 'completed')]);
     expect(overlay.s0.durationMs).toBeUndefined();
