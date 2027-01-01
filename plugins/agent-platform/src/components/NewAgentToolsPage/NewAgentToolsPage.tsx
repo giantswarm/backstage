@@ -33,6 +33,7 @@ import { useSkillCatalog } from '../../hooks/useSkillCatalog';
 import { useToolsetPresets } from '../../hooks/useToolsetPresets';
 import { useToolsetResolution } from '../../hooks/useToolsetResolution';
 import { useWizardApproval } from '../../hooks/useWizardApproval';
+import { useWizardPlatformTools } from '../../hooks/useWizardPlatformTools';
 import {
   approvalEnforcementOf,
   approvalNotEnforced,
@@ -321,12 +322,14 @@ export function NewAgentToolsPage() {
   const resolution = useToolsetResolution(installation, signIn.toolset);
   // The agent's approval settings on the list as it will be saved, and what
   // muster reports for it (tool approval).
+  const platformTools = useWizardPlatformTools(installation, edit?.agent);
   const approval = useWizardApproval(
     installation,
     signIn.toolset,
     state.approval,
     resolution,
     edit?.agent.grants,
+    platformTools,
   );
   const offersApproval =
     approval.supported &&

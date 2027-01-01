@@ -141,6 +141,24 @@ describe('ConnectorUsedBy', () => {
     );
   });
 
+  it('says no agent is known to use the connector while some tools are unread', async () => {
+    mockRows = [
+      row('Sourced', {
+        state: 'unresolved',
+        carrier: 'sourced',
+        sourced: true,
+      }),
+    ];
+    await render();
+
+    expect(
+      screen.getByText('No agent on gazelle is known to use this connector.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('No agent on gazelle uses this connector.'),
+    ).not.toBeInTheDocument();
+  });
+
   it('says when no agent uses the connector', async () => {
     mockRows = [row('Other', declared('server:grafana'))];
     await render();

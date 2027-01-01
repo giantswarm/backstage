@@ -31,6 +31,7 @@ import {
   getRelativeDate,
 } from '@giantswarm/backstage-plugin-ui-react';
 import type { PublicOwner } from '../../lib/publicNamespaces';
+import type { AgentToolEntry } from '../../lib/agentManager';
 import type { ServerInfo } from '../../lib/toolset';
 import { AgentDetailPage } from './AgentDetailPage';
 
@@ -214,7 +215,16 @@ let managerAgent:
   | {
       managed: string;
       releaseWithheld?: string;
+      approvalEnforcement?: string;
+      status?: {
+        generation?: number;
+        observedGeneration?: number;
+        desiredRevision?: string;
+        latestSuccessfulRevision?: string;
+      };
       helmRelease?: { gitOpsUnconfirmed?: string };
+      defaultApproval?: string;
+      toolSettings?: unknown;
     }
   | undefined;
 let isReadingManagerAgent = false;
@@ -330,7 +340,9 @@ jest.mock('../../hooks/useReachCatalogue', () => ({
   useReachCatalogue: () => undefined,
 }));
 // The installation's connectors, as `serverInfoOf` reads them.
-const mockMusterServers: { servers: ServerInfo[] } = { servers: [] };
+const mockMusterServers: { servers: ServerInfo[]; isPartial?: boolean } = {
+  servers: [],
+};
 const mockUseMusterServers = jest.fn();
 jest.mock('../../hooks/useMusterServers', () => ({
   useMusterServers: (installation: string | undefined) => {
@@ -343,6 +355,7 @@ jest.mock('../../hooks/useMusterServers', () => ({
       labels: labelsOf(mockMusterServers.servers),
       isLoading: false,
       isUnavailable: false,
+      isPartial: mockMusterServers.isPartial,
     };
   },
 }));
@@ -1644,6 +1657,27 @@ describe('AgentDetailPage', () => {
     });
 
     // The read answered and the carrier is not there: not a permission problem.
+    it('says the toolset is not shown where the carrier sources its header', async () => {
+      mockUseAgentToolset.mockReturnValue({
+        declared: {
+          state: 'unresolved',
+          carrier: 'pr-reviewer',
+          sourced: true,
+        },
+        isReading: false,
+        isUnreadable: false,
+      });
+      stubResources({ resource: makeAgent() });
+
+      await renderPage();
+      await openTechnicalDetails();
+
+      expect(screen.getByText('Toolset not shown')).toBeInTheDocument();
+      expect(
+        screen.queryByText('Gateway server missing'),
+      ).not.toBeInTheDocument();
+    });
+
     it('says the gateway server is missing when the read finds none', async () => {
       mockUseAgentToolset.mockReturnValue({
         declared: { state: 'unresolved', carrier: 'pr-reviewer' },
@@ -2600,6 +2634,275 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
         'Sessions',
         'Usage',
       ]);
+    });
+
+    describe('the platform tools line', () => {
+      const CURRENT = {
+        generation: 2,
+        observedGeneration: 2,
+        desiredRevision: 'r2',
+        latestSuccessfulRevision: 'r2',
+      };
+      const PLATFORM_TOOLSET = {
+        declared: {
+          state: 'declared',
+          carrier: 'pr-reviewer',
+          selectors: ['server:github', 'preset:agent-platform'],
+        },
+        isReading: false,
+        isUnreadable: false,
+      };
+
+      it('says On for an agent whose chart composes the platform tools', async () => {
+        withAgentManager();
+        managerAgent = {
+          managed: 'helmrelease',
+          approvalEnforcement: 'enforced',
+          status: CURRENT,
+        };
+        mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+        stubResources({ resource: makeAgent() });
+
+        await renderShell();
+
+        expect(
+          await screen.findByText(/Platform tools: On/),
+        ).toBeInTheDocument();
+      });
+
+      it('says Off where the default Blocks them', async () => {
+        withAgentManager();
+        managerAgent = {
+          managed: 'helmrelease',
+          approvalEnforcement: 'enforced',
+          status: CURRENT,
+          defaultApproval: 'Block',
+        };
+        mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+        stubResources({ resource: makeAgent() });
+
+        await renderShell();
+
+        expect(
+          await screen.findByText(/Platform tools: Off/),
+        ).toBeInTheDocument();
+      });
+
+      it.each([
+        ['no manager result', undefined],
+        [
+          'settings in valuesFrom',
+          { managed: 'helmrelease', approvalEnforcement: 'not-enforced' },
+        ],
+        [
+          'a release that has not run its current values',
+          { managed: 'helmrelease', approvalEnforcement: 'pending' },
+        ],
+      ] as const)(
+        'says nothing where the settings are not the bound ones: %s',
+        async (_case, agent) => {
+          withAgentManager();
+          managerAgent = agent && { ...agent };
+          mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+          stubResources({ resource: makeAgent() });
+
+          await renderShell();
+
+          await screen.findByText('Overview');
+          expect(screen.queryByText(/Platform tools:/)).toBeNull();
+        },
+      );
+
+      it('says nothing where the carrier was edited away from the settings', async () => {
+        withAgentManager();
+        managerAgent = {
+          managed: 'helmrelease',
+          approvalEnforcement: 'enforced',
+          status: CURRENT,
+          toolSettings: [{ 'preset:full': 'Block' }],
+        };
+        mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+        stubResources({ resource: makeAgent() });
+
+        await renderShell();
+
+        await screen.findByText('Overview');
+        expect(screen.queryByText(/Platform tools:/)).toBeNull();
+      });
+
+      it.each([
+        ['while preparing', { ...CURRENT, latestSuccessfulRevision: 'r1' }],
+        ['before the controller saw it', { ...CURRENT, observedGeneration: 1 }],
+      ])(
+        'says nothing, not even no gateway tools, %s',
+        async (_case, status) => {
+          withAgentManager();
+          managerAgent = {
+            managed: 'helmrelease',
+            approvalEnforcement: 'enforced',
+            status,
+          };
+          mockUseAgentToolset.mockReturnValue({
+            ...PLATFORM_TOOLSET,
+            declared: { state: 'no-gateway', carrier: 'agent' },
+          });
+          stubResources({ resource: makeAgent() });
+
+          await renderShell();
+
+          await screen.findByText('Overview');
+          expect(screen.queryByText(/Platform tools:/)).toBeNull();
+        },
+      );
+
+      it('says nothing where another MCP server may route to the gateway', async () => {
+        withAgentManager();
+        managerAgent = {
+          managed: 'helmrelease',
+          approvalEnforcement: 'enforced',
+          status: CURRENT,
+        };
+        mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+        const twoRoutes = makeAgent();
+        jest
+          .spyOn(twoRoutes, 'getMcpBindings')
+          .mockReturnValue([
+            { server: { kind: 'RemoteMCPServer', name: 'muster' } },
+            { server: { kind: 'RemoteMCPServer', name: 'pr-reviewer' } },
+          ] as never);
+        stubResources({ resource: twoRoutes });
+
+        await renderShell();
+
+        await screen.findByText('Overview');
+        expect(screen.queryByText(/Platform tools:/)).toBeNull();
+      });
+
+      it('says nothing about no gateway tools where an MCP server is bound', async () => {
+        withAgentManager();
+        managerAgent = { managed: 'helmrelease', status: CURRENT };
+        mockUseAgentToolset.mockReturnValue({
+          ...PLATFORM_TOOLSET,
+          declared: { state: 'no-gateway', carrier: 'agent' },
+        });
+        const shared = makeAgent();
+        jest
+          .spyOn(shared, 'getMcpBindings')
+          .mockReturnValue([
+            { server: { kind: 'RemoteMCPServer', name: 'shared-gateway' } },
+          ] as never);
+        stubResources({ resource: shared });
+
+        await renderShell();
+
+        await screen.findByText('Overview');
+        expect(screen.queryByText(/Platform tools:/)).toBeNull();
+      });
+
+      it('says no gateway tools once new sessions run the current revision', async () => {
+        withAgentManager();
+        managerAgent = { managed: 'helmrelease', status: CURRENT };
+        mockUseAgentToolset.mockReturnValue({
+          ...PLATFORM_TOOLSET,
+          declared: { state: 'no-gateway', carrier: 'agent' },
+        });
+        const unbound = makeAgent();
+        jest.spyOn(unbound, 'getMcpBindings').mockReturnValue([]);
+        stubResources({ resource: unbound });
+
+        await renderShell();
+
+        expect(
+          await screen.findByText(/Platform tools: Off: no gateway tools/),
+        ).toBeInTheDocument();
+      });
+
+      it('says nothing while the settings are read', async () => {
+        withAgentManager();
+        isReadingManagerAgent = true;
+        mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+        stubResources({ resource: makeAgent() });
+
+        await renderShell();
+
+        expect(screen.queryByText(/Platform tools:/)).toBeNull();
+      });
+
+      describe('where a setting names a server', () => {
+        const withSettings = (
+          selectors: string[],
+          toolSettings: AgentToolEntry[],
+        ) => {
+          managerAgent = {
+            managed: 'helmrelease',
+            approvalEnforcement: 'enforced',
+            status: CURRENT,
+            toolSettings,
+          };
+          mockUseAgentToolset.mockReturnValue({
+            ...PLATFORM_TOOLSET,
+            declared: { ...PLATFORM_TOOLSET.declared, selectors },
+          });
+        };
+
+        beforeEach(() => {
+          withAgentManager();
+          stubResources({ resource: makeAgent() });
+        });
+
+        it('says On where the other settings close nothing', async () => {
+          withSettings(
+            ['preset:agent-platform', 'server:github'],
+            ['preset:agent-platform', 'server:github'],
+          );
+
+          await renderShell();
+
+          expect(
+            await screen.findByText(/Platform tools: On/),
+          ).toBeInTheDocument();
+        });
+
+        it('says nothing where a server Block may close a platform tool', async () => {
+          withSettings(
+            ['preset:agent-platform', 'server:github'],
+            ['preset:agent-platform', { 'server:github': 'Block' }],
+          );
+
+          await renderShell();
+
+          await screen.findByText('Overview');
+          expect(screen.queryByText(/Platform tools:/)).toBeNull();
+        });
+
+        it('says nothing where a setting may reopen a platform server', async () => {
+          withSettings(
+            ['preset:agent-platform', 'server:agent-manager'],
+            [
+              { 'preset:agent-platform': 'Block' },
+              { 'server:agent-manager': 'Ask' },
+            ],
+          );
+
+          await renderShell();
+
+          await screen.findByText('Overview');
+          expect(screen.queryByText(/Platform tools:/)).toBeNull();
+        });
+
+        it('says nothing where the release and its settings were withheld', async () => {
+          withSettings(['preset:agent-platform'], []);
+          managerAgent = {
+            managed: 'helmrelease',
+            releaseWithheld: 'forbidden',
+          };
+
+          await renderShell();
+
+          await screen.findByText('Overview');
+          expect(screen.queryByText(/Platform tools:/)).toBeNull();
+        });
+      });
     });
 
     it('leaves the Tools tab out for a gateway-bound agent declaring preset:none', async () => {

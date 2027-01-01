@@ -322,6 +322,14 @@ export function AgentToolsetCard({ agent }: { agent: Agent }) {
     // holds itself back for 250ms, so a read served from cache shows nothing
     // at all.
     body = <LoadingIndicator label="Reading the agent's toolset…" />;
+  } else if (declared.state === 'unresolved' && declared.sourced) {
+    body = (
+      <Alert
+        status="info"
+        title="Toolset not shown"
+        description={`Gateway server ${declared.carrier} takes its X-Muster-Toolset header from a ConfigMap or Secret, which the portal does not read, so the toolset cannot be shown.`}
+      />
+    );
   } else if (declared.state === 'unresolved') {
     body = isUnreadable ? (
       <Alert

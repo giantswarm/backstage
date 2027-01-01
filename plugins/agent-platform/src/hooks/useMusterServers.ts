@@ -117,6 +117,11 @@ export type MusterServers = {
   isLoading: boolean;
   /** True when the CRs could not be read (no muster, no access). */
   isUnavailable: boolean;
+  /**
+   * True when the cluster-wide list was not answered and only some
+   * namespaces' servers were read: muster's own servers may be missing.
+   */
+  isPartial?: boolean;
 };
 
 /**
@@ -254,6 +259,7 @@ export function useMusterServers(
     labels,
     isLoading: Boolean(installation) && (isLoading || shared.isLoading),
     isUnavailable: errors.length > 0 && resources.length === 0,
+    isPartial: errors.length > 0 && resources.length > 0,
   };
 }
 

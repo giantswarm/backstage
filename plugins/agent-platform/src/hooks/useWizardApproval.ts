@@ -14,6 +14,10 @@ import type {
   AgentApprovalSetting,
   AgentToolEntry,
 } from '../lib/agentManager';
+import {
+  platformToolsSelection,
+  type WizardPlatformTools,
+} from '../lib/platformTools';
 import { declaredToolset, toolsetShape } from '../lib/toolset';
 import {
   useAgentApprovalReport,
@@ -55,11 +59,24 @@ export function useWizardApproval(
   draft: AgentApprovalDraft | undefined,
   resolution: ToolsetResolution,
   grants?: readonly AgentApprovalGrant[],
+  platform?: WizardPlatformTools,
 ): WizardApproval {
   const support = useAgentApprovalSupport(installation);
   const supported = support === 'supported';
-  const settings = draft ?? NO_APPROVAL;
-  const declared = useMemo(() => declaredToolset(selection), [selection]);
+  const declaredSelection = useMemo(
+    () => declaredToolset(selection),
+    [selection],
+  );
+  // From agent chart 4.0 the chart composes the platform's tools: what a save
+  // writes keeps an opt-out, and what muster reports is what the chart renders.
+  const platformSelection = useMemo(
+    () =>
+      platformToolsSelection(declaredSelection, draft ?? NO_APPROVAL, platform),
+    [declaredSelection, draft, platform],
+  );
+  const settings = platformSelection.draft;
+  const declared = platformSelection.saved;
+  const reported = platformSelection.reported;
   const covered = useMemo(
     () =>
       resolution.status === 'resolved'
@@ -71,12 +88,16 @@ export function useWizardApproval(
     () => composeToolList(declared, settings, covered),
     [declared, settings, covered],
   );
+  const reportedTools = useMemo(
+    () => composeToolList(reported, settings, covered),
+    [reported, settings, covered],
+  );
   const agentTools: AgentToolsArgument | undefined = useMemo(
     () =>
       supported && toolsetShape(declared) !== 'none'
-        ? agentToolsArgumentOf(tools, settings.default, grants)
+        ? agentToolsArgumentOf(reportedTools, settings.default, grants)
         : undefined,
-    [supported, declared, tools, settings.default, grants],
+    [supported, declared, reportedTools, settings.default, grants],
   );
   const report = useAgentApprovalReport(installation, agentTools);
   return {

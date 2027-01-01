@@ -25,7 +25,11 @@ import {
 
 import { useAgentToolset } from '../../hooks/useAgentToolset';
 import { useAgentApproval } from '../../hooks/useAgentApproval';
-import { reportSummary } from '../../lib/agentApproval';
+import {
+  agentToolListOf,
+  approvalEnforcementOf,
+  reportSummary,
+} from '../../lib/agentApproval';
 import { useReachCatalogue } from '../../hooks/useReachCatalogue';
 import { useSkillCatalog } from '../../hooks/useSkillCatalog';
 import { underlyingModelLine } from '../../hooks/useUnderlyingModel';
@@ -45,7 +49,15 @@ import {
   type DiscoveredSkill,
 } from '../../lib/skills';
 import { connectorMarks, namedPresets } from '../../lib/connectorMarks';
-import { bindsGateway } from '../../lib/toolset';
+import { bindsGateway, type DeclaredToolset } from '../../lib/toolset';
+import {
+  PLATFORM_TOOLS_LABELS,
+  chartComposesPlatformTools,
+  platformToolsStatus,
+  runsCurrentRevision,
+  selectionMatchesSettings,
+} from '../../lib/platformTools';
+import { useAgentManagerAgent } from '../../hooks/useAgentManagerAgent';
 import {
   describeReach,
   reachedConnectors,
@@ -317,6 +329,81 @@ function SkillsSection({
 }
 
 /**
+ * Whether the agent can use the platform's tools (agent chart 4.0 composes
+ * them into every agent): On or Off where that holds whatever the page
+ * cannot read, else nothing (the Tools tab shows each tool), and a link to
+ * the edit wizard's tools step, which changes it with a reviewed change.
+ * Shown for an agent without the gateway too, which has no Tools tab.
+ */
+function PlatformToolsLine({
+  agent,
+  declared,
+  editToolsHref,
+}: {
+  agent: Agent;
+  declared: DeclaredToolset;
+  editToolsHref?: string;
+}) {
+  const {
+    agent: managerAgent,
+    isLoading: managerLoading,
+    failure: managerFailure,
+  } = useAgentManagerAgent(
+    agent.cluster,
+    agent.getNamespace() ?? '',
+    agent.getName(),
+  );
+  const entries = agentToolListOf(managerAgent);
+  const status = platformToolsStatus(
+    declared,
+    entries,
+    managerAgent?.defaultApproval,
+  );
+  // Every claim describes the revision new sessions run, so it waits until
+  // that is the current one. Only the absent gateway holds without the
+  // settings; any other claim needs the settings agent-manager binds (enforced,
+  // not merely read: no manager, a withheld release, valuesFrom, or a release
+  // that has not run its current values all leave that unknown), and a
+  // rendered selection that is the one it binds them to.
+  // agent-manager reads only the agent's own carrier (the RemoteMCPServer
+  // named after it); another MCP server may be a gateway route by any name.
+  // So the absent gateway holds only with no MCP server bound at all, and any
+  // other claim only with the own carrier the sole one.
+  const mcpServers = agent.getMcpBindings().map(binding => binding.server.name);
+  const routesKnown =
+    status === 'no-gateway'
+      ? mcpServers.length === 0
+      : mcpServers.length === 1 && mcpServers[0] === agent.getName();
+  const unread =
+    !routesKnown ||
+    managerLoading ||
+    Boolean(managerFailure) ||
+    !runsCurrentRevision(managerAgent?.status) ||
+    (status !== 'no-gateway' &&
+      (Boolean(managerAgent?.releaseWithheld) ||
+        approvalEnforcementOf(managerAgent) !== 'enforced' ||
+        !selectionMatchesSettings(
+          declared,
+          entries,
+          chartComposesPlatformTools(managerAgent?.helmRelease?.chartVersion),
+        )));
+  if (unread || status === 'unknown') {
+    return null;
+  }
+  return (
+    <Text variant="body-small" color="secondary">
+      Platform tools: {PLATFORM_TOOLS_LABELS[status]}
+      {editToolsHref && (
+        <>
+          {' · '}
+          <Link to={editToolsHref}>Change</Link>
+        </>
+      )}
+    </Text>
+  );
+}
+
+/**
  * What the agent can reach, in the words the composer's reach line uses —
  * read from the toolset it declares; the exact tools are the Tools tab. The
  * connectors it names, and the servers it binds directly rather than through
@@ -327,10 +414,12 @@ function ConnectorsSection({
   agent,
   isFailing,
   toolsHref,
+  editToolsHref,
 }: {
   agent: Agent;
   isFailing: boolean;
   toolsHref?: string;
+  editToolsHref?: string;
 }) {
   // The agent's approval settings in one line, the tools themselves on the
   // Tools tab (tool approval).
@@ -435,6 +524,11 @@ function ConnectorsSection({
           Asks before every call: {asksFirst.join(', ')}
         </Text>
       )}
+      <PlatformToolsLine
+        agent={agent}
+        declared={declared}
+        editToolsHref={editToolsHref}
+      />
       {approval.active && approval.report.status === 'ready' && (
         <Text variant="body-small" color="secondary">
           Approval:{' '}
@@ -522,6 +616,11 @@ export type AgentPlainOverviewProps = {
   modelServing: ClientServingSummary | undefined;
   /** The Tools tab, which resolves the toolset to exact tools. */
   toolsHref?: string;
+  /**
+   * The edit wizard's tools step, where the platform's tools are turned on or
+   * off with a reviewed change. Absent when the page cannot write the agent.
+   */
+  editToolsHref?: string;
   /** Opens Update all skills to latest. Absent when the page cannot write the agent. */
   onUpdateSkills?: () => void;
   /** Opens the edit page, where skills are added. Absent when not editable. */
@@ -551,6 +650,7 @@ export function AgentPlainOverview({
   modelConfig,
   modelServing,
   toolsHref,
+  editToolsHref,
   onUpdateSkills,
   onAddSkills,
   isGitOpsOwned,
@@ -600,6 +700,7 @@ export function AgentPlainOverview({
         agent={agent}
         isFailing={failure?.field === 'tools'}
         toolsHref={toolsHref}
+        editToolsHref={editToolsHref}
       />
 
       <TechnicalDetailsFoldOut
