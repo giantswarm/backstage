@@ -106,16 +106,19 @@ export type NotRun = [reason: string, dimensions: VerifyDimension[]];
 /**
  * The checks that did not run, by name: those needing the person's session
  * on the installation; those whose endpoint did not answer, one entry per
- * endpoint; and the rest grouped by the manager's reason, in the order the
- * features name them.
+ * endpoint; those not checked by design, which are no gap; and the rest. The
+ * last two are grouped by the manager's reason, in the order the features name
+ * them.
  */
 export function notChecked(features: VerifyFeature[]): {
   session: VerifyDimension[];
   unreachable: NotRun[];
+  byDesign: NotRun[];
   other: NotRun[];
 } {
   const session: VerifyDimension[] = [];
   const endpoints = new Map<string, VerifyDimension[]>();
+  const byDesign = new Map<string, VerifyDimension[]>();
   const other = new Map<string, VerifyDimension[]>();
   for (const feature of features) {
     for (const dimension of feature.dimensions ?? []) {
@@ -127,13 +130,19 @@ export function notChecked(features: VerifyFeature[]): {
         continue;
       }
       const reason = dimension.reason ?? 'no reason given';
-      const group = unreachable(reason) ? endpoints : other;
+      let group = other;
+      if (dimension.byDesign) {
+        group = byDesign;
+      } else if (unreachable(reason)) {
+        group = endpoints;
+      }
       group.set(reason, [...(group.get(reason) ?? []), dimension]);
     }
   }
   return {
     session,
     unreachable: [...endpoints.entries()],
+    byDesign: [...byDesign.entries()],
     other: [...other.entries()],
   };
 }
@@ -157,7 +166,7 @@ function rollUp(dimensions: VerifyDimension[]): VerifyMark {
  * (`verify_installation`) as the one result a person reads, the way the
  * manager's own `Merge` joins them: per dimension the one that checked it,
  * the live result's word on a live dimension; the marks and the summary
- * counted again; drifted and waiting for the customer from either side;
+ * counted again, the dimensions not checked by design apart; drifted and waiting for the customer from either side;
  * the live caller named.
  */
 export function mergeLive(
@@ -171,6 +180,7 @@ export function mergeLive(
     }
   }
   const summary: Partial<Record<VerifyMark, number>> = {};
+  let byDesign = 0;
   const features = (repo.features ?? []).map(feature => {
     const dimensions = (feature.dimensions ?? []).map(dimension => {
       const checked = byId.get(dimension.id);
@@ -181,11 +191,20 @@ export function mergeLive(
       return takeLive ? checked : dimension;
     });
     const marks: Partial<Record<VerifyMark, number>> = {};
-    for (const dimension of dimensions) {
+    const counted = dimensions.filter(d => !d.byDesign);
+    for (const dimension of counted) {
       marks[dimension.mark] = (marks[dimension.mark] ?? 0) + 1;
       summary[dimension.mark] = (summary[dimension.mark] ?? 0) + 1;
     }
-    return { ...feature, dimensions, marks, mark: rollUp(dimensions) };
+    const featureByDesign = dimensions.length - counted.length;
+    byDesign += featureByDesign;
+    return {
+      ...feature,
+      dimensions,
+      marks,
+      byDesign: featureByDesign,
+      mark: rollUp(dimensions),
+    };
   });
   let state = repo.state;
   if (live.state === 'drifted') {
@@ -197,6 +216,7 @@ export function mergeLive(
     ...repo,
     features,
     summary,
+    byDesign,
     state,
     liveCaller: live.caller,
     refused: repo.refused ?? live.refused,
