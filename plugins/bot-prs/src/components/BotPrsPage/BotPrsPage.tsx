@@ -18,6 +18,7 @@ import {
   EmptyStateCard,
   FiltersLayout,
   joinNames,
+  useReplaceSearchParams,
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import {
@@ -617,7 +618,8 @@ function Queue({
  * view is one link.
  */
 export function BotPrsPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const replaceSearchParams = useReplaceSearchParams();
   const teams = useTeams();
   const marge = useMargeInstallation();
 
@@ -627,10 +629,8 @@ export function BotPrsPage() {
   );
   const setFilter = useCallback(
     (name: keyof QueueFilters, value: string | undefined) =>
-      setSearchParams(prev => withFilter(prev, name, value), {
-        replace: true,
-      }),
-    [setSearchParams],
+      replaceSearchParams(prev => withFilter(prev, name, value)),
+    [replaceSearchParams],
   );
 
   // My team for a person the catalogue places in one; All teams otherwise.
@@ -711,10 +711,8 @@ export function BotPrsPage() {
       <Tabs
         value={scope}
         onChange={(_event, next: Scope) => {
-          setSearchParams(
-            prev =>
-              withFilter(withFilter(prev, 'scope', next), 'team', undefined),
-            { replace: true },
+          replaceSearchParams(prev =>
+            withFilter(withFilter(prev, 'scope', next), 'team', undefined),
           );
         }}
         aria-label="Scope"
