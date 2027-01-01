@@ -30,12 +30,15 @@ import { fileOf, filesOf, instructionsOf } from './skillFixtureFiles';
 /**
  * The repositories `agentPlatform.skills.repositories` names in fixture mode
  * (`app-config.fixtures.yaml`, which a test checks): the skill repositories
- * of the first fixture installation, one in each state.
+ * of the first fixture installation, one in each state. The portal reads with
+ * credentials of its own, so none waits for a person to connect a Git host.
  */
 export function portalSkillRepositories(
   data: FixtureDataSet = baseDataSet(),
 ): FixtureSkillRepository[] {
-  return inInstallation(data.skillRepositories, FIXTURE_INSTALLATION);
+  return inInstallation(data.skillRepositories, FIXTURE_INSTALLATION).filter(
+    repository => repository.state !== 'unconnected',
+  );
 }
 
 /**

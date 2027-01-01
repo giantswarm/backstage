@@ -49,7 +49,7 @@ describe('TotalsStrip', () => {
     expect(screen.getByText('$22.59')).toBeInTheDocument();
   });
 
-  it('shows an em dash when the rate resolved to nothing', () => {
+  it('says the cost is unknown when the rate resolved to nothing', () => {
     // Settled, not pending: nothing in the window could be priced. That *is* a
     // finding, and it must not read as `$0.00`.
     const { container } = render(
@@ -57,7 +57,7 @@ describe('TotalsStrip', () => {
     );
 
     expect(container.querySelectorAll('.bui-Skeleton')).toHaveLength(0);
-    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.getByText('N/A')).toBeInTheDocument();
   });
 
   it('shows the reported cost beside the estimate, only when one was reported', () => {

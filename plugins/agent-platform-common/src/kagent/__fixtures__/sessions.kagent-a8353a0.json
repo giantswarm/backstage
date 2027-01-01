@@ -4,8 +4,11 @@
       "id": "01a08e6b-11fd-7689-b9c3-0b5ed46d960a",
       "creator": "admin@kagent.dev",
       "agent": {
-        "namespace": "kagent",
-        "name": "portal-proof-2344-b66d"
+        "ref": {
+          "namespace": "kagent",
+          "name": "portal-proof-2344-b66d"
+        },
+        "uid": "5b0f8c1e-6f3a-4a52-9d2e-2b7c1f0e9a41"
       },
       "preparedRevision": "65cb80539353b81feedaadbad17b9e19c9aa0971b46566dcf21cbc623e3f32ec",
       "a2aAuthority": "ai-01a08e6b-11fd-7689-b9c3-0b5ed46d960a.kagent.actors.resources.substrate.ate.dev",

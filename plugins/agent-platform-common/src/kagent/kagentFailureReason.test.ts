@@ -2,6 +2,7 @@ import {
   classifyFailureText,
   isCredentialsRefusedText,
   readInstanceFailureReason,
+  readLoginRefusedTurn,
   readTaskFailureReason,
 } from './kagentFailureReason';
 import { normalizeTaskList } from './kagentSessionDetail';
@@ -240,5 +241,58 @@ describe('readInstanceFailureReason', () => {
 
   it('calls an instance with no recorded failure other', () => {
     expect(readInstanceFailureReason(undefined)).toBe('other');
+  });
+});
+
+describe('readLoginRefusedTurn', () => {
+  const refused = (id: string, text: string, state = 'failed') => ({
+    ...task(state, {
+      ...textMessage(text),
+      metadata: { 'kagent.dev/a2a/failure-reason': 'connection_required' },
+    }),
+    id,
+  });
+  const EXPIRED =
+    'Codex execution failed: unexpected status 401 Unauthorized: Your authentication token has expired.';
+
+  it('names the newest turn when the provider refused its login', () => {
+    expect(
+      readLoginRefusedTurn([task('completed'), refused('t2', EXPIRED)]),
+    ).toBe('t2');
+  });
+
+  it('is undefined once a later turn did anything else', () => {
+    expect(
+      readLoginRefusedTurn([refused('t1', EXPIRED), task('completed')]),
+    ).toBeUndefined();
+  });
+
+  it('is undefined for a refusal at the egress gateway', () => {
+    expect(
+      readLoginRefusedTurn([
+        refused(
+          't1',
+          'unexpected status 403 Forbidden: actor egress policy denied',
+        ),
+      ]),
+    ).toBeUndefined();
+  });
+
+  it('is undefined for a login never connected, as kagent 1.x marks it', () => {
+    expect(
+      readLoginRefusedTurn([
+        refused(
+          't1',
+          'Codex execution failed: credential provider muster.giantswarm.io denied: no grant',
+        ),
+      ]),
+    ).toBeUndefined();
+  });
+
+  it('is undefined for a failure kagent did not mark, and for no turn', () => {
+    expect(
+      readLoginRefusedTurn([task('failed', textMessage(EXPIRED))]),
+    ).toBeUndefined();
+    expect(readLoginRefusedTurn([])).toBeUndefined();
   });
 });

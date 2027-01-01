@@ -18,6 +18,7 @@ import {
   readFunctionCall,
   readFunctionResponse,
   readNestedTokenUsage,
+  readTaskUsage,
   readTokenUsage,
   TokenUsage,
   unwrapProxiedCall,
@@ -169,8 +170,9 @@ function addUsage(tally: UsageTally, usage: TokenUsage | undefined): void {
  *   the pass anyway, so the response is the only place its cost appears.
  * - **A delegation is not a tool call.** It is registered so its response can be
  *   recognised, and counted in neither `toolCalls` nor `tools`.
- * - **`task.metadata` usage is not read.** On ADK it is the last model call's,
- *   already on that call's artifact.
+ * - **A task's usage extension total replaces its message-level bags.** It
+ *   covers the task's lifetime, and the Go ADK also writes a bag per call for
+ *   the same tokens. A task without one sums its agent messages' bags.
  * - **A failed or canceled turn's usage is read off its status**, through
  *   `claimEndedTurnUsage`, since that message is not in history. A turn awaiting
  *   input has its pending prompt walked as history, as the timeline does.
@@ -212,6 +214,7 @@ export function reduceSessionUsage(
     let turnUnparseable = 0;
     const turnTools: string[] = [];
     const status = readTurnStatus(task);
+    let messageUsage: TokenUsage = { total: 0, prompt: 0, completion: 0 };
 
     for (const entry of historyWithPendingPrompt(task, status)) {
       const parsed = parseHistoryEntry(entry);
@@ -232,7 +235,10 @@ export function reduceSessionUsage(
       }
 
       if (message.role !== 'user') {
-        addUsage(turn, readTokenUsage(message.metadata));
+        messageUsage = addTokenUsage(
+          messageUsage,
+          readTokenUsage(message.metadata),
+        );
       }
 
       for (const rawPart of message.parts ?? []) {
@@ -277,7 +283,11 @@ export function reduceSessionUsage(
       }
     }
 
-    addUsage(turn, claimEndedTurnUsage(status, seenMessageIds));
+    messageUsage = addTokenUsage(
+      messageUsage,
+      claimEndedTurnUsage(status, seenMessageIds),
+    );
+    addUsage(turn, readTaskUsage(task.metadata) ?? messageUsage);
 
     if (outOfWindow) {
       continue;

@@ -187,7 +187,20 @@ export function MergeGreenDialog({
         <SweepProgress progress={sweeps.progress} showTeam={teams.length > 1} />
       ) : null}
       {notConnected ? (
-        <ConnectMargeAlert installation={installation} error={notConnected} />
+        <ConnectMargeAlert
+          installation={installation}
+          error={notConnected}
+          onConnected={() =>
+            keepPreview(
+              sweeps.run({
+                teams,
+                prsByTeam: targets,
+                actions: ACTIONS,
+                dryRun: true,
+              }),
+            )
+          }
+        />
       ) : null}
       {sweeps.rateLimitReset ? (
         <RateLimitAlert

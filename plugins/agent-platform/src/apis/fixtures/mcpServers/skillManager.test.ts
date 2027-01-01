@@ -24,7 +24,7 @@ describe('the fixture skill-manager', () => {
     const listing = await client.listSkills();
     const catalog = catalogFromSkillManager(listing);
     const repositories = data.skillRepositories.filter(
-      r => r.installation === INSTALLATION,
+      r => r.installation === INSTALLATION && r.state !== 'unconnected',
     );
     expect(catalog.hasRepositories).toBe(true);
     expect(catalog.skills).toHaveLength(
@@ -37,6 +37,25 @@ describe('the fixture skill-manager', () => {
     expect(catalog.proposalTargets.length).toBeGreaterThan(0);
     expect(catalog.skills.some(s => s.readOnly)).toBe(true);
     expect(listing.repositories.some(r => r.stale)).toBe(true);
+  });
+
+  it('leaves out what an unconnected GitLab instance holds until connected', async () => {
+    const { client, data } = setup();
+    const repository = data.skillRepositories.find(
+      r => r.installation === INSTALLATION && r.state === 'unconnected',
+    )!;
+    const before = await client.listSkills();
+    expect(JSON.stringify(before)).not.toContain(repository.url);
+    expect(catalogFromSkillManager(before).withheld).toEqual({
+      note: 'Connect GitLab (gitlab.example.com) to see private skills.',
+      canConnect: true,
+    });
+
+    const after = catalogFromSkillManager(await client.connectAndListSkills());
+    expect(after.withheld).toBeUndefined();
+    expect(after.skills.filter(s => s.repoUrl === repository.url)).toHaveLength(
+      repository.skills.length,
+    );
   });
 
   it('reads a skill and its files', async () => {

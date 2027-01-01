@@ -90,8 +90,11 @@ export type KagentSessionWorkspace = {
    * since the workspace's last sync: fetched fresh before the first turn.
    */
   fetched: string[];
-  /** The provider instances the session acts as the person on, sorted. */
-  providers: string[];
+  /**
+   * The provider instances the session acts as the person on, sorted. Absent
+   * on kagent 2, where the agent's EgressPolicies name them instead.
+   */
+  providers?: string[];
 };
 
 /** Map one parsed wire session onto the domain type. */

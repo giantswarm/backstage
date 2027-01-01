@@ -90,8 +90,8 @@ export function historyWithPendingPrompt(
  * already hold its id; records the id in `seen` either way.
  *
  * That message is how the turn ended, not a reply, so `toWireTask` leaves it
- * off history. The claude Harness reports what a turn spent on it and nowhere
- * else. The id is recorded whether or not the message carries usage, so a
+ * off history, though a usage bag on it counts toward the turn. The id is
+ * recorded whether or not the message carries usage, so a
  * later task repeating it in history neither renders it again nor counts it
  * again. The one gate for reading anything off it.
  */

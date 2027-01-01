@@ -51,6 +51,7 @@ export type {
   MusterToolProgress,
   PromptSummary,
   ResourceSummary,
+  ProviderAppAuthStatus,
   ServerAuthStatus,
   ServerRequiringAuth,
   ServerSignInResult,

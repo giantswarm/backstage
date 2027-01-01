@@ -32,6 +32,7 @@ import { useAgents } from '../AgentsDataProvider';
 import { useCustomizeData } from '../CustomizeDataProvider';
 import { ShowMore } from '../ShowMore';
 import { SkillsFilterBar, useSkillFilters } from '../SkillsFilterBar';
+import { WithheldSkillsNote } from '../WithheldSkillsNote';
 
 export type CustomizeSkillsPanelProps = {
   search: string;
@@ -72,9 +73,9 @@ const useStyles = makeStyles({
       borderColor: 'var(--bui-border-2)',
     },
   },
-  // A long kebab- or snake-case name breaks inside the card rather than
-  // running past it at phone width (T22 P3).
-  name: {
+  // A long kebab- or snake-case name, or the URL of a repository off GitHub,
+  // breaks inside the card rather than running past it (T22 P3).
+  unbroken: {
     minWidth: 0,
     overflowWrap: 'anywhere',
   },
@@ -168,7 +169,7 @@ function SkillCard({ card }: { card: Row }) {
         as="h2"
         variant="body-medium"
         weight="bold"
-        className={classes.name}
+        className={classes.unbroken}
       >
         {card.name}
       </Text>
@@ -185,7 +186,11 @@ function SkillCard({ card }: { card: Row }) {
       )}
       <TagList tags={card.tags} max={ROW_TAGS_MAX} />
       <div className={classes.footer}>
-        <Text variant="body-x-small" color="secondary">
+        <Text
+          variant="body-x-small"
+          color="secondary"
+          className={classes.unbroken}
+        >
           {card.source}
         </Text>
         {card.usedBy && (
@@ -290,7 +295,9 @@ export function CustomizeSkillsPanel({ search }: CustomizeSkillsPanelProps) {
 
   const anyListed = skillCatalog.skills.length > 0;
   const unread =
-    skillCatalog.error !== null || skillCatalog.failedRepositories.length > 0;
+    skillCatalog.error !== null ||
+    skillCatalog.failedRepositories.length > 0 ||
+    Boolean(skillCatalog.withheld);
 
   const notes = (
     <>
@@ -304,6 +311,7 @@ export function CustomizeSkillsPanel({ search }: CustomizeSkillsPanelProps) {
       {!skillCatalog.error && skillCatalog.failedRepositories.length > 0 && (
         <UnreadRepositoriesAlert catalog={skillCatalog} anyListed={anyListed} />
       )}
+      <WithheldSkillsNote withheld={skillCatalog.withheld} />
       {skillCatalog.truncated && (
         <Text as="p" variant="body-small" color="secondary">
           A repository holds more skills than one read returns, so some are

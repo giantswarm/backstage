@@ -1,10 +1,13 @@
-import { Alert, Flex, Text } from '@backstage/ui';
+import { Alert, Button, Flex, Text } from '@backstage/ui';
 import {
   ServerSignIn,
   useConnectorLabel,
 } from '@giantswarm/backstage-plugin-muster-react';
 
-import { useMargeServerName } from '../../hooks/useMarge';
+import {
+  useConnectMargeGitHub,
+  useMargeServerName,
+} from '../../hooks/useMarge';
 import type { MargeNotConnectedError } from '../../lib/marge';
 
 /**
@@ -16,18 +19,58 @@ import type { MargeNotConnectedError } from '../../lib/marge';
  * sign-in may not be what fixes it. The popup closes itself once GitHub
  * answers, the muster plugin invalidates its reads, and the queue loads on
  * this page without a second step.
+ *
+ * Signed in to marge without having authorized its GitHub App, the person gets
+ * a button that asks for that authorization instead. `onConnected` runs once
+ * they gave it, for a dialog to repeat what the refusal stopped.
  */
 export function ConnectMargeAlert({
   installation,
   error,
+  onConnected,
 }: {
   installation: string;
   /** What the call got: muster's or marge's answer, and whether it asks for the sign-in. */
-  error: Pick<MargeNotConnectedError, 'message' | 'signInRequired'>;
+  error: Pick<
+    MargeNotConnectedError,
+    'message' | 'signInRequired' | 'githubAuthorizationRequired'
+  >;
+  onConnected?: () => void;
 }) {
   const serverName = useMargeServerName(installation);
   const label = useConnectorLabel(installation, serverName);
-  const { message, signInRequired } = error;
+  const github = useConnectMargeGitHub(installation, onConnected);
+  const { message, signInRequired, githubAuthorizationRequired } = error;
+  if (githubAuthorizationRequired) {
+    return (
+      <Alert
+        status="warning"
+        title={`Connect GitHub for ${label}`}
+        description={
+          <Flex direction="column" gap="2" align="start">
+            <Text variant="body-small">
+              {label} reads the queue and runs every action as you, so a merge
+              or a comment carries your name. Authorize its GitHub App once to
+              allow that.
+            </Text>
+            {github.error && (
+              <Text variant="body-small" color="secondary">
+                {github.error.message}
+              </Text>
+            )}
+            <Button
+              size="small"
+              variant="primary"
+              isPending={github.isPending}
+              onPress={github.connect}
+            >
+              Connect GitHub
+            </Button>
+          </Flex>
+        }
+      />
+    );
+  }
   return (
     <Alert
       status="warning"

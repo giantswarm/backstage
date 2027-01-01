@@ -569,8 +569,10 @@ describe('KagentFixtureState: turns', () => {
       ),
     ).toThrow(
       expect.objectContaining({
-        name: 'ConflictError',
-        message: expect.stringContaining('already has an active task'),
+        name: 'TurnActiveError',
+        message: expect.stringContaining(
+          'still working on the previous message',
+        ),
       }),
     );
 

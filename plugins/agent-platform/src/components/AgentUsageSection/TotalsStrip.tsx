@@ -12,6 +12,7 @@ import {
   USD,
   type Currency,
 } from '../../lib/formatNumbers';
+import { CostValue } from '../CostValue';
 
 const useStyles = makeStyles((theme: Theme) => ({
   strip: {
@@ -165,7 +166,7 @@ export function TotalsStrip({
             isActualCostLoading || isRateLoading ? (
               <Skeleton width={56} height={22} rounded />
             ) : (
-              formatMoney(spend.estimatedUsd, currency)
+              <CostValue usd={spend.estimatedUsd} currency={currency} />
             )
           }
         />

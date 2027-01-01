@@ -33,6 +33,11 @@ export type ChatGptConnection = {
   blocksTurn: boolean;
   /** The ModelConfig or the person's connection is still being read. */
   isLoading: boolean;
+  /** Drops the login muster holds, so that the person can connect again. */
+  disconnect: () => void;
+  isDisconnecting: boolean;
+  /** Why the login could not be dropped or connected, in muster's words. */
+  error?: string;
 };
 
 /**
@@ -85,5 +90,8 @@ export function useChatGptConnection(
     modelConfigRead,
     blocksTurn: isPersonalModel && !signIn.isConnected,
     isLoading: isModelLoading || isStatusLoading,
+    disconnect: signIn.signOut,
+    isDisconnecting: signIn.isSigningOut,
+    error: signIn.error ?? undefined,
   };
 }

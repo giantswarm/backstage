@@ -1,5 +1,8 @@
 import { InputError } from '@backstage/errors';
-import { asRecord } from '@giantswarm/backstage-plugin-agent-platform-common';
+import {
+  asRecord,
+  USAGE_EXTENSION_URI,
+} from '@giantswarm/backstage-plugin-agent-platform-common';
 import type { JsonObject } from '@bufbuild/protobuf';
 import type { Message, Task } from './gen/a2a_pb';
 
@@ -17,6 +20,15 @@ export const HITL_EXTENSION_URI = 'https://kagent.dev/extensions/hitl/v1';
 
 /** gRPC metadata key a2a-go reads the requested extensions from. */
 export const A2A_EXTENSIONS_HEADER = 'a2a-extensions';
+
+/**
+ * The extensions every A2A call requests, as one comma-separated value: typed
+ * human-in-the-loop requests, and the token usage read off a task's metadata.
+ */
+export const REQUESTED_A2A_EXTENSIONS = [
+  HITL_EXTENSION_URI,
+  USAGE_EXTENSION_URI,
+].join(', ');
 
 export const HITL_TYPE_TOOL_APPROVAL_REQUEST = 'tool_approval_request';
 export const HITL_TYPE_ASK_USER_REQUEST = 'ask_user_request';

@@ -74,6 +74,35 @@ function Endpoint({ notRun: [reason, dimensions] }: { notRun: NotRun }) {
   );
 }
 
+/** The checks that did not run for one reason, by name under a line that counts them. */
+function Reason({
+  notRun: [reason, dimensions],
+  words,
+  testId,
+}: {
+  notRun: NotRun;
+  words: string;
+  testId: string;
+}) {
+  return (
+    <div data-testid={testId}>
+      <SimpleAccordion
+        title={
+          <Note>
+            {count(dimensions.length, 'check')} {words}: {reason}
+          </Note>
+        }
+      >
+        <ul style={LIST_STYLE}>
+          {dimensions.map(d => (
+            <CheckLine key={d.id} dimension={d} />
+          ))}
+        </ul>
+      </SimpleAccordion>
+    </div>
+  );
+}
+
 /**
  * The checks the comparison did not run, each by name under an expandable
  * line: those that need the person's session on the installation, with the
@@ -81,8 +110,8 @@ function Endpoint({ notRun: [reason, dimensions] }: { notRun: NotRun }) {
  * into the comparison the tab holds, so the checks that answered leave this
  * list for the features); those whose endpoint did not answer, as one line
  * counting the endpoints with the manager's reason and the request's error
- * behind it; and the rest under the manager's reason. A comparison the tab
- * does not hold (a dialog's review) lists them without the button.
+ * behind it; the rest under the manager's reason; and those not checked by
+ * design, which are no gap, under theirs. A comparison the tab does not hold (a dialog's review) lists them without the button.
  */
 export function NotRunChecks({ result }: { result: VerifyResult }) {
   const pending = notChecked(result.features ?? []);
@@ -95,6 +124,7 @@ export function NotRunChecks({ result }: { result: VerifyResult }) {
   if (
     pending.session.length === 0 &&
     pending.unreachable.length === 0 &&
+    pending.byDesign.length === 0 &&
     pending.other.length === 0
   ) {
     return null;
@@ -156,22 +186,21 @@ export function NotRunChecks({ result }: { result: VerifyResult }) {
           </SimpleAccordion>
         </div>
       )}
-      {pending.other.map(([reason, dimensions]) => (
-        <div key={reason} data-testid="not-run">
-          <SimpleAccordion
-            title={
-              <Note>
-                {count(dimensions.length, 'check')} could not run: {reason}
-              </Note>
-            }
-          >
-            <ul style={LIST_STYLE}>
-              {dimensions.map(d => (
-                <CheckLine key={d.id} dimension={d} />
-              ))}
-            </ul>
-          </SimpleAccordion>
-        </div>
+      {pending.other.map(notRun => (
+        <Reason
+          key={notRun[0]}
+          notRun={notRun}
+          words="could not run"
+          testId="not-run"
+        />
+      ))}
+      {pending.byDesign.map(notRun => (
+        <Reason
+          key={notRun[0]}
+          notRun={notRun}
+          words="not needed"
+          testId="by-design"
+        />
       ))}
     </>
   );

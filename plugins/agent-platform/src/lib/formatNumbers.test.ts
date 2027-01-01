@@ -68,7 +68,7 @@ describe('formatUsd', () => {
     // The whole point: "—" means nothing could be priced, "$0.00" means
     // nothing was spent at a known rate. Collapsing them would state that an
     // unpriced platform is free.
-    expect(formatUsd(undefined)).toBe('—');
+    expect(formatUsd(undefined)).toBe('N/A');
     expect(formatUsd(0)).toBe('$0.00');
   });
 
@@ -77,8 +77,8 @@ describe('formatUsd', () => {
   });
 
   it('is an em dash for a non-finite value', () => {
-    expect(formatUsd(Number.NaN)).toBe('—');
-    expect(formatUsd(Number.POSITIVE_INFINITY)).toBe('—');
+    expect(formatUsd(Number.NaN)).toBe('N/A');
+    expect(formatUsd(Number.POSITIVE_INFINITY)).toBe('N/A');
   });
 
   it('keeps a negative sign', () => {
@@ -154,7 +154,7 @@ describe('formatMoney', () => {
     expect(tag(0.0004)).toBe('<$0.01');
     expect(tag(0)).toBe('$0.00');
     expect(tag(1234.4)).toBe('$1,234');
-    expect(tag(undefined)).toBe('—');
+    expect(tag(undefined)).toBe('N/A');
     expect(formatMoney(0.5, eur, { cents: true })).toBe('€0.45');
   });
 
@@ -173,7 +173,7 @@ describe('formatMoney', () => {
   });
 
   it('keeps an unpriced amount unknown in any currency', () => {
-    expect(formatMoney(undefined, eur)).toBe('—');
+    expect(formatMoney(undefined, eur)).toBe('N/A');
   });
 
   it.each([

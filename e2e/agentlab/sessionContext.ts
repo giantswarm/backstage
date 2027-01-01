@@ -1,7 +1,10 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect } from './fixtures';
 
-/** A usage bag as kagent records it, under `adk_usage_metadata` and alike. */
+/**
+ * A usage bag as kagent records it, under `kagent.dev/a2a/usage`,
+ * `adk_usage_metadata` and alike.
+ */
 type UsageBag = {
   totalTokenCount?: number;
   promptTokenCount?: number;
@@ -10,13 +13,44 @@ type UsageBag = {
   costUsd?: number;
 };
 
-/** The usage bags anywhere in `value`, those that count tokens. */
-function usageBags(value: unknown, into: UsageBag[] = []): UsageBag[] {
+/** The A2A extension kagent reports a task's token usage through. */
+const USAGE_EXTENSION_URI = 'https://kagent.dev/extensions/usage/v1';
+
+/** A task's usage extension payload, as kagent records it. */
+type TaskTotal = { totalTokens?: number };
+
+/**
+ * The usage bags anywhere in `value`, those that count tokens. A task total
+ * (`USAGE_EXTENSION_URI`) is a bag only when the turn has no per-message bag,
+ * as the portal reads it, and measures no call.
+ */
+function usageBags(value: unknown): UsageBag[] {
+  const totals: TaskTotal[] = [];
+  const bags = messageBags(value, [], totals);
+  if (bags.length > 0) {
+    return bags;
+  }
+  return totals
+    .filter(total => (total.totalTokens ?? 0) > 0)
+    .map(total => ({ totalTokenCount: total.totalTokens, numTurns: 0 }));
+}
+
+function messageBags(
+  value: unknown,
+  into: UsageBag[],
+  totals: TaskTotal[],
+): UsageBag[] {
   if (Array.isArray(value)) {
-    value.forEach(item => usageBags(item, into));
+    value.forEach(item => messageBags(item, into, totals));
   } else if (value && typeof value === 'object') {
     for (const [key, item] of Object.entries(value)) {
-      if (/usage_metadata$/.test(key) && item && typeof item === 'object') {
+      if (key === USAGE_EXTENSION_URI && item && typeof item === 'object') {
+        totals.push(item as TaskTotal);
+      } else if (
+        /(^|_)usage_metadata$|^kagent\.dev\/a2a\/usage$/.test(key) &&
+        item &&
+        typeof item === 'object'
+      ) {
         const bag = item as UsageBag;
         const tokens =
           bag.totalTokenCount ??
@@ -25,7 +59,7 @@ function usageBags(value: unknown, into: UsageBag[] = []): UsageBag[] {
           into.push(bag);
         }
       } else {
-        usageBags(item, into);
+        messageBags(item, into, totals);
       }
     }
   }

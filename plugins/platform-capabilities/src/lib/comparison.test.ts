@@ -66,6 +66,35 @@ describe('notChecked', () => {
   });
 });
 
+describe('checks not run by design', () => {
+  const reason =
+    'unreachable from the manager by design: the installation is private, its hosts answer inside its network only';
+  const byDesign: VerifyResult = {
+    ...VERIFIED,
+    features: VERIFIED.features.map(f => ({
+      ...f,
+      dimensions: f.dimensions?.map(d =>
+        d.id === 'federation-targets' ? { ...d, reason, byDesign: true } : d,
+      ),
+    })),
+  };
+
+  it('are listed apart from the checks that could not run', () => {
+    const pending = notChecked(byDesign.features);
+    expect(pending.byDesign).toEqual([[reason, [federationTargets(byDesign)]]]);
+    expect(pending.unreachable).toEqual([]);
+    expect(pending.other).toEqual([]);
+  });
+
+  it('are counted apart from the marks when the live half is merged', () => {
+    const merged = mergeLive(byDesign, LIVE);
+    expect(merged.summary).not.toHaveProperty('not checked');
+    expect(merged.byDesign).toBe(1);
+    const federation = merged.features.find(f => f.id === 'federation')!;
+    expect(federation).toMatchObject({ marks: {}, byDesign: 1 });
+  });
+});
+
 describe('reviewWords', () => {
   it('names what the review found and what the commit would open', () => {
     expect(reviewWords(VERIFIED)).toBe(

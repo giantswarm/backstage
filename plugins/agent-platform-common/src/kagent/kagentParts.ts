@@ -573,6 +573,40 @@ export function readUsageReport(metadata: unknown): UsageReport | undefined {
   };
 }
 
+/** The A2A extension kagent reports a task's token usage through. */
+export const USAGE_EXTENSION_URI = 'https://kagent.dev/extensions/usage/v1';
+
+/**
+ * A task's token usage from the usage extension on its metadata, or undefined
+ * when the task carries none.
+ *
+ * The runtime writes it on the status that ends each execution, and the task
+ * keeps the latest one. It covers the task's whole lifetime across
+ * input-required pauses, so it replaces the task's per-message bags rather than
+ * adding to them: the Go ADK writes both for the same calls. The claude and
+ * codex Harnesses write only this.
+ *
+ * `outputTokens` excludes reasoning, like Gemini's `candidatesTokenCount`, so
+ * the total can exceed prompt + completion. A payload with no total derives one
+ * from its parts, reasoning included.
+ */
+export function readTaskUsage(metadata: unknown): TokenUsage | undefined {
+  const payload = asRecord(asRecord(metadata)?.[USAGE_EXTENSION_URI]);
+  if (!payload) {
+    return undefined;
+  }
+  const prompt = asNumber(payload.inputTokens);
+  const completion = asNumber(payload.outputTokens);
+  const reasoning = asNumber(payload.reasoningTokens);
+  const reportedTotal = asNumber(payload.totalTokens);
+  const total =
+    reportedTotal > 0 ? reportedTotal : prompt + completion + reasoning;
+  if (total === 0) {
+    return undefined;
+  }
+  return { total, prompt, completion };
+}
+
 /**
  * A delegated agent's own usage, which rides inside the tool *response* rather
  * than in message metadata.

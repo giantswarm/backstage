@@ -16,12 +16,12 @@ import { lastDaysNoun } from '@giantswarm/backstage-plugin-gs-react';
 import { estimateCost, type TokenRates } from '../../lib/costEstimate';
 import { AVERAGE_RATE_CAVEAT } from '../../lib/costBasis';
 import {
-  formatMoney,
   formatTokens,
   formatUsd,
   USD,
   type Currency,
 } from '../../lib/formatNumbers';
+import { CostValue } from '../CostValue';
 import { useMeasureColor } from '../../lib/measures';
 import { useSortOnShownColumn } from '../../hooks/useSortOnShownColumn';
 import { NameCell } from '../LlmUsage/NameCell';
@@ -285,7 +285,7 @@ export function ByAgentTable({
                   isCostLoading ? (
                     <Skeleton width={52} height={16} rounded />
                   ) : (
-                    formatMoney(cost, currency)
+                    <CostValue usd={cost} currency={currency} />
                   )
                 }
                 value={cost}
@@ -374,7 +374,7 @@ export function ByAgentTable({
           {isCostLoading ? (
             <Skeleton width={52} height={16} rounded />
           ) : (
-            formatMoney(cost, currency)
+            <CostValue usd={cost} currency={currency} />
           )}
           {reportedCostOf(row, anyReported) &&
             ` · ${reportedCostOf(row, anyReported)}`}

@@ -1,7 +1,14 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { ConnectMargeAlert } from './ConnectMargeAlert';
 
+const mockConnect = jest.fn();
 jest.mock('../../hooks/useMarge', () => ({
+  useConnectMargeGitHub: () => ({
+    isPending: false,
+    error: null,
+    connect: mockConnect,
+  }),
   useMargeServerName: () => 'mcp-marge',
 }));
 jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
@@ -20,6 +27,7 @@ describe('ConnectMargeAlert', () => {
           message:
             "auth_required: server 'mcp-marge' requires authentication; sign in to it to use its tools.",
           signInRequired: true,
+          githubAuthorizationRequired: false,
         }}
       />,
     );
@@ -41,6 +49,7 @@ describe('ConnectMargeAlert', () => {
         error={{
           message: 'tool not found: x_marge_list_queue',
           signInRequired: false,
+          githubAuthorizationRequired: false,
         }}
       />,
     );
@@ -51,5 +60,25 @@ describe('ConnectMargeAlert', () => {
     expect(
       screen.getByText(/Your session on gazelle cannot use it yet\./),
     ).toBeInTheDocument();
+  });
+
+  it("asks for marge's GitHub App on a click, not for the sign-in", async () => {
+    render(
+      <ConnectMargeAlert
+        installation="gazelle"
+        error={{
+          message: "Authorize marge's GitHub App",
+          signInRequired: false,
+          githubAuthorizationRequired: true,
+        }}
+      />,
+    );
+
+    expect(screen.queryByTestId('server-sign-in')).toBeNull();
+    expect(mockConnect).not.toHaveBeenCalled();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Connect GitHub' }),
+    );
+    expect(mockConnect).toHaveBeenCalledTimes(1);
   });
 });

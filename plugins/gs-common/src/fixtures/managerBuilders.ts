@@ -13,6 +13,7 @@ import {
   type FixtureShows,
 } from './builders';
 import { createNamer, fixtureSentence } from './names';
+import { createRandom, hashOf } from './random';
 
 /**
  * The builders of what the platform managers serve: workspace-manager's
@@ -173,7 +174,8 @@ export type FixtureToolchain = FixtureShows & {
  * A skill repository's state, as skill-manager lists it: `readable`;
  * `private`, readable by the person; `readOnly`, no edit pull requests into
  * it; `failed`, which could not be read; `stale`, a failed read with the last
- * good listing kept; `hidden`, private and not readable by the person.
+ * good listing kept; `hidden`, private and not readable by the person;
+ * `unconnected`, private on a GitLab instance the person has not connected.
  */
 export const SKILL_REPOSITORY_STATES = [
   'readable',
@@ -182,6 +184,7 @@ export const SKILL_REPOSITORY_STATES = [
   'failed',
   'stale',
   'hidden',
+  'unconnected',
 ] as const;
 export type SkillRepositoryState = (typeof SKILL_REPOSITORY_STATES)[number];
 
@@ -704,9 +707,21 @@ export function seedDefaultToolchains(
   }
 }
 
+function skillRepositoryUrl(state: SkillRepositoryState, name: string): string {
+  switch (state) {
+    case 'readOnly':
+      return `https://git.example.com/${EXAMPLE_OWNER}/${name}`;
+    case 'unconnected':
+      return `https://gitlab.example.com/${EXAMPLE_OWNER}/platform/${name}`;
+    default:
+      return `https://github.com/${EXAMPLE_OWNER}/${name}`;
+  }
+}
+
 /**
  * Skill repositories, `count` in each installation, each with `skills`
- * skills; one with plugins. A failed or hidden repository lists none.
+ * skills; one with plugins. A failed or hidden repository lists none. Unless
+ * `states` says otherwise, each installation has an `unconnected` one more.
  */
 export function buildSkillRepositories(
   context: BuilderContext,
@@ -714,52 +729,77 @@ export function buildSkillRepositories(
   settings: BuilderSettings<SkillRepositoryState> = {},
   skillSettings: { count?: number; nameLength?: number } = {},
 ): FixtureSkillRepository[] {
-  const repositoryName = createNamer(context.random);
-  const skillName = createNamer(context.random);
-  return each(
+  const states = SKILL_REPOSITORY_STATES.filter(s => s !== 'unconnected');
+  const repositories = each(
     installations,
     settings,
-    {
-      count: SKILL_REPOSITORY_STATES.length,
-      states: SKILL_REPOSITORY_STATES,
-    },
-    (installation, state, nameLength) => {
-      const repository = repositoryName(nameLength).name;
-      const listsSkills = state !== 'failed' && state !== 'hidden';
-      const skills: FixtureSkill[] = listsSkills
-        ? Array.from({ length: skillSettings.count ?? 4 }, (_, i) => {
-            const skill = skillName(skillSettings.nameLength).name;
-            return {
-              name: skill,
-              description: fixtureSentence(context.random),
-              path: state === 'readOnly' ? `skills/${skill}` : skill,
-              tags: [SKILL_TAGS[i % SKILL_TAGS.length]],
-            };
-          })
-        : [];
-      const plugins: FixtureSkillPlugin[] =
-        state === 'readable' && skills.length >= 2
-          ? [
-              {
-                name: `${repository}-essentials`,
-                path: `plugins/${repository}-essentials`,
-                format: 'agent-plugins',
-                skills: skills.slice(0, 2).map(skill => skill.name),
-              },
-            ]
-          : [];
-      return {
-        installation: installation.name,
-        url:
-          state === 'readOnly'
-            ? `https://git.example.com/${EXAMPLE_OWNER}/${repository}`
-            : `https://github.com/${EXAMPLE_OWNER}/${repository}`,
-        ref: 'main',
-        commit: hex(context, 40),
-        state,
-        skills,
-        plugins,
-      };
-    },
+    { count: states.length, states },
+    skillRepositoryMaker(
+      context,
+      skillSettings.count,
+      skillSettings.nameLength,
+    ),
   );
+  if (settings.states || settings.count === 0) {
+    return repositories;
+  }
+  // Made after the rest and from random numbers of their own, so they move
+  // no other item.
+  const own = { ...context, random: createRandom(hashOf('unconnected')) };
+  return repositories.concat(
+    each(
+      installations,
+      { nameLength: settings.nameLength },
+      { count: 1, states: ['unconnected'] },
+      skillRepositoryMaker(own, skillSettings.count, skillSettings.nameLength),
+    ),
+  );
+}
+
+function skillRepositoryMaker(
+  context: BuilderContext,
+  skillCount = 4,
+  skillNameLength?: number,
+) {
+  const repositoryName = createNamer(context.random);
+  const skillName = createNamer(context.random);
+  return (
+    installation: FixtureInstallation,
+    state: SkillRepositoryState,
+    nameLength: number,
+  ): FixtureSkillRepository => {
+    const repository = repositoryName(nameLength).name;
+    const listsSkills = state !== 'failed' && state !== 'hidden';
+    const skills: FixtureSkill[] = listsSkills
+      ? Array.from({ length: skillCount }, (_, i) => {
+          const skill = skillName(skillNameLength).name;
+          return {
+            name: skill,
+            description: fixtureSentence(context.random),
+            path: state === 'readOnly' ? `skills/${skill}` : skill,
+            tags: [SKILL_TAGS[i % SKILL_TAGS.length]],
+          };
+        })
+      : [];
+    const plugins: FixtureSkillPlugin[] =
+      state === 'readable' && skills.length >= 2
+        ? [
+            {
+              name: `${repository}-essentials`,
+              path: `plugins/${repository}-essentials`,
+              format: 'agent-plugins',
+              skills: skills.slice(0, 2).map(skill => skill.name),
+            },
+          ]
+        : [];
+    return {
+      installation: installation.name,
+      url: skillRepositoryUrl(state, repository),
+      ref: 'main',
+      commit: hex(context, 40),
+      state,
+      skills,
+      plugins,
+    };
+  };
 }

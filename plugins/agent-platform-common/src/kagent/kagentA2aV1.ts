@@ -524,9 +524,9 @@ function completedAgentMessage(status: Wire | undefined): Wire | undefined {
  *
  * A completed task's agent `status.message` is appended last, unless history
  * already holds it. a2a-go moves a status message into `history` only when the
- * next status replaces it, so the message a task ends on stays on `status`;
- * the claude Harness reports a turn's usage there and nowhere else. The
- * message stays on `status` as well.
+ * next status replaces it, so the message a task ends on stays on `status`,
+ * and a usage bag on it is read with the rest of history. The message stays
+ * on `status` as well.
  */
 export function toWireTask(raw: unknown): Wire | undefined {
   const parsed = a2aV1TaskWireSchema.safeParse(raw);

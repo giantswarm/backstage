@@ -167,7 +167,7 @@ test('the list distinguishes the three ways a state can be missing', async ({
   const session = (id: string, name: string) => ({
     id,
     creator: lab.users.admin.email,
-    agent: { namespace: 'kagent', name: 'e2e-state-column' },
+    agent: { ref: { namespace: 'kagent', name: 'e2e-state-column' } },
     state: 'RUNTIME_STATE_READY',
     createdAt: '2026-09-18T09:00:00Z',
     updatedAt: '2026-09-18T09:05:00Z',

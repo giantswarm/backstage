@@ -156,7 +156,7 @@ describe('ByAgentTable', () => {
       expect(screen.getByText('$4.20')).toBeInTheDocument();
       expect(screen.getByText('$0.750')).toBeInTheDocument();
       // No priced call through it is not $0.
-      expect(screen.getByText('—')).toBeInTheDocument();
+      expect(screen.getByText('N/A')).toBeInTheDocument();
       // The estimate's $22.59 for row a is not shown.
       expect(screen.queryByText('$22.59')).toBeNull();
       // The strip's caveats travel to the table too.

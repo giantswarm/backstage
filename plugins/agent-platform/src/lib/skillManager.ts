@@ -61,6 +61,15 @@ export interface SkillManagerRepository {
 
 export interface SkillManagerListing {
   repositories: SkillManagerRepository[];
+  /**
+   * How many private repositories were left out because the person cannot
+   * read them, or not yet: skill-manager counts them and never names them.
+   */
+  withheld?: number;
+  /** Set when a grant the person has not given withheld any of them. */
+  grantRequired?: { app: string };
+  /** The same in plain words, naming the Git host. */
+  note?: string;
 }
 
 /** `get_skill`'s answer; the shape `GET /agent-skills/content` answers. */
@@ -79,6 +88,13 @@ export interface SkillManagerSkill {
 /** `get_skill_file`'s answer. */
 export type SkillManagerFile = SkillFileContent;
 
+/** The private repositories a listing left out. */
+export type WithheldSkills = {
+  note: string;
+  /** Whether connecting the Git host would show some of them. */
+  canConnect: boolean;
+};
+
 /** The catalog as the portal's pages read it. */
 export interface SkillManagerCatalog {
   skills: DiscoveredSkill[];
@@ -87,6 +103,8 @@ export interface SkillManagerCatalog {
   failedRepositories: string[];
   failureMessages: Record<string, string>;
   truncated: boolean;
+  /** Absent when nothing was left out. */
+  withheld?: WithheldSkills;
   /** By canonical URL (`canonicalRepoUrl`), as skill-manager reports them. */
   privateRepositories: ReadonlySet<string>;
   /**
@@ -99,7 +117,8 @@ export interface SkillManagerCatalog {
 /**
  * A `list_skills` answer as the catalog: every skill and plugin under the
  * repository and commit it was read at. A repository with an error is
- * failed, with its message, whether or not a stale listing is kept.
+ * failed, with its message, whether or not a stale listing is kept. Private
+ * repositories left out still count as configured.
  */
 export function catalogFromSkillManager(
   listing: SkillManagerListing,
@@ -108,10 +127,21 @@ export function catalogFromSkillManager(
   const catalog: SkillManagerCatalog = {
     skills: [],
     plugins: [],
-    hasRepositories: listing.repositories.length > 0,
+    hasRepositories:
+      listing.repositories.length > 0 || Boolean(listing.withheld),
     failedRepositories: [],
     failureMessages: {},
     truncated: false,
+    ...(listing.withheld
+      ? {
+          withheld: {
+            note:
+              listing.note ??
+              'You cannot read some of the private skill repositories.',
+            canConnect: Boolean(listing.grantRequired),
+          },
+        }
+      : {}),
     privateRepositories,
     proposalTargets: [],
   };

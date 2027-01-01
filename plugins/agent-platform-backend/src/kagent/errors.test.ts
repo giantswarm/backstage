@@ -6,6 +6,9 @@ import {
   isSendNotAcceptedError,
   kagentFailureOf,
   mapConnectError,
+  isTurnActive,
+  TurnActiveError,
+  isUnsupportedOperation,
   readSendNotAccepted,
   rpcName,
   sendNotAcceptedError,
@@ -14,9 +17,10 @@ import {
   errorInfoDetail,
   SEND_NOT_ACCEPTED_MESSAGE,
   sendNotAccepted,
+  turnActive,
   withDetails,
 } from './testing/errorInfo';
-import { SessionService } from './gen/kagent/api/v1alpha1/sessions_pb';
+import { SessionService } from './gen/kagent/api/v1/sessions_pb';
 
 const logger = mockServices.logger.mock();
 const context = {
@@ -221,6 +225,11 @@ describe('a send kagent did not take', () => {
     ).toBeUndefined();
   });
 
+  it('is not an open turn', () => {
+    expect(isTurnActive(sendNotAccepted())).toBe(false);
+    expect(readSendNotAccepted(turnActive())).toBeUndefined();
+  });
+
   it('passes the error to the call’s failedPrecondition', () => {
     const error = mapConnectError(
       sendNotAccepted(),
@@ -244,5 +253,55 @@ describe('a send kagent did not take', () => {
     expect(httpStatusOf(error)).toBe(503);
     // The serializer carries the delay to the browser.
     expect(serializeError(error)).toMatchObject({ retryAfterMs: 100 });
+  });
+});
+
+describe('an A2A unsupported operation', () => {
+  const refusal = (domain?: string) =>
+    withDetails(
+      new ConnectError(
+        'this operation is not supported',
+        Code.FailedPrecondition,
+      ),
+      errorInfoDetail({ reason: 'UNSUPPORTED_OPERATION', domain }),
+    );
+
+  it('is read from the ErrorInfo of the A2A domain', () => {
+    expect(isUnsupportedOperation(refusal())).toBe(true);
+    expect(isUnsupportedOperation(refusal('example.com'))).toBe(false);
+  });
+});
+
+describe('an open turn', () => {
+  it('is answered as a 409 under a name of its own', () => {
+    const error = new TurnActiveError('still working');
+    expect(error.name).toBe('TurnActiveError');
+    expect(httpStatusOf(error)).toBe(409);
+  });
+
+  it('is read from the KAGENT_TURN_ACTIVE reason', () => {
+    expect(isTurnActive(turnActive())).toBe(true);
+  });
+
+  it('is never read from the message', () => {
+    expect(
+      isTurnActive(
+        new ConnectError(
+          'session s1 already has an active task',
+          Code.FailedPrecondition,
+        ),
+      ),
+    ).toBe(false);
+    expect(
+      isTurnActive(
+        withDetails(
+          new ConnectError('resource conflict', Code.FailedPrecondition),
+          errorInfoDetail({
+            reason: 'UNSUPPORTED_OPERATION',
+            metadata: { reason: 'SOMETHING_ELSE' },
+          }),
+        ),
+      ),
+    ).toBe(false);
   });
 });

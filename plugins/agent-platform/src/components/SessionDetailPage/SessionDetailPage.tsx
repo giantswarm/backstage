@@ -29,7 +29,7 @@ import {
 
 import { useTrackedView } from '@giantswarm/backstage-plugin-analytics-react';
 import {
-  isConflictError,
+  isTurnActiveError,
   isSendNotAcceptedError,
   isUnauthorizedError,
 } from '../../apis';
@@ -68,6 +68,7 @@ import {
   AWAITING_INPUT_STATES,
   describeSessionState,
   isRuntimeLostFailureText,
+  readLoginRefusedTurn,
   readSendTimeoutRuntimeLoss,
   RuntimeLoss,
   SessionState,
@@ -93,6 +94,7 @@ import { SessionComposer } from '../SessionComposer';
 import {
   ChatGptConnectDialog,
   ChatGptConnectPrompt,
+  ChatGptReconnectPrompt,
   CHATGPT_CONNECT_REASON,
 } from '../ChatGptConnectPrompt';
 import {
@@ -636,6 +638,23 @@ function SessionDetail() {
   // Kept here, not in the prompt: the dialog stays open, reading Connected,
   // after the prompt has gone.
   const [isChatGptDialogOpen, setChatGptDialogOpen] = useState(false);
+
+  // ChatGPT refused the login of the newest turn while muster still reports it
+  // connected. Reconnecting drops that login first: the dialog lists only a
+  // connection that needs a sign-in, so it opens once muster reports it gone.
+  const loginRefusedTurn = useMemo(
+    () => (tasks ? readLoginRefusedTurn(tasks) : undefined),
+    [tasks],
+  );
+  const [reconnectingTurn, setReconnectingTurn] = useState<string>();
+  const [reconnectedTurn, setReconnectedTurn] = useState<string>();
+  useEffect(() => {
+    if (reconnectingTurn && !chatGpt.isLoading && chatGpt.blocksTurn) {
+      setReconnectingTurn(undefined);
+      setReconnectedTurn(reconnectingTurn);
+      setChatGptDialogOpen(true);
+    }
+  }, [reconnectingTurn, chatGpt.isLoading, chatGpt.blocksTurn]);
 
   // Whether the session's model is a subscription, for the cost on the chip
   // (`sessionCostOf`): not known while the agent or its ModelConfig is still
@@ -1263,7 +1282,7 @@ function SessionDetail() {
    * rather than as "Message not sent" over a composer the next attempt would
    * fail from just the same.
    */
-  const isConflict = isConflictError(send.error);
+  const isTurnActive = isTurnActiveError(send.error);
 
   /**
    * An answer kagent never took, its retries spent: the card offers to send
@@ -1278,7 +1297,7 @@ function SessionDetail() {
       confirmation.answer(failedAnswer).catch(() => {});
     };
   }, [confirmation, failedAnswer]);
-  const cancelConflictingTurn = useMemo(() => {
+  const cancelActiveTurn = useMemo(() => {
     const taskId = state?.isActive ? currentTaskId : undefined;
     if (!taskId) {
       return undefined;
@@ -1556,12 +1575,32 @@ function SessionDetail() {
       // have not connected: the prompt above the box is the way on.
       composerDisabledReason = CHATGPT_CONNECT_REASON;
     }
-    const chatGptPrompt = chatGpt.blocksTurn ? (
-      <ChatGptConnectPrompt
-        hasHeldMessage={chatGptHoldsHandoff}
-        onConnect={() => setChatGptDialogOpen(true)}
-      />
-    ) : undefined;
+    let chatGptPrompt: ReactNode;
+    if (chatGpt.blocksTurn) {
+      chatGptPrompt = (
+        <ChatGptConnectPrompt
+          hasHeldMessage={chatGptHoldsHandoff}
+          onConnect={() => setChatGptDialogOpen(true)}
+        />
+      );
+    } else if (
+      chatGpt.isPersonalModel &&
+      !chatGpt.isLoading &&
+      !showWorking &&
+      loginRefusedTurn &&
+      loginRefusedTurn !== reconnectedTurn
+    ) {
+      chatGptPrompt = (
+        <ChatGptReconnectPrompt
+          isDisconnecting={chatGpt.isDisconnecting}
+          error={chatGpt.error}
+          onReconnect={() => {
+            setReconnectingTurn(loginRefusedTurn);
+            chatGpt.disconnect();
+          }}
+        />
+      );
+    }
     const newSession = offersNewSession
       ? {
           onStart: () => {
@@ -1608,18 +1647,18 @@ function SessionDetail() {
             startError={creation.error?.message}
           />
         )}
-        {isConflict && (
+        {isTurnActive && (
           <Alert
             status="warning"
             title="This session is still working on the previous turn"
             description="kagent takes one message per session at a time. Wait for the turn to finish, or stop it and send again."
             customActions={
-              cancelConflictingTurn ? (
+              cancelActiveTurn ? (
                 <Button
                   size="small"
                   variant="secondary"
                   isPending={cancellation.isCancelling}
-                  onPress={cancelConflictingTurn}
+                  onPress={cancelActiveTurn}
                 >
                   Stop the turn
                 </Button>
@@ -1687,7 +1726,7 @@ function SessionDetail() {
             // report it as a generic failure. Nor must a lost runtime: the
             // notice carries the runtime's words as its evidence.
             error={
-              isConflict || runtimeLoss ? undefined : shownMessage(send.error)
+              isTurnActive || runtimeLoss ? undefined : shownMessage(send.error)
             }
             // kagent never took the message, and no turn runs: the notice
             // offers to send the box again, never to stop a turn.
@@ -1850,6 +1889,7 @@ function SessionDetail() {
     <SessionWorkspaceChip
       sessionId={row.sessionId}
       installation={row.installation}
+      agent={agent}
       workspace={row.workspace}
       name={workspaceName}
     />

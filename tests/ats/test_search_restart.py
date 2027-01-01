@@ -27,7 +27,8 @@ import requests
 
 logger = logging.getLogger(__name__)
 
-CNPG_MANIFEST = "https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v1.30.1/cnpg-1.30.1.yaml"
+CNPG_CHART = "oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg"
+CNPG_CHART_VERSION = "0.29.1"
 ENTITY_NAME = "ats-search-restart"
 SELECTOR = "app=backstage,component=backstage"
 
@@ -61,10 +62,9 @@ def apply(manifest: dict) -> None:
 
 
 def install_cnpg_operator() -> None:
-    run("kubectl", "apply", "--server-side", "--force-conflicts", "-f", CNPG_MANIFEST)
     run(
-        "kubectl", "--namespace", "cnpg-system", "rollout", "status",
-        "deployment/cnpg-controller-manager", "--timeout=5m",
+        "helm", "install", "cnpg", CNPG_CHART, "--version", CNPG_CHART_VERSION,
+        "--namespace", "cnpg-system", "--create-namespace", "--wait", "--timeout", "5m",
     )
 
 

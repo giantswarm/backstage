@@ -495,6 +495,22 @@ export function statusIntentOf(group: MargeGroup): StatusIntent {
 }
 
 /**
+ * marge's request for the person's authorization of its GitHub App, answered
+ * to a call that declares no URL elicitation (internal/oauthserver).
+ */
+const GITHUB_AUTHORIZATION_PATTERN = /authorize marge's GitHub App/i;
+
+/**
+ * The muster client's `MusterInputNotAcceptedError`: the person closed or
+ * declined the page the call asked for, recognised by its name.
+ */
+function isPageNotAccepted(error: unknown): boolean {
+  return (
+    (error as { name?: unknown } | null)?.name === 'MusterInputNotAcceptedError'
+  );
+}
+
+/**
  * marge's own refusals of a call without a grant: "not signed in" when the
  * bearer is missing, "authentication required: server returned 401
  * Unauthorized" when GitHub rejects it.
@@ -508,6 +524,7 @@ const MARGE_NOT_CONNECTED_PATTERNS = [/not signed in/i, /\b401\b/];
 function looksMargeNotConnected(message: string): boolean {
   return (
     looksNotConnected(message) ||
+    GITHUB_AUTHORIZATION_PATTERN.test(message) ||
     MARGE_NOT_CONNECTED_PATTERNS.some(pattern => pattern.test(message))
   );
 }
@@ -515,7 +532,9 @@ function looksMargeNotConnected(message: string): boolean {
 /**
  * The person's muster session holds no connection to marge yet: the tool is
  * not in the session's tool set, or marge refused the call without a grant.
- * The per-server sign-in fixes it.
+ * The per-server sign-in fixes it, or, when marge asks for it
+ * ({@link MargeNotConnectedError.githubAuthorizationRequired}), the person's
+ * authorization of marge's GitHub App.
  */
 export class MargeNotConnectedError extends Error {
   readonly name = 'MargeNotConnectedError';
@@ -527,6 +546,17 @@ export class MargeNotConnectedError extends Error {
    */
   get signInRequired(): boolean {
     return Boolean(musterSignInRequiredOf(this.cause));
+  }
+
+  /**
+   * The person is signed in to marge and has not authorized its GitHub App:
+   * {@link MargeClient.connectGitHub} asks them for it.
+   */
+  get githubAuthorizationRequired(): boolean {
+    return (
+      isPageNotAccepted(this.cause) ||
+      GITHUB_AUTHORIZATION_PATTERN.test(this.message)
+    );
   }
 }
 
@@ -673,7 +703,7 @@ export function classifyMargeError(error: unknown): Error {
   }
   // Before the status: muster-backend answers muster's `tool not found` 502
   // and `client not connected` 503, which a sign-in to marge fixes.
-  if (looksMargeNotConnected(message)) {
+  if (isPageNotAccepted(error) || looksMargeNotConnected(message)) {
     return new MargeNotConnectedError(message, { cause: error });
   }
   if (looksAnswerLost(error)) {

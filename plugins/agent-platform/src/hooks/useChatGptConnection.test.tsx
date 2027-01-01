@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TestApiProvider } from '@backstage/test-utils';
 import { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
@@ -41,6 +41,7 @@ function render(chatgpt: 'connected' | 'auth_required' | 'pending') {
         providerApps: [{ name: 'chatgpt', status: chatgpt }],
       }),
     ),
+    signOutServer: jest.fn(() => Promise.resolve({ status: 'signed_out' })),
   } as unknown as MusterApi;
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -76,7 +77,7 @@ describe('useChatGptConnection', () => {
     const { result } = render('auth_required');
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current).toEqual({
+    expect(result.current).toMatchObject({
       isPersonalModel: true,
       isSubscriptionModel: true,
       modelConfigRead: 'read',
@@ -105,11 +106,28 @@ describe('useChatGptConnection', () => {
     expect(result.current.blocksTurn).toBe(false);
   });
 
+  it("drops the person's login at muster", async () => {
+    mockModelConfig = modelConfig({
+      openAI: { baseUrl: 'https://chatgpt.com/backend-api/codex' },
+    });
+    const { result, api } = render('connected');
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    act(() => result.current.disconnect());
+
+    await waitFor(() =>
+      expect(api.signOutServer).toHaveBeenCalledWith(
+        { app: 'chatgpt' },
+        'graveler',
+      ),
+    );
+  });
+
   it('is no gate for any other model, and reads no muster status', async () => {
     mockModelConfig = modelConfig({ apiKeySecret: 'openai-key' });
     const { result, api } = render('auth_required');
 
-    expect(result.current).toEqual({
+    expect(result.current).toMatchObject({
       isPersonalModel: false,
       isSubscriptionModel: false,
       modelConfigRead: 'read',

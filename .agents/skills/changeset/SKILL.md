@@ -44,13 +44,14 @@ root `version` (0.138.0) has nothing to do with the `vX.Y.Z` tags.
 - every `plugins/*` package is public (`@giantswarm/backstage-plugin-*`,
   `publishConfig.access: public`); the `packages/*` packages stay private and
   are versioned but never published
-- `.github/workflows/release-plugins.yaml` runs on every push to `main`. With
-  pending changesets it pushes `changeset-release/main` and opens or refreshes
-  the pull request `chore(release): version packages` (`yarn release:version`:
-  versions, CHANGELOGs, lockfile). Once that pull request merges no changesets
-  are left, and the same workflow builds the plugins and publishes every public
-  package whose version is not on npm yet (`yarn release:publish`). A merge
-  without a changeset publishes nothing
+- a person starts `.github/workflows/release-plugins.yaml` on `main` to refresh
+  the release: it pushes `changeset-release/main` and opens or refreshes the
+  pull request `chore(release): version packages` (`yarn release:version`:
+  versions, CHANGELOGs, lockfile). When that pull request merges, the same
+  workflow builds the plugins and publishes every public package whose version
+  is not on npm yet (`yarn release:publish`). Every other push to `main` does
+  nothing: a merged changeset waits for the next refresh. How to release: the
+  header comment of the workflow
 - the plugins get no git tags and no GitHub Releases: git-cliff has no
   `tag_pattern` and would take a plugin tag as the app's last release. The npm
   registry and the per-package `CHANGELOG.md` are the record

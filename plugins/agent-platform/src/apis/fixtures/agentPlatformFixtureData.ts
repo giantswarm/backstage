@@ -533,7 +533,7 @@ export function sessionRecordOf(session: FixtureSession): SessionRecordWire {
   return {
     id: session.id,
     creator: FIXTURE_USER.sub,
-    agent: session.agent,
+    agent: { ref: session.agent },
     state: `RUNTIME_STATE_${session.state.toUpperCase()}`,
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,

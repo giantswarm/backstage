@@ -1,4 +1,7 @@
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
+import type {
+  MusterApi,
+  MusterCallOptions,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   classifyMargeError,
@@ -47,6 +50,7 @@ export class MargeClient {
   private async call<T>(
     tool: MargeTool,
     args: Record<string, unknown>,
+    options?: MusterCallOptions,
   ): Promise<T> {
     let result: unknown;
     try {
@@ -54,6 +58,7 @@ export class MargeClient {
         margeToolName(tool),
         args,
         this.installation,
+        ...(options ? [options] : []),
       );
     } catch (error) {
       throw classifyMargeError(error);
@@ -70,6 +75,20 @@ export class MargeClient {
       }
     }
     return result as T;
+  }
+
+  /**
+   * Asks the person to authorize marge's GitHub App, for a click of theirs:
+   * marge answers any call without that authorization with a URL elicitation,
+   * which the portal's consent dialog puts to them. The call reads the bot PRs
+   * of one repository, the smallest read marge has.
+   */
+  async connectGitHub(): Promise<void> {
+    await this.call<MargeResult>(
+      MARGE_TOOLS.list,
+      { repos: ['giantswarm/marge'], refresh: false },
+      { urlElicitation: true },
+    );
   }
 
   /**
@@ -107,10 +126,15 @@ export class MargeClient {
    * The sweep, whole team or narrowed; `dry_run` is the preview. marge
    * reports its progress while it works (`34 of 79 PRs done`), and the call
    * lasts as long as it keeps reporting, however long the team's queue.
+   * `urlElicitation` is for the only call of a click: calls that run together
+   * would each put marge's page to the person.
    */
   async sweep(
     args: MargeSweepArgs,
-    options: { onProgress?: (message: string) => void } = {},
+    options: {
+      onProgress?: (message: string) => void;
+      urlElicitation?: boolean;
+    } = {},
   ): Promise<MargeResult> {
     let result: unknown;
     try {
@@ -119,6 +143,7 @@ export class MargeClient {
         { ...args },
         {
           installation: this.installation,
+          ...(options.urlElicitation ? { urlElicitation: true } : {}),
           onProgress: ({ message }) => {
             if (message) {
               options.onProgress?.(message);
@@ -134,6 +159,10 @@ export class MargeClient {
 
   /** An ai-rescue marker on one PR, as the person. */
   mark(args: MargeMarkArgs): Promise<MargeMarkResult> {
-    return this.call<MargeMarkResult>(MARGE_TOOLS.mark, { ...args });
+    return this.call<MargeMarkResult>(
+      MARGE_TOOLS.mark,
+      { ...args },
+      { urlElicitation: true },
+    );
   }
 }
