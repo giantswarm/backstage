@@ -752,7 +752,7 @@ describe('SessionsTable in the shell layout', () => {
       expect(time).toHaveTextContent(/ago$/);
       expect(time).toHaveAttribute('dateTime', rows[1].createdAt);
       expect(time?.title).toContain(
-        new Date(rows[1].createdAt).getFullYear().toString(),
+        new Date(time!.dateTime).getFullYear().toString(),
       );
     });
 
