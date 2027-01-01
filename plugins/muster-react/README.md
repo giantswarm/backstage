@@ -10,7 +10,8 @@ client, for every frontend plugin that reads or writes through muster:
   muster serves (`useMusterInstallations`) and polling
   (`musterPollingOptions`);
 - sign-in to an MCP server (`ServerSignIn`, `useServerSignIn`,
-  `McpAuthDialog`, `ConnectorSignInAlert`, `ProviderAppConnections`);
+  `McpAuthDialog`, `ConnectorSignInAlert`, `ProviderAppConnections`), and in
+  this tab for a page that shows nothing without it (`useSignInRedirect`);
 - the shared components (`ToolTable`, `ConnectorLogo`, the approval badge and
   radio group) and the helpers for connector names, keys, owners and
   addresses;

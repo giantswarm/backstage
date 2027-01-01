@@ -18,11 +18,6 @@ import {
 } from './EntityCapabilitiesContent';
 import { platformCapabilitiesQueryClient } from './Providers';
 
-jest.mock('./connectBounce', () => ({
-  ...jest.requireActual('./connectBounce'),
-  bounceToConnect: jest.fn(),
-}));
-
 const entityOf = (name: string) => ({
   apiVersion: 'backstage.io/v1alpha1',
   kind: 'Resource',

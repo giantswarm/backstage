@@ -25,14 +25,10 @@ import {
 } from '../RepositoriesProviders';
 import { REPOSITORY_SETUP_DOCS_URL } from '../../lib/docs';
 import { externalUrlConsentApiRef } from '@giantswarm/backstage-plugin-ui-react';
-import { bounceToConnect } from '../connectBounce';
 import { RepositoriesPage } from './RepositoriesPage';
 
-// The bounce navigates the window; observe the call instead.
-jest.mock('../connectBounce', () => ({
-  ...jest.requireActual('../connectBounce'),
-  bounceToConnect: jest.fn(),
-}));
+/** The person's answer in the external URL consent dialog. */
+const consentOpen = jest.fn();
 
 /** The router's URL, for asserting what the page keeps there. */
 function LocationProbe() {
@@ -66,7 +62,7 @@ async function renderPage(api: RepositoriesApi, url = '/') {
     <TestApiProvider
       apis={[
         [repositoriesApiRef, api],
-        [externalUrlConsentApiRef, { open: jest.fn() }],
+        [externalUrlConsentApiRef, { open: consentOpen }],
       ]}
     >
       <RepositoriesProviders>
@@ -137,7 +133,7 @@ describe('RepositoriesPage', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
     repositoriesQueryClient.clear();
-    jest.mocked(bounceToConnect).mockClear();
+    consentOpen.mockReset().mockResolvedValue('cancel');
   });
 
   it(
@@ -766,17 +762,22 @@ describe('RepositoriesPage', () => {
     expect(
       await screen.findByText('Connect to the repository manager'),
     ).toBeInTheDocument();
-    expect(bounceToConnect).not.toHaveBeenCalled();
+    expect(consentOpen).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
-    expect(bounceToConnect).toHaveBeenCalledWith(
-      expect.anything(),
-      'https://muster.example/oauth/proxy/start?state=abc',
+    expect(consentOpen).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: expect.stringContaining(
+          'https://muster.example/oauth/proxy/start?state=abc',
+        ),
+        requester: 'Repository manager',
+        target: 'page',
+      }),
     );
   });
 
-  it('offers Connect when a bounce just came back without a grant', async () => {
+  it('says the connect did not complete when it came back without a grant', async () => {
     window.sessionStorage.setItem(
-      'repositories.manager.connect-bounce',
+      'repositories.manager.sign-in-attempt',
       String(Date.now()),
     );
     const api = fakeApi({
@@ -791,11 +792,17 @@ describe('RepositoriesPage', () => {
     expect(
       await screen.findByText('Connect to the repository manager'),
     ).toBeInTheDocument();
-    expect(bounceToConnect).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/The connect did not complete/),
+    ).toBeInTheDocument();
+    expect(consentOpen).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
-    expect(bounceToConnect).toHaveBeenCalledWith(
-      expect.anything(),
-      'https://muster.example/start',
+    expect(consentOpen).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: expect.stringContaining('https://muster.example/start'),
+        requester: 'Repository manager',
+        target: 'page',
+      }),
     );
   });
 });

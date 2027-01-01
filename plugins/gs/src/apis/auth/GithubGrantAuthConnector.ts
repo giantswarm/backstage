@@ -12,23 +12,20 @@ import {
 // The header the user's main Dex ID token travels in, which the backend
 // exchanges through the muster token broker.
 import { SUBJECT_TOKEN_HEADER } from '@giantswarm/backstage-plugin-gs-common';
+import {
+  LastSignInAttempt,
+  withPostLoginRedirect,
+} from '@giantswarm/backstage-plugin-muster-react';
 import type {
   ExternalUrlConsentAnswer,
   ExternalUrlConsentApi,
 } from '@giantswarm/backstage-plugin-ui-react';
 
+/** The `sessionStorage` key of this tab's last GitHub connect. */
+const SIGN_IN_ATTEMPT_KEY = 'gs.github.sign-in-attempt';
+
 /** The backend route minting and revoking the GitHub token. */
 export const GITHUB_TOKEN_PATH = '/api/auth/github-token';
-
-/**
- * sessionStorage key recording when this tab last bounced through muster's
- * GitHub connect, so a connect that comes back without a grant does not send
- * the browser round again forever.
- */
-export const GITHUB_BOUNCE_STORAGE_KEY = 'gs.github.connect-bounce';
-
-/** A bounce younger than this is not repeated; the caller sees an error instead. */
-const BOUNCE_REPEAT_GUARD_MS = 2 * 60_000;
 
 /**
  * Coarse reason why the GitHub token could not be minted, mirroring the
@@ -95,64 +92,6 @@ async function readGithubTokenError(
   return new GithubTokenError(reason, message, authUrl);
 }
 
-/**
- * Appends `redirect=<back>` to muster's connect URL
- * (`/oauth/proxy/start?state=…`), so the callback returns the browser to the
- * page that needed the token. muster validates the target against its
- * `postLoginRedirectAllowlist` and appends `server=<name>` on the way back.
- */
-export function withRedirectBack(authUrl: string, back: string): string {
-  const url = new URL(authUrl);
-  url.searchParams.set('redirect', back);
-  return url.toString();
-}
-
-/**
- * Remembers bounces in sessionStorage so a connect that did not produce a
- * grant is not repeated in a loop. sessionStorage may be unavailable
- * (blocked site data); then every bounce is allowed.
- */
-export interface BounceGuard {
-  /** Whether a bounce may start now (none recorded recently). */
-  allow(): boolean;
-  /** Record that a bounce starts now. */
-  record(): void;
-  /** Forget the record (a token was minted, so the connect worked). */
-  clear(): void;
-}
-
-export class SessionStorageBounceGuard implements BounceGuard {
-  constructor(
-    private readonly storage: () => Storage | undefined = () => {
-      try {
-        return typeof window === 'undefined'
-          ? undefined
-          : window.sessionStorage;
-      } catch {
-        return undefined;
-      }
-    },
-    private readonly now: () => number = () => Date.now(),
-  ) {}
-
-  allow(): boolean {
-    const raw = this.storage()?.getItem(GITHUB_BOUNCE_STORAGE_KEY);
-    if (!raw) {
-      return true;
-    }
-    const at = Number(raw);
-    return !Number.isFinite(at) || this.now() - at > BOUNCE_REPEAT_GUARD_MS;
-  }
-
-  record(): void {
-    this.storage()?.setItem(GITHUB_BOUNCE_STORAGE_KEY, String(this.now()));
-  }
-
-  clear(): void {
-    this.storage()?.removeItem(GITHUB_BOUNCE_STORAGE_KEY);
-  }
-}
-
 export type GithubGrantAuthConnectorOptions = {
   /** `backend.baseUrl`; the token route is served by the main backend. */
   backendBaseUrl: string;
@@ -171,8 +110,8 @@ export type GithubGrantAuthConnectorOptions = {
   externalUrlConsentApi: Pick<ExternalUrlConsentApi, 'open'>;
   /** Defaults to the current window location. */
   currentUrl?: () => string;
-  /** Defaults to a sessionStorage-backed guard. */
-  bounceGuard?: BounceGuard;
+  /** Defaults to the one this tab keeps in `sessionStorage`. */
+  lastAttempt?: Pick<LastSignInAttempt, 'isRecent' | 'record' | 'clear'>;
 };
 
 /**
@@ -201,7 +140,9 @@ export class GithubGrantAuthConnector implements AuthConnector<OAuth2Session> {
   private readonly fetchFn: typeof fetch;
   private readonly externalUrlConsentApi: Pick<ExternalUrlConsentApi, 'open'>;
   private readonly currentUrl: () => string;
-  private readonly bounceGuard: BounceGuard;
+  private readonly lastAttempt: NonNullable<
+    GithubGrantAuthConnectorOptions['lastAttempt']
+  >;
   private consentPrompt?: Promise<ExternalUrlConsentAnswer>;
 
   constructor(options: GithubGrantAuthConnectorOptions) {
@@ -210,7 +151,8 @@ export class GithubGrantAuthConnector implements AuthConnector<OAuth2Session> {
     this.fetchFn = options.fetch ?? ((...args) => fetch(...args));
     this.externalUrlConsentApi = options.externalUrlConsentApi;
     this.currentUrl = options.currentUrl ?? (() => window.location.href);
-    this.bounceGuard = options.bounceGuard ?? new SessionStorageBounceGuard();
+    this.lastAttempt =
+      options.lastAttempt ?? new LastSignInAttempt(SIGN_IN_ATTEMPT_KEY);
   }
 
   async createSession(
@@ -248,9 +190,9 @@ export class GithubGrantAuthConnector implements AuthConnector<OAuth2Session> {
 
   /**
    * One consent prompt at a time: concurrent sessions share its answer, so a
-   * decline reaches all of them. Every answer is recorded in the bounce
-   * guard, or each token request would ask again. Resolves `undefined` when
-   * the guard refuses a new prompt.
+   * decline reaches all of them. Every answer is recorded as an attempt, or
+   * each token request would ask again. Resolves `undefined` when the last
+   * attempt is recent.
    */
   private askToConnect(
     authUrl: string,
@@ -258,19 +200,19 @@ export class GithubGrantAuthConnector implements AuthConnector<OAuth2Session> {
     if (this.consentPrompt) {
       return this.consentPrompt;
     }
-    if (!this.bounceGuard.allow()) {
+    if (this.lastAttempt.isRecent()) {
       return Promise.resolve(undefined);
     }
     const prompt = this.externalUrlConsentApi
       .open({
-        url: withRedirectBack(authUrl, this.currentUrl()),
+        url: withPostLoginRedirect(authUrl, this.currentUrl()),
         requester: 'muster (GitHub connect)',
         message:
           'Connect your GitHub account in muster. The page comes back here once it is connected.',
         target: 'page',
       })
       .then(answer => {
-        this.bounceGuard.record();
+        this.lastAttempt.record();
         return answer;
       })
       .finally(() => {
@@ -366,7 +308,7 @@ export class GithubGrantAuthConnector implements AuthConnector<OAuth2Session> {
     if (!body.token) {
       throw new GithubTokenError('exchange_failed');
     }
-    this.bounceGuard.clear();
+    this.lastAttempt.clear();
 
     const profile =
       (await this.mainAuthApi.getProfile({ optional: true })) ?? {};

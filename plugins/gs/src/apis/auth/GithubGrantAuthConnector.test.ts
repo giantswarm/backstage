@@ -1,21 +1,21 @@
 import {
-  BounceGuard,
   GithubGrantAuthConnector,
+  type GithubGrantAuthConnectorOptions,
   GithubTokenError,
-  SessionStorageBounceGuard,
-  withRedirectBack,
 } from './GithubGrantAuthConnector';
 
-class MemoryGuard implements BounceGuard {
+type LastAttempt = NonNullable<GithubGrantAuthConnectorOptions['lastAttempt']>;
+
+class MemoryAttempt implements LastAttempt {
   recorded = 0;
   cleared = 0;
-  constructor(private allowed = true) {}
-  allow() {
-    return this.allowed;
+  constructor(private recent = false) {}
+  isRecent() {
+    return this.recent;
   }
   record() {
     this.recorded++;
-    this.allowed = false;
+    this.recent = true;
   }
   clear() {
     this.cleared++;
@@ -44,7 +44,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 function createConnector(
   fetchMock: jest.Mock,
-  options: { guard?: BounceGuard; open?: jest.Mock } = {},
+  options: { lastAttempt?: LastAttempt; open?: jest.Mock } = {},
 ) {
   return new GithubGrantAuthConnector({
     backendBaseUrl: 'http://backend',
@@ -55,7 +55,7 @@ function createConnector(
     },
     currentUrl: () =>
       'https://portal.example.com/catalog/default/component/x/ci-cd',
-    bounceGuard: options.guard ?? new MemoryGuard(),
+    lastAttempt: options.lastAttempt ?? new MemoryAttempt(),
   });
 }
 
@@ -71,11 +71,11 @@ describe('GithubGrantAuthConnector', () => {
         .mockResolvedValue(
           jsonResponse({ token: 'ghu_live', expiresInSeconds: 27000 }),
         );
-      const guard = new MemoryGuard();
+      const lastAttempt = new MemoryAttempt();
       const before = Date.now();
 
       const session = await createConnector(fetchMock, {
-        guard,
+        lastAttempt,
       }).refreshSession({
         scopes: new Set(['repo', 'read:org', 'read:user']),
       });
@@ -101,8 +101,8 @@ describe('GithubGrantAuthConnector', () => {
         before + 27000 * 1000 - 1000,
       );
       expect(session.profile).toEqual({ email: 'alice@example.com' });
-      // A minted token proves the connect worked; the bounce record is cleared.
-      expect(guard.cleared).toBe(1);
+      // A minted token proves the connect worked; the recorded attempt is cleared.
+      expect(lastAttempt.cleared).toBe(1);
     });
 
     it("surfaces a missing grant as a typed no_grant error carrying muster's connect URL and never navigates", async () => {
@@ -171,7 +171,7 @@ describe('GithubGrantAuthConnector', () => {
   describe('createSession', () => {
     it("asks to open muster's connect, back to the current page, when there is no grant", async () => {
       const open = jest.fn().mockResolvedValue('accept');
-      const guard = new MemoryGuard();
+      const lastAttempt = new MemoryAttempt();
       const fetchMock = jest.fn().mockResolvedValue(
         jsonResponse(
           {
@@ -184,7 +184,7 @@ describe('GithubGrantAuthConnector', () => {
 
       const pending = createConnector(fetchMock, {
         open,
-        guard,
+        lastAttempt,
       }).createSession({
         scopes: new Set(['repo']),
       });
@@ -207,14 +207,14 @@ describe('GithubGrantAuthConnector', () => {
       expect(target.searchParams.get('redirect')).toBe(
         'https://portal.example.com/catalog/default/component/x/ci-cd',
       );
-      expect(guard.recorded).toBe(1);
+      expect(lastAttempt.recorded).toBe(1);
     });
 
     it.each(['decline', 'cancel'])(
       'opens nothing, reports no_grant and does not ask again when the person answers %s',
       async answer => {
         const open = jest.fn().mockResolvedValue(answer);
-        const guard = new MemoryGuard();
+        const lastAttempt = new MemoryAttempt();
         const fetchMock = jest.fn().mockImplementation(async () =>
           jsonResponse(
             {
@@ -225,7 +225,7 @@ describe('GithubGrantAuthConnector', () => {
           ),
         );
 
-        const connector = createConnector(fetchMock, { open, guard });
+        const connector = createConnector(fetchMock, { open, lastAttempt });
         await expect(
           connector.createSession({ scopes: new Set(['repo']) }),
         ).rejects.toMatchObject({
@@ -236,7 +236,7 @@ describe('GithubGrantAuthConnector', () => {
           connector.createSession({ scopes: new Set(['repo']) }),
         ).rejects.toMatchObject({ reason: 'no_grant' });
         expect(open).toHaveBeenCalledTimes(1);
-        expect(guard.recorded).toBe(1);
+        expect(lastAttempt.recorded).toBe(1);
       },
     );
 
@@ -247,7 +247,7 @@ describe('GithubGrantAuthConnector', () => {
           answer = resolve;
         }),
       );
-      const guard = new MemoryGuard();
+      const lastAttempt = new MemoryAttempt();
       const fetchMock = jest
         .fn()
         .mockResolvedValueOnce(
@@ -269,7 +269,7 @@ describe('GithubGrantAuthConnector', () => {
           ),
         );
 
-      const connector = createConnector(fetchMock, { open, guard });
+      const connector = createConnector(fetchMock, { open, lastAttempt });
       const sessions = Promise.allSettled([
         connector.createSession({ scopes: new Set(['repo']) }),
         connector.createSession({ scopes: new Set(['read:org']) }),
@@ -288,10 +288,10 @@ describe('GithubGrantAuthConnector', () => {
       });
       expect(fetchMock).toHaveBeenCalledTimes(2);
       expect(open).toHaveBeenCalledTimes(1);
-      expect(guard.recorded).toBe(1);
+      expect(lastAttempt.recorded).toBe(1);
     });
 
-    it('does not bounce again when the last bounce came back without a grant', async () => {
+    it('does not ask again when the last attempt came back without a grant', async () => {
       const open = jest.fn().mockResolvedValue('accept');
       const fetchMock = jest.fn().mockResolvedValue(
         jsonResponse(
@@ -306,7 +306,7 @@ describe('GithubGrantAuthConnector', () => {
       await expect(
         createConnector(fetchMock, {
           open,
-          guard: new MemoryGuard(false),
+          lastAttempt: new MemoryAttempt(true),
         }).createSession({
           scopes: new Set(['repo']),
         }),
@@ -331,7 +331,7 @@ describe('GithubGrantAuthConnector', () => {
       expect(open).not.toHaveBeenCalled();
     });
 
-    it('does not bounce on other failures', async () => {
+    it('does not ask to connect on other failures', async () => {
       const open = jest.fn().mockResolvedValue('accept');
       const fetchMock = jest
         .fn()
@@ -375,49 +375,5 @@ describe('GithubGrantAuthConnector', () => {
         /sign-out request failed/,
       );
     });
-  });
-});
-
-describe('withRedirectBack', () => {
-  it('appends the redirect target to the connect URL, keeping the state', () => {
-    const url = new URL(
-      withRedirectBack(
-        'https://muster.example.com/oauth/proxy/start?state=abc%3Dd',
-        'https://portal/x?a=1',
-      ),
-    );
-    expect(url.searchParams.get('state')).toBe('abc=d');
-    expect(url.searchParams.get('redirect')).toBe('https://portal/x?a=1');
-  });
-});
-
-describe('SessionStorageBounceGuard', () => {
-  it('allows once, then refuses within the guard window, then allows again', () => {
-    const store = new Map<string, string>();
-    const storage = {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, v),
-      removeItem: (k: string) => void store.delete(k),
-    } as unknown as Storage;
-    let now = 1_000_000;
-    const guard = new SessionStorageBounceGuard(
-      () => storage,
-      () => now,
-    );
-
-    expect(guard.allow()).toBe(true);
-    guard.record();
-    expect(guard.allow()).toBe(false);
-    now += 3 * 60_000;
-    expect(guard.allow()).toBe(true);
-    guard.record();
-    guard.clear();
-    expect(guard.allow()).toBe(true);
-  });
-
-  it('allows everything when storage is unavailable', () => {
-    const guard = new SessionStorageBounceGuard(() => undefined);
-    guard.record();
-    expect(guard.allow()).toBe(true);
   });
 });

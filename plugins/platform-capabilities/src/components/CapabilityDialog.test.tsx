@@ -25,11 +25,6 @@ import {
 } from './Providers';
 import { REQUIRED_MESSAGE } from './SchemaForm';
 
-jest.mock('./connectBounce', () => ({
-  ...jest.requireActual('./connectBounce'),
-  bounceToConnect: jest.fn(),
-}));
-
 /** rowan with its portal on record. */
 const PORTAL = installation({
   capabilities: [
