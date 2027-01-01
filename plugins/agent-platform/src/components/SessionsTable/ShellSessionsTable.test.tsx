@@ -751,7 +751,9 @@ describe('SessionsTable in the shell layout', () => {
       const time = pinnedGrid.querySelector('time');
       expect(time).toHaveTextContent(/ago$/);
       expect(time).toHaveAttribute('dateTime', rows[1].createdAt);
-      expect(time?.title).toContain(now.getFullYear().toString());
+      expect(time?.title).toContain(
+        new Date(rows[1].createdAt).getFullYear().toString(),
+      );
     });
 
     it('offers the Pinned filter once something is pinned, and filters by it', async () => {
