@@ -83,7 +83,7 @@ jobs:
     resource_class: xlarge
     parallelism: 2
     docker:
-    - image: cimg/postgres:18.7
+    - image: cimg/postgres:19.0
       environment:
         POSTGRES_USER: postgres
         POSTGRES_PASSWORD: postgres
